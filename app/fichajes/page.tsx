@@ -566,7 +566,7 @@ export default function FichajesPage() {
   return (
     <ModuloShell
       titulo="Control horario y fichajes"
-      descripcion="Registro de jornada con hora exacta, control de pausas, geolocalización opcional y exportación CSV."
+      descripcion="Registro exclusivo de jornada laboral (entrada, pausas y salida), independiente de albaranes y partes de trabajo."
       soloOperarioPermitido={true}
     >
       <div className="space-y-5">

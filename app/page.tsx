@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { Lock, Mail, ArrowRight } from "lucide-react";
 
+const NOMBRE_EMPRESA = "Llabrés Pocoví";
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -15,7 +17,7 @@ export default function PaginaInicioSesion() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [cargando, setCargando] = useState(false);
-  const [comprobandoSesion, setComprobandoSesion] = useState(true);
+  const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   async function redirigirSegunRol(userId: string) {
@@ -26,10 +28,11 @@ export default function PaginaInicioSesion() {
       .single();
 
     if (profile?.rol === "operario") {
-      router.push("/portal-empleado");
+      router.replace("/portal-empleado");
     } else {
-      router.push("/resumen");
+      router.replace("/resumen");
     }
+    router.refresh();
   }
 
   useEffect(() => {
@@ -39,7 +42,8 @@ export default function PaginaInicioSesion() {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
 
-      if (user) {
+      if (user && activo) {
+        setComprobandoSesion(true);
         await redirigirSegunRol(user.id);
       } else if (activo) {
         setComprobandoSesion(false);
@@ -55,11 +59,13 @@ export default function PaginaInicioSesion() {
 
   async function manejarLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (cargando) return;
+
     setCargando(true);
     setErrorMsg(null);
 
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     });
 
@@ -73,26 +79,27 @@ export default function PaginaInicioSesion() {
   }
 
   if (comprobandoSesion) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-300 text-sm">
-        Comprobando sesión en NexusERP...
-      </div>
-    );
+    return <div className="min-h-screen bg-[#F8F7F4]" />;
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 space-y-6">
-        <div className="space-y-1 text-center">
+    <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] px-4">
+      <div className="w-full max-w-md bg-white border border-[#E8E4DA] rounded-2xl shadow-xl p-8 space-y-6">
+        <div className="flex flex-col items-center space-y-2 text-center">
+          <img
+            src="/LOGO.png"
+            alt={NOMBRE_EMPRESA}
+            className="w-12 h-12 rounded-xl object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-1"
+          />
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            NexusERP
+            {NOMBRE_EMPRESA}
           </h1>
           <p className="text-sm text-slate-500">
             Gestión Integral Empresarial · Acceso al sistema
           </p>
         </div>
 
-        <form onSubmit={manejarLogin} className="space-y-4">
+        <form onSubmit={manejarLogin} className="space-y-4" autoComplete="off">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700">
               Correo electrónico o usuario
@@ -101,10 +108,11 @@ export default function PaginaInicioSesion() {
               <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
+                autoComplete="off"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="usuario@nexuserp.local"
+                placeholder="Introduce tu correo electrónico"
                 className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -118,10 +126,11 @@ export default function PaginaInicioSesion() {
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
+                autoComplete="new-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="Introduce tu contraseña"
                 className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

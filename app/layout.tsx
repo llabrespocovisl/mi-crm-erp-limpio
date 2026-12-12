@@ -1,9 +1,12 @@
 ﻿import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const NOMBRE_EMPRESA = "Llabrés Pocoví";
+
 export const metadata: Metadata = {
-  title: "NexusERP",
-  description: "ERP de gestión de obras, informes diarios, flota, transportes y facturación",
+  title: NOMBRE_EMPRESA,
+  description:
+    "Sistema de gestión de obras, informes diarios, flota, transportes y facturación",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -15,7 +18,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "NexusERP",
+    title: NOMBRE_EMPRESA,
     statusBarStyle: "default",
   },
 };

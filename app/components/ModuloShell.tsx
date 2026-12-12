@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
@@ -94,30 +94,41 @@ export default function ModuloShell({
   const [cargandoRol, setCargandoRol] = useState<boolean>(true);
   const [cerrandoSesion, setCerrandoSesion] = useState<boolean>(false);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
+  const ultimoUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let activo = true;
 
-    async function cargarRolSesion() {
+    async function cargarRolSesion(esCambioDeRuta = false) {
       if (!supabase) {
         if (activo) {
+          ultimoUserIdRef.current = null;
           setRolActual("operario");
           setCargandoRol(false);
         }
         return;
       }
 
-      setCargandoRol(true);
+      if (!esCambioDeRuta && !ultimoUserIdRef.current) {
+        setCargandoRol(true);
+      }
 
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData.session?.user;
 
       if (!user || !activo) {
         if (activo) {
+          ultimoUserIdRef.current = null;
           setRolActual("operario");
           setCargandoRol(false);
         }
         return;
+      }
+
+      const cambioUsuario = ultimoUserIdRef.current !== user.id;
+      if (cambioUsuario) {
+        ultimoUserIdRef.current = user.id;
+        setCargandoRol(true);
       }
 
       const { data: profile } = await supabase
@@ -132,11 +143,21 @@ export default function ModuloShell({
       setCargandoRol(false);
     }
 
-    cargarRolSesion();
+    cargarRolSesion(true);
 
     const { data: authListener } = supabase
-      ? supabase.auth.onAuthStateChange(() => {
-          cargarRolSesion();
+      ? supabase.auth.onAuthStateChange((_event, session) => {
+          const nextUserId = session?.user?.id ?? null;
+          if (nextUserId !== ultimoUserIdRef.current) {
+            ultimoUserIdRef.current = nextUserId;
+            if (!nextUserId) {
+              setRolActual("operario");
+              setCargandoRol(false);
+              return;
+            }
+            setCargandoRol(true);
+          }
+          cargarRolSesion(false);
         })
       : { data: null };
 
@@ -158,17 +179,17 @@ export default function ModuloShell({
       if (supabase) {
         await supabase.auth.signOut();
       }
-      setRolActual("operario");
+      ultimoUserIdRef.current = null;
       setMenuMovilAbierto(false);
-      router.push("/iniciar-sesion");
+      router.replace("/iniciar-sesion");
       router.refresh();
-    } finally {
+    } catch {
       setCerrandoSesion(false);
     }
   }
 
   const itemsVisibles = NAVEGACION_EMPRESA.filter((item) => {
-    if (cargandoRol) {
+    if (cargandoRol && !ultimoUserIdRef.current) {
       return Boolean(item.soloOperario);
     }
     if (rolActual === "operario") {
@@ -186,7 +207,11 @@ export default function ModuloShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  const textoRolVisible = cargandoRol ? "Comprobando..." : etiquetaRol(rolActual);
+  const textoRolVisible = cerrandoSesion
+    ? "Saliendo..."
+    : cargandoRol
+    ? "Comprobando..."
+    : etiquetaRol(rolActual);
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex">
@@ -214,6 +239,7 @@ export default function ModuloShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
                   activo
                     ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
@@ -278,6 +304,7 @@ export default function ModuloShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     onClick={() => setMenuMovilAbierto(false)}
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
                       activo
@@ -361,7 +388,11 @@ export default function ModuloShell({
               </div>
             )}
 
-            {cargandoRol ? (
+            {cerrandoSesion ? (
+              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center text-[13px] text-[#686870]">
+                Cerrando sesión...
+              </div>
+            ) : cargandoRol ? (
               <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center text-[13px] text-[#686870]">
                 Comprobando permisos de sesión...
               </div>
