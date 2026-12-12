@@ -1,262 +1,247 @@
-"use client";
+﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  Users,
-  Building2,
-  FileText,
-  ClipboardList,
+  Shovel,
   FileCheck2,
+  Euro,
   Clock,
-  HardHat,
+  Users,
   Truck,
+  Building2,
   Fuel,
   Receipt,
-  Tags,
-  Palmtree,
   Compass,
-  UserCheck,
   Settings,
-  LogOut,
-  Plus,
-  Pencil,
-  Trash2,
+  Menu,
+  X,
+  ShieldCheck,
 } from "lucide-react";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-type RolUsuario = "admin" | "jefe" | "operario";
+type RolNexus = "Admin" | "Jefe" | "Operario";
 
 interface ModuloShellProps {
   titulo: string;
   descripcion?: string;
   soloOperarioPermitido?: boolean;
-  children?: React.ReactNode;
+  children: React.ReactNode;
 }
 
-const NAVEGACION = [
-  { label: "Resumen", href: "/resumen", icon: LayoutDashboard, soloOperario: false },
-  { label: "Clientes", href: "/clientes", icon: Users, soloOperario: false },
-  { label: "Obras", href: "/obras", icon: Building2, soloOperario: false },
-  { label: "Viabilidad", href: "/viabilidad", icon: Compass, soloOperario: false },
-  { label: "Facturación", href: "/facturacion", icon: FileText, soloOperario: false },
-  { label: "Informes diarios", href: "/informes-diarios", icon: FileCheck2, soloOperario: true },
-  { label: "Partes", href: "/partes", icon: ClipboardList, soloOperario: true },
-  { label: "Fichajes", href: "/fichajes", icon: Clock, soloOperario: true },
-  { label: "Operarios", href: "/operarios", icon: HardHat, soloOperario: false },
-  { label: "Vehículos", href: "/vehiculos", icon: Truck, soloOperario: false },
-  { label: "Gasóleo", href: "/gasoleo", icon: Fuel, soloOperario: false },
-  { label: "Gastos", href: "/gastos", icon: Receipt, soloOperario: false },
-  { label: "Precios", href: "/precios", icon: Tags, soloOperario: false },
-  { label: "Vacaciones", href: "/vacaciones", icon: Palmtree, soloOperario: true },
-  { label: "Portal del Empleado", href: "/portal-empleado", icon: UserCheck, soloOperario: true },
-  { label: "Ajustes", href: "/ajustes", icon: Settings, soloOperario: false },
+interface ItemNavegacion {
+  etiqueta: string;
+  href: string;
+  icono: React.ComponentType<{ className?: string }>;
+  soloOperario?: boolean;
+}
+
+const NAVEGACION_NEXUS: ItemNavegacion[] = [
+  { etiqueta: "Resumen", href: "/", icono: LayoutDashboard },
+  { etiqueta: "Obras", href: "/obras", icono: Shovel },
+  { etiqueta: "Informes diarios", href: "/informes-diarios", icono: FileCheck2, soloOperario: true },
+  { etiqueta: "Partes de horas", href: "/partes", icono: Clock, soloOperario: true },
+  { etiqueta: "Fichajes", href: "/fichajes", icono: Clock, soloOperario: true },
+  { etiqueta: "Facturación", href: "/facturacion", icono: Euro },
+  { etiqueta: "Clientes", href: "/clientes", icono: Building2 },
+  { etiqueta: "Vehículos", href: "/vehiculos", icono: Truck },
+  { etiqueta: "Gasóleo", href: "/gasoleo", icono: Fuel },
+  { etiqueta: "Gastos", href: "/gastos", icono: Receipt },
+  { etiqueta: "Viabilidad", href: "/viabilidad", icono: Compass },
+  { etiqueta: "Operarios", href: "/operarios", icono: Users },
+  { etiqueta: "Ajustes", href: "/ajustes", icono: Settings },
 ];
 
 export default function ModuloShell({
   titulo,
-  descripcion = "Sección operativa de NexusERP.",
+  descripcion,
   soloOperarioPermitido = false,
   children,
 }: ModuloShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [emailUsuario, setEmailUsuario] = useState<string>("");
-  const [rol, setRol] = useState<RolUsuario>("operario");
-  const [cargando, setCargando] = useState<boolean>(true);
+  const [rolActual, setRolActual] = useState<RolNexus>("Admin");
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
 
-  useEffect(() => {
-    let activo = true;
-
-    async function cargarSesionYPerfil() {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const user = sessionData.session?.user;
-
-      if (!user) {
-        if (activo) {
-          setCargando(false);
-          router.push("/");
-        }
-        return;
-      }
-
-      if (activo) setEmailUsuario(user.email ?? "");
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("rol")
-        .eq("id", user.id)
-        .single();
-
-      if (activo) {
-        const rolDetectado = (profile?.rol as RolUsuario) || "operario";
-        setRol(rolDetectado);
-        setCargando(false);
-      }
+  const itemsVisibles = NAVEGACION_NEXUS.filter((item) => {
+    if (rolActual === "Operario") {
+      return Boolean(item.soloOperario);
     }
-
-    cargarSesionYPerfil();
-
-    return () => {
-      activo = false;
-    };
-  }, [router]);
-
-  async function cerrarSesion() {
-    await supabase.auth.signOut();
-    router.push("/");
-  }
-
-  const menusVisibles = NAVEGACION.filter((item) => {
-    if (rol === "operario") return item.soloOperario;
     return true;
   });
 
-  const puedeCrear = rol === "admin" || rol === "jefe";
-  const puedeModificar = rol === "admin";
-  const puedeEliminar = rol === "admin";
+  const tieneAcceso =
+    rolActual !== "Operario" || Boolean(soloOperarioPermitido);
 
-  const sinPermisoEnRuta = !cargando && rol === "operario" && !soloOperarioPermitido;
-
-  const etiquetaRol =
-    rol === "admin" ? "Administrador" : rol === "jefe" ? "Jefe" : "Operario";
+  function estaActivo(href: string) {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
 
   return (
-    <div className="min-h-screen flex bg-zinc-50 text-zinc-900">
-      {/* Menú lateral */}
-      <aside className="w-64 bg-slate-950 text-slate-100 flex flex-col justify-between shrink-0">
-        <div className="p-4 space-y-6 overflow-y-auto">
-          <div>
-            <p className="text-lg font-bold tracking-tight text-white">NexusERP</p>
-            <p className="text-xs text-slate-400">Gestión Integral Empresarial</p>
-          </div>
-
-          <nav className="space-y-1">
-            {menusVisibles.map((item) => {
-              const Icono = item.icon;
-              const activa = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition ${
-                    activa
-                      ? "bg-blue-600 text-white font-medium"
-                      : "text-slate-300 hover:bg-slate-900 hover:text-white"
-                  }`}
-                >
-                  <Icono className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+    <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex">
+      {/* Barra lateral escritorio: reposada para jornadas largas */}
+      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#FCFBF8] border-r border-[#E8E4DA]">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
+          <Link href="/" className="flex items-center gap-2.5">
+            <img src="/LOGO.png" alt="NexusERP" className="w-8 h-8 rounded-lg object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-0.5 shrink-0" />
+            <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A]">
+              NexusERP
+            </span>
+          </Link>
         </div>
 
-        <div className="p-4 border-t border-slate-800 space-y-3">
-          <div className="text-xs space-y-1">
-            <p className="text-slate-400 truncate">{emailUsuario || "Usuario"}</p>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Rol:</span>
-              <span className="px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 font-medium">
-                {etiquetaRol}
-              </span>
-            </div>
-          </div>
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          {itemsVisibles.map((item) => {
+            const Icono = item.icono;
+            const activo = estaActivo(item.href);
 
-          <button
-            type="button"
-            onClick={cerrarSesion}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 transition cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Cerrar sesión</span>
-          </button>
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
+                  activo
+                    ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
+                    : "text-[#5A5A62] hover:bg-[#F3F1EC] hover:text-[#27272A] border border-transparent"
+                }`}
+              >
+                <Icono
+                  className={`w-4 h-4 shrink-0 ${
+                    activo ? "text-[#6E5B23]" : "text-[#8A8A93]"
+                  }`}
+                />
+                <span className="truncate">{item.etiqueta}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-3.5 border-t border-[#EFECE4] text-xs text-[#7A7A82]">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#7D6A2A]" />
+            <span>Vista activa: {rolActual}</span>
+          </div>
         </div>
       </aside>
 
-      {/* Contenido principal */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-zinc-200 px-6 py-4 flex items-center justify-between">
-          <h1 className="text-lg font-semibold text-zinc-900">{titulo}</h1>
-          <span className="text-xs text-zinc-500">
-            Perfil activo: <strong className="text-zinc-800">{etiquetaRol}</strong>
-          </span>
+      {/* Menú lateral móvil */}
+      {menuMovilAbierto && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-zinc-900/20"
+            onClick={() => setMenuMovilAbierto(false)}
+          />
+          <aside className="relative w-64 max-w-[80vw] bg-[#FCFBF8] border-r border-[#E8E4DA] flex flex-col z-10">
+            <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
+              <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A]">
+                NexusERP
+              </span>
+              <button
+                type="button"
+                onClick={() => setMenuMovilAbierto(false)}
+                className="p-1.5 rounded-lg text-[#686870] hover:bg-[#F3F1EC]"
+                aria-label="Cerrar menú"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+              {itemsVisibles.map((item) => {
+                const Icono = item.icono;
+                const activo = estaActivo(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuMovilAbierto(false)}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
+                      activo
+                        ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
+                        : "text-[#5A5A62] hover:bg-[#F3F1EC] hover:text-[#27272A] border border-transparent"
+                    }`}
+                  >
+                    <Icono
+                      className={`w-4 h-4 shrink-0 ${
+                        activo ? "text-[#6E5B23]" : "text-[#8A8A93]"
+                      }`}
+                    />
+                    <span className="truncate">{item.etiqueta}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
+      {/* Columna principal */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="h-16 bg-white border-b border-[#E8E4DA] px-4 sm:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMenuMovilAbierto(true)}
+              className="lg:hidden p-2 rounded-lg border border-[#E8E4DA] text-[#5A5A62] hover:bg-[#F8F7F4]"
+              aria-label="Abrir menú"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+                {titulo}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 bg-[#F8F7F4] p-1 rounded-lg border border-[#E8E4DA]">
+            {(["Admin", "Jefe", "Operario"] as RolNexus[]).map((rol) => {
+              const seleccionado = rolActual === rol;
+              return (
+                <button
+                  key={rol}
+                  type="button"
+                  onClick={() => setRolActual(rol)}
+                  className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                    seleccionado
+                      ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
+                      : "text-[#686870] hover:text-[#27272A]"
+                  }`}
+                >
+                  {rol}
+                </button>
+              );
+            })}
+          </div>
         </header>
 
-        <main className="p-6 space-y-4">
-          {cargando ? (
-            <div className="bg-white border border-zinc-200 rounded-xl p-6 text-sm text-zinc-500">
-              Cargando permisos y sección...
-            </div>
-          ) : sinPermisoEnRuta ? (
-            <div className="bg-white border border-amber-200 rounded-xl p-6 space-y-2">
-              <h2 className="text-base font-semibold text-amber-900">
-                Acceso restringido para el rol Operario
-              </h2>
-              <p className="text-sm text-amber-800">
-                Este apartado no está habilitado para consulta de operarios. Usa el menú
-                lateral para ir a tu Portal del Empleado o apartados permitidos.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="bg-white border border-zinc-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <h2 className="text-base font-semibold text-zinc-900">{titulo}</h2>
-                  <p className="text-sm text-zinc-500">{descripcion}</p>
-                  <p className="text-xs text-zinc-400 pt-1">
-                    {rol === "admin" && "Permisos: Ver, Crear, Modificar y Eliminar."}
-                    {rol === "jefe" && "Permisos: Ver y Crear (sin modificar ni eliminar)."}
-                    {rol === "operario" && "Permisos: Consulta / uso limitado asignado a operarios."}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {puedeCrear && (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Crear</span>
-                    </button>
-                  )}
-
-                  {puedeModificar && (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-zinc-300 hover:bg-zinc-50 text-zinc-700 cursor-pointer"
-                    >
-                      <Pencil className="w-4 h-4" />
-                      <span>Modificar</span>
-                    </button>
-                  )}
-
-                  {puedeEliminar && (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span>Eliminar</span>
-                    </button>
-                  )}
-                </div>
+        <main className="flex-1 px-4 sm:px-8 py-6">
+          <div className="max-w-6xl mx-auto space-y-5">
+            {descripcion && (
+              <div className="bg-[#FCF9EE] border border-[#ECE4C6] rounded-xl px-4 py-3">
+                <p className="text-[13px] leading-relaxed text-[#5C594E]">
+                  {descripcion}
+                </p>
               </div>
+            )}
 
-              {children}
-            </>
-          )}
+            {tieneAcceso ? (
+              children
+            ) : (
+              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-[#27272A]">
+                  Acceso restringido para el rol Operario
+                </p>
+                <p className="text-[13px] text-[#686870]">
+                  Este módulo está disponible para los roles Jefe y Admin.
+                </p>
+              </div>
+            )}
+          </div>
         </main>
       </div>
     </div>
   );
 }
+
+
