@@ -23,6 +23,7 @@ import {
   UserCheck,
   NotebookPen,
   LogOut,
+  CalendarDays,
 } from "lucide-react";
 
 const NOMBRE_EMPRESA = "Llabrés Pocoví";
@@ -59,6 +60,7 @@ const NAVEGACION_EMPRESA: ItemNavegacion[] = [
   { etiqueta: "Informes diarios", href: "/informes-diarios", icono: FileCheck2, soloOperario: true },
   { etiqueta: "Partes de horas", href: "/partes", icono: Clock, soloOperario: true },
   { etiqueta: "Fichajes", href: "/fichajes", icono: Clock, soloOperario: true },
+  { etiqueta: "Vacaciones", href: "/vacaciones", icono: CalendarDays, soloOperario: true },
   { etiqueta: "Facturación", href: "/facturacion", icono: Euro },
   { etiqueta: "Clientes", href: "/clientes", icono: Building2 },
   { etiqueta: "Vehículos", href: "/vehiculos", icono: Truck },
