@@ -1071,25 +1071,21 @@ export default function InformesDiariosPage() {
       const { data: inserted } = await supabase
         .from("informes_diarios")
         .insert({
-          origen: nuevoInformeItem.origen,
-          numero_formateado: nuevoInformeItem.numero,
+          numero: nuevoInformeItem.numero,
           fecha: nuevoInformeItem.fecha,
           obra: nuevoInformeItem.obra,
           cliente: nuevoInformeItem.cliente,
           operario: nuevoInformeItem.operario,
           vehiculo: nuevoInformeItem.vehiculo,
-          horas_totales: nuevoInformeItem.horas,
-          con_martillo: nuevoInformeItem.conMartillo,
-          precio_hora: nuevoInformeItem.precioHora,
-          importe_total: nuevoInformeItem.importeTotal,
+          horas: nuevoInformeItem.horas,
+          precio_hora: nuevoInformeItem.precioHora ?? 0,
+          importe: nuevoInformeItem.importeTotal ?? 0,
+          total: nuevoInformeItem.importeTotal ?? 0,
           trabajo_realizado: nuevoInformeItem.lineas
             .map((l) => `${l.concepto} (${l.cantidad})`)
             .join(", "),
-          estado: "PENDIENTE",
-          firma_data_url: nuevoInformeItem.firma?.imagenDataUrl ?? null,
-          firmado_por: nuevoInformeItem.firma?.firmadoPor ?? null,
-          firmado_en: nuevoInformeItem.firma?.firmadoEn ?? null,
-          escaneo_url: nuevoInformeItem.adjuntoUrl ?? null,
+          lineas: nuevoInformeItem.lineas,
+          estado: "pendiente",
         })
         .select("*")
         .single();
