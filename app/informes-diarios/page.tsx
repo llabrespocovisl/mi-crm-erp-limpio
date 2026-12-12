@@ -185,26 +185,49 @@ function crearFormularioVacio(
   };
 }
 
-function generarPdfInformeSinPrecios(inf: InformeDiario) {
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+async function cargarLogoDataUrl(ruta: string): Promise<string | null> {
+  try {
+    const res = await fetch(ruta);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 
-  // Franja decorativa cálida superior
+async function generarPdfInformeSinPrecios(inf: InformeDiario) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const logoDataUrl = await cargarLogoDataUrl("/LOGO.png");
+
   doc.setFillColor(247, 241, 220);
-  doc.rect(0, 0, 210, 42, "F");
+  doc.rect(0, 0, 210, 44, "F");
   doc.setDrawColor(229, 214, 163);
-  doc.line(14, 42, 196, 42);
+  doc.line(14, 44, 196, 44);
+
+  let textoX = 14;
+  if (logoDataUrl) {
+    doc.addImage(logoDataUrl, "PNG", 14, 9, 24, 24);
+    textoX = 42;
+  }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12.5);
+  doc.setFontSize(12);
   doc.setTextColor(39, 39, 42);
-  doc.text("TRANSPORTS I EXCAVACIONS LLABRÉS POCOVÍ S.L.", 14, 16);
+  doc.text("TRANSPORTS I EXCAVACIONS LLABRÉS POCOVÍ S.L.", textoX, 16);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(90, 90, 98);
-  doc.text("C/ Bartolomé Oliver, 32 - 2º · 07198 PALMA", 14, 22);
-  doc.text("CIF: B-16551996 · Tel: 649 67 32 12", 14, 27);
-  doc.text("facturacion@llabrespocovi.com", 14, 32);
+  doc.text("C/ Bartolomé Oliver, 32 - 2º · 07198 PALMA", textoX, 22);
+  doc.text("CIF: B-16551996 · Tel: 649 67 32 12", textoX, 27);
+  doc.text("facturacion@llabrespocovi.com", textoX, 32);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
@@ -221,34 +244,33 @@ function generarPdfInformeSinPrecios(inf: InformeDiario) {
   doc.text(`Día / Fecha: ${inf.fecha || "—"}`, 196, 28, { align: "right" });
   doc.text(`Estado: ${inf.estado.toUpperCase()}`, 196, 33, { align: "right" });
 
-  // Datos del parte (sin precios)
   doc.setDrawColor(232, 228, 218);
   doc.setFillColor(252, 251, 248);
-  doc.roundedRect(14, 48, 182, 24, 3, 3, "FD");
+  doc.roundedRect(14, 50, 182, 24, 3, 3, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(39, 39, 42);
-  doc.text("En la Obra:", 18, 56);
+  doc.text("En la Obra:", 18, 58);
   doc.setFont("helvetica", "normal");
-  doc.text(inf.obra || "—", 43, 56);
+  doc.text(inf.obra || "—", 43, 58);
 
   doc.setFont("helvetica", "bold");
-  doc.text("Cliente:", 18, 65);
+  doc.text("Cliente:", 18, 67);
   doc.setFont("helvetica", "normal");
-  doc.text(inf.cliente || "—", 43, 65);
+  doc.text(inf.cliente || "—", 43, 67);
 
   doc.setFont("helvetica", "bold");
-  doc.text("Operario:", 116, 56);
+  doc.text("Operario:", 116, 58);
   doc.setFont("helvetica", "normal");
-  doc.text(inf.operario || "—", 138, 56);
+  doc.text(inf.operario || "—", 138, 58);
 
   doc.setFont("helvetica", "bold");
-  doc.text("Horas:", 116, 65);
+  doc.text("Horas:", 116, 67);
   doc.setFont("helvetica", "normal");
-  doc.text(`${inf.horas || 0} h`, 138, 65);
+  doc.text(`${inf.horas || 0} h`, 138, 67);
 
-  let y = 82;
+  let y = 84;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(39, 39, 42);
@@ -348,7 +370,6 @@ export default function InformesDiariosPage() {
   const [borradorInforme, setBorradorInforme] =
     useState<FormularioInforme | null>(null);
 
-  // Empleados/operarios, jefes y admin pueden rellenar y ver informes diarios; facturar/borrar se reserva a admin/jefe
   const puedeCrearYVer = true;
   const puedeFacturarYBorrar = rolActual === "admin" || rolActual === "jefe";
 
@@ -834,7 +855,6 @@ export default function InformesDiariosPage() {
     );
   };
 
-  // Al facturar, se pasa a Facturación para que aplique los precios/tarifas de vuestra base de datos
   const handleFacturarSeleccionados = async () => {
     if (
       !puedeFacturarYBorrar ||
@@ -1034,7 +1054,6 @@ export default function InformesDiariosPage() {
           </div>
         )}
 
-        {/* VISTA DETALLE / PDF DEL INFORME DIARIO (SIN PRECIOS) */}
         {informeSeleccionado && borradorInforme ? (
           <div className="space-y-6 max-w-4xl mx-auto">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1050,7 +1069,9 @@ export default function InformesDiariosPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => generarPdfInformeSinPrecios(informeSeleccionado)}
+                  onClick={() => {
+                    void generarPdfInformeSinPrecios(informeSeleccionado);
+                  }}
                   className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
@@ -1070,16 +1091,15 @@ export default function InformesDiariosPage() {
               </div>
             </div>
 
-            {/* Hoja inspirada en el bloc de Llabrés Pocoví (fino, alegre y sin precios) */}
             <div className="bg-white rounded-2xl border border-[#E5D6A3] overflow-hidden text-[#27272A]">
               <div className="bg-gradient-to-r from-[#FCF9EE] via-[#F7F1DC] to-[#FCFBF8] px-7 py-5 border-b border-[#E5D6A3] flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div className="flex items-start gap-3.5">
                   {logoVisible && (
                     <img
-                      src="/favicon.ico"
+                      src="/LOGO.png"
                       alt="Logo Llabrés Pocoví"
                       onError={() => setLogoVisible(false)}
-                      className="w-11 h-11 rounded-xl bg-white p-1.5 border border-[#E5D6A3] object-contain shrink-0"
+                      className="w-12 h-12 rounded-xl bg-white p-1.5 border border-[#E5D6A3] object-contain shrink-0"
                     />
                   )}
                   <div className="space-y-0.5">
@@ -1193,7 +1213,6 @@ export default function InformesDiariosPage() {
               </div>
             </div>
 
-            {/* Edición del parte */}
             <form
               onSubmit={handleGuardarCambiosInforme}
               className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4"
@@ -1342,7 +1361,6 @@ export default function InformesDiariosPage() {
             </form>
           </div>
         ) : (
-          /* LISTADO PRINCIPAL DE INFORMES DIARIOS */
           <>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-0.5">
@@ -1585,7 +1603,6 @@ export default function InformesDiariosPage() {
           ))}
         </datalist>
 
-        {/* MODAL NUEVO INFORME DIARIO (SIN PRECIOS) */}
         {modalAbierto && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50 overflow-y-auto">
             <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl border border-[#E8E4DA] my-auto">
@@ -1607,7 +1624,6 @@ export default function InformesDiariosPage() {
                 </button>
               </div>
 
-              {/* Subir foto o escanear con cámara */}
               <div className="bg-[#FCF9EE] p-4 rounded-xl border border-dashed border-[#E5D6A3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg bg-white border border-[#E5D6A3] text-[#7D6A2A] flex items-center justify-center shrink-0">
@@ -1762,7 +1778,6 @@ export default function InformesDiariosPage() {
                   </div>
                 </div>
 
-                {/* Conceptos y trabajos realizados (sin precios) */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase text-[#7A7A82]">
