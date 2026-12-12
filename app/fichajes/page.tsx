@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import ModuloShell from "../components/ModuloShell";
@@ -14,10 +14,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
 
 interface RegistroFichaje {
   id: string;
@@ -62,8 +64,9 @@ function parsearHoraAFechaHoy(horaStr: string | null | undefined): Date | null {
   return hoy;
 }
 
-function calcularEfectivoTexto(reg: RegistroFichaje, ahora: Date): string {
+function calcularEfectivoTexto(reg: RegistroFichaje, ahora: Date | null): string {
   if (reg.total_efectivo) return reg.total_efectivo;
+  if (!ahora) return "—";
   const inicio = parsearHoraAFechaHoy(reg.entrada);
   if (!inicio) return "—";
 
@@ -95,7 +98,7 @@ export default function FichajesPage() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
 
-  const [ahora, setAhora] = useState<Date>(() => new Date());
+  const [ahora, setAhora] = useState<Date | null>(null);
   const [estadoJornada, setEstadoJornada] = useState<
     "fuera" | "trabajando" | "pausa"
   >("fuera");
@@ -107,6 +110,7 @@ export default function FichajesPage() {
   const [nombreOperario, setNombreOperario] = useState<string>("");
 
   useEffect(() => {
+    setAhora(new Date());
     const intervalo = setInterval(() => {
       setAhora(new Date());
     }, 1000);
@@ -119,6 +123,12 @@ export default function FichajesPage() {
     async function cargarFichajes() {
       setCargando(true);
       setErrorCarga(null);
+
+      if (!supabase) {
+        setErrorCarga("Faltan las variables de Supabase en el entorno.");
+        setCargando(false);
+        return;
+      }
 
       const { data, error } = await supabase
         .from("fichajes")
@@ -187,6 +197,10 @@ export default function FichajesPage() {
 
   const handleIniciarJornada = async () => {
     if (procesando) return;
+    if (!supabase) {
+      setErrorCarga("Faltan las variables de Supabase en el entorno.");
+      return;
+    }
     setProcesando(true);
     setErrorCarga(null);
 
@@ -233,6 +247,10 @@ export default function FichajesPage() {
 
   const handlePausarReanudar = async () => {
     if (!registroActivoId || procesando) return;
+    if (!supabase) {
+      setErrorCarga("Faltan las variables de Supabase en el entorno.");
+      return;
+    }
     setProcesando(true);
     setErrorCarga(null);
 
@@ -311,6 +329,10 @@ export default function FichajesPage() {
 
   const handleFinalizarJornada = async () => {
     if (!registroActivoId || procesando) return;
+    if (!supabase) {
+      setErrorCarga("Faltan las variables de Supabase en el entorno.");
+      return;
+    }
     setProcesando(true);
     setErrorCarga(null);
 
@@ -398,23 +420,25 @@ export default function FichajesPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute(
-      "download",
-      `Registro_Horario_${new Date().toISOString().slice(0, 10)}.csv`
-    );
+    const fechaArchivo = (ahora ?? new Date()).toISOString().slice(0, 10);
+    link.setAttribute("download", `Registro_Horario_${fechaArchivo}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const horaActualTexto = ahora.toLocaleTimeString("es-ES", { hour12: false });
-  const fechaActualTexto = ahora.toLocaleDateString("es-ES", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  const horaActualTexto = ahora
+    ? ahora.toLocaleTimeString("es-ES", { hour12: false })
+    : "--:--:--";
+  const fechaActualTexto = ahora
+    ? ahora.toLocaleDateString("es-ES", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      })
+    : "Cargando fecha...";
 
   return (
     <ModuloShell

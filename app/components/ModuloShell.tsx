@@ -27,7 +27,7 @@ interface ModuloShellProps {
   titulo: string;
   descripcion?: string;
   soloOperarioPermitido?: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 interface ItemNavegacion {
@@ -243,5 +243,6 @@ export default function ModuloShell({
     </div>
   );
 }
+
 
 
