@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import ModuloShell from "../components/ModuloShell";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -31,6 +31,11 @@ import {
   Share2,
   UserCheck,
   ShieldCheck,
+  Sparkles,
+  AlertTriangle,
+  StickyNote,
+  BarChart3,
+  Check,
 } from "lucide-react";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -52,11 +57,20 @@ type TipoCopia =
   | "COPIA CLIENTE (AMARILLA)"
   | "COPIA OFICINA (ROSA)";
 type RolActual = "operario" | "direccion";
+type TipoDocumentoConversion = "factura" | "albaran";
+type EstadoInforme = "pendiente" | "revisado" | "facturado";
 
 interface FirmaDigital {
   imagenDataUrl: string;
   firmadoPor: string;
   firmadoEn: string;
+}
+
+interface EventoHistorialInforme {
+  id: string;
+  fechaHora: string;
+  actor: RolActual;
+  accion: string;
 }
 
 interface InformeDiario {
@@ -75,7 +89,8 @@ interface InformeDiario {
   conMartillo?: boolean;
   precioHora?: number;
   importeTotal?: number;
-  estado: "pendiente" | "facturado";
+  estado: EstadoInforme;
+  historial?: EventoHistorialInforme[];
   firma?: FirmaDigital;
   adjuntoUrl?: string;
 }
@@ -87,6 +102,31 @@ interface FacturaGenerada {
   informesIds: string[];
   totalEstimado: number;
   fecha: string;
+}
+
+interface DocumentoGenerado {
+  id: string;
+  tipo: TipoDocumentoConversion;
+  numeroDocumento: string;
+  cliente: string;
+  obra: string;
+  informesIds: string[];
+  totalHoras: number;
+  conceptosResumen: string[];
+  totalEstimado: number;
+  fecha: string;
+}
+
+interface AnomaliaDetectada {
+  id: string;
+  nivel: "error" | "aviso";
+  mensaje: string;
+}
+
+interface RecordatorioOficina {
+  id: string;
+  texto: string;
+  completado: boolean;
 }
 
 const ESTILOS_COPIA: Record<
@@ -347,6 +387,14 @@ export default function InformesDiariosPage() {
       fecha: "2026-03-04",
       horas: 8,
       estado: "pendiente",
+      historial: [
+        {
+          id: "h1",
+          fechaHora: "04/03/2026 09:15",
+          actor: "operario",
+          accion: "Creado informe 900001 (Digital App)",
+        },
+      ],
     },
     {
       id: "2",
@@ -362,7 +410,21 @@ export default function InformesDiariosPage() {
       ],
       fecha: "2026-03-04",
       horas: 7,
-      estado: "pendiente",
+      estado: "revisado",
+      historial: [
+        {
+          id: "h2a",
+          fechaHora: "04/03/2026 17:40",
+          actor: "direccion",
+          accion: 'Estado cambiado a "REVISADO"',
+        },
+        {
+          id: "h2b",
+          fechaHora: "04/03/2026 17:40",
+          actor: "operario",
+          accion: "Creado informe 900002 (Digital App)",
+        },
+      ],
     },
     {
       id: "3",
@@ -379,12 +441,39 @@ export default function InformesDiariosPage() {
       fecha: "2026-03-03",
       horas: 6,
       estado: "facturado",
+      historial: [
+        {
+          id: "h3",
+          fechaHora: "03/03/2026 15:20",
+          actor: "direccion",
+          accion: 'Estado cambiado a "FACTURADO"',
+        },
+      ],
     },
   ]);
 
   const [facturas, setFacturas] = useState<FacturaGenerada[]>([]);
+  const [documentosGenerados, setDocumentosGenerados] = useState<DocumentoGenerado[]>([]);
+  const [documentoCreadoReciente, setDocumentoCreadoReciente] =
+    useState<DocumentoGenerado | null>(null);
+  const [tipoConversionForm, setTipoConversionForm] =
+    useState<TipoDocumentoConversion>("factura");
+  const [numeroDocumentoEditado, setNumeroDocumentoEditado] = useState<string>("");
+  const [importeEditado, setImporteEditado] = useState<string>("");
+  const [avisoMezclaSeleccion, setAvisoMezclaSeleccion] = useState<string | null>(null);
+
+  const [recordatorios, setRecordatorios] = useState<RecordatorioOficina[]>([
+    {
+      id: "r1",
+      texto: "Comprobar partes sin firma antes de emitir factura mensual",
+      completado: false,
+    },
+  ]);
+  const [nuevoRecordatorioTexto, setNuevoRecordatorioTexto] = useState<string>("");
+
   const [busqueda, setBusqueda] = useState<string>("");
   const [filtroOrigen, setFiltroOrigen] = useState<"todos" | OrigenInforme>("todos");
+  const [filtroEstado, setFiltroEstado] = useState<"todos" | EstadoInforme>("todos");
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isFacturaModalOpen, setIsFacturaModalOpen] = useState<boolean>(false);
   const [informeSeleccionado, setInformeSeleccionado] = useState<InformeDiario | null>(null);
@@ -410,6 +499,7 @@ export default function InformesDiariosPage() {
 
   const [firmadoPorForm, setFirmadoPorForm] = useState<string>("");
   const [tieneTrazoForm, setTieneTrazoForm] = useState<boolean>(false);
+  const [anomaliasConfirmadas, setAnomaliasConfirmadas] = useState<boolean>(false);
 
   const [firmadoPorDetalle, setFirmadoPorDetalle] = useState<string>("");
   const [tieneTrazoDetalle, setTieneTrazoDetalle] = useState<boolean>(false);
@@ -423,7 +513,44 @@ export default function InformesDiariosPage() {
   useEffect(() => {
     setFechaForm(new Date().toISOString().split("T")[0]);
     setVerPrecios(puedeVerPrecios());
+    try {
+      const saved = window.localStorage.getItem("informes_diarios_recordatorios_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as RecordatorioOficina[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRecordatorios(parsed);
+        }
+      }
+    } catch {
+      // Ignorar errores de almacenamiento local
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "informes_diarios_recordatorios_v1",
+        JSON.stringify(recordatorios)
+      );
+    } catch {
+      // Ignorar errores de almacenamiento local
+    }
+  }, [recordatorios]);
+
+  useEffect(() => {
+    setAnomaliasConfirmadas(false);
+  }, [
+    origenForm,
+    numBlocManualForm,
+    obraSeleccionadaForm,
+    operarioForm,
+    vehiculoForm,
+    horasForm,
+    lineasForm,
+    firmadoPorForm,
+    tieneTrazoForm,
+    isModalOpen,
+  ]);
 
   useEffect(() => {
     let activo = true;
@@ -446,6 +573,12 @@ export default function InformesDiariosPage() {
         const vehiculo = String(r.vehiculo ?? vehiculosDisponibles[0] ?? "");
         const conMartillo = Boolean(r.con_martillo ?? false);
         const calc = calcularImporteVehiculo({ vehiculo, horas, conMartillo });
+        const estadoRaw = String(r.estado ?? "pendiente").toLowerCase();
+        const estado: EstadoInforme = estadoRaw.includes("factur")
+          ? "facturado"
+          : estadoRaw.includes("revis")
+          ? "revisado"
+          : "pendiente";
 
         return {
           id: String(r.id ?? `bd-${idx}`),
@@ -473,9 +606,17 @@ export default function InformesDiariosPage() {
             parseNum(r.precio_hora) > 0 ? parseNum(r.precio_hora) : calc.tarifaAplicada,
           importeTotal:
             parseNum(r.importe_total) > 0 ? parseNum(r.importe_total) : calc.importeTotal,
-          estado: String(r.estado ?? "").toLowerCase().includes("factur")
-            ? "facturado"
-            : "pendiente",
+          estado,
+          historial: [
+            {
+              id: `h-bd-${idx}`,
+              fechaHora:
+                String(r.created_at ?? "").slice(0, 16).replace("T", " ") ||
+                "Registro BD",
+              actor: "direccion",
+              accion: `Cargado desde base de datos (estado: ${estado})`,
+            },
+          ],
           firma: r.firma_data_url
             ? {
                 imagenDataUrl: String(r.firma_data_url),
@@ -509,6 +650,59 @@ export default function InformesDiariosPage() {
       setTieneTrazoDetalle(Boolean(informeSeleccionado.firma?.imagenDataUrl));
     }
   }, [informeSeleccionado]);
+
+  const crearEventoHistorial = (
+    actor: RolActual,
+    accion: string
+  ): EventoHistorialInforme => ({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    fechaHora: new Date().toLocaleString("es-ES", {
+      dateStyle: "short",
+      timeStyle: "short",
+    }),
+    actor,
+    accion,
+  });
+
+  const conceptosSugeridos = useMemo(() => {
+    const porObra = informes
+      .filter((i) => i.obra === obraSeleccionadaForm)
+      .flatMap((i) => i.lineas.map((l) => l.concepto.trim()))
+      .filter(Boolean);
+
+    const generales = informes
+      .flatMap((i) => i.lineas.map((l) => l.concepto.trim()))
+      .filter(Boolean);
+
+    const base = [
+      "Trabajos de excavación / transporte",
+      "Transporte de áridos y excavación",
+      "Carga y retirada de tierras / escombros",
+    ];
+
+    return Array.from(new Set([...porObra, ...generales, ...base])).slice(0, 6);
+  }, [informes, obraSeleccionadaForm]);
+
+  const resumenDireccion = useMemo(() => {
+    const pendientes = informes.filter((i) => i.estado === "pendiente");
+    const revisados = informes.filter((i) => i.estado === "revisado");
+    const facturados = informes.filter((i) => i.estado === "facturado");
+    const horasSinFacturar = informes
+      .filter((i) => i.estado !== "facturado")
+      .reduce((acc, i) => acc + (Number(i.horas) || 0), 0);
+    const sinFirmaApp = informes.filter(
+      (i) => i.origen === "digital_app" && !i.firma
+    ).length;
+
+    return {
+      pendientesCount: pendientes.length,
+      revisadosCount: revisados.length,
+      facturadosCount: facturados.length,
+      horasSinFacturar,
+      sinFirmaApp,
+      documentosEmitidos: documentosGenerados.length,
+    };
+  }, [informes, documentosGenerados]);
 
   const limpiarCanvas = (
     canvasRef: React.RefObject<HTMLCanvasElement | null>,
@@ -547,11 +741,158 @@ export default function InformesDiariosPage() {
     return String(900000 + totalApp);
   };
 
+  const detectarAnomalias = (): AnomaliaDetectada[] => {
+    const lista: AnomaliaDetectada[] = [];
+    const origenEfectivo: OrigenInforme =
+      rolActual === "operario" ? "digital_app" : origenForm;
+
+    const numeroCandidato =
+      origenEfectivo === "digital_app"
+        ? siguienteNumeroApp()
+        : numBlocManualForm.trim();
+
+    if (
+      numeroCandidato &&
+      informes.some(
+        (inf) => inf.numero.trim().toLowerCase() === numeroCandidato.toLowerCase()
+      )
+    ) {
+      lista.push({
+        id: "num-duplicado",
+        nivel: "aviso",
+        mensaje: `El número "${numeroCandidato}" ya aparece en otro informe registrado.`,
+      });
+    }
+
+    const tieneLineaVacia = lineasForm.some((l) => !l.concepto.trim());
+    if (tieneLineaVacia) {
+      lista.push({
+        id: "concepto-vacio",
+        nivel: "error",
+        mensaje: "Hay un concepto sin descripción. Completa o elimina las líneas vacías.",
+      });
+    }
+
+    const horasNum = Number(horasForm) || 0;
+    if (horasNum <= 0) {
+      lista.push({
+        id: "horas-cero",
+        nivel: "aviso",
+        mensaje: "Las horas totales están en 0. Revisa si falta indicar las horas trabajadas.",
+      });
+    } else if (horasNum > 12) {
+      lista.push({
+        id: "horas-altas",
+        nivel: "aviso",
+        mensaje: `Se han indicado ${horasNum} horas (por encima de 12 h). Comprueba que sea correcto.`,
+      });
+    }
+
+    if (origenEfectivo === "digital_app") {
+      if (tieneTrazoForm && !firmadoPorForm.trim()) {
+        lista.push({
+          id: "firma-sin-nombre",
+          nivel: "aviso",
+          mensaje: "Hay firma dibujada pero no se ha indicado el nombre del responsable.",
+        });
+      } else if (!tieneTrazoForm && firmadoPorForm.trim()) {
+        lista.push({
+          id: "nombre-sin-firma",
+          nivel: "aviso",
+          mensaje: "Se ha escrito el nombre del responsable pero falta la firma en pantalla.",
+        });
+      }
+    }
+
+    return lista;
+  };
+
+  const anomaliasActuales = useMemo(
+    () => detectarAnomalias(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      informes,
+      rolActual,
+      origenForm,
+      numBlocManualForm,
+      horasForm,
+      lineasForm,
+      tieneTrazoForm,
+      firmadoPorForm,
+    ]
+  );
+
+  const aplicarSugerenciaConcepto = (conceptoTexto: string) => {
+    setLineasForm((prev) => {
+      const idxVacio = prev.findIndex((l) => !l.concepto.trim());
+      if (idxVacio !== -1) {
+        return prev.map((l, i) =>
+          i === idxVacio ? { ...l, concepto: conceptoTexto } : l
+        );
+      }
+      if (prev.length === 1 && prev[0].concepto === "Trabajos de excavación / transporte") {
+        return [{ ...prev[0], concepto: conceptoTexto }];
+      }
+      return [
+        ...prev,
+        { id: Date.now().toString(), concepto: conceptoTexto, cantidad: 1 },
+      ];
+    });
+  };
+
+  const sincronizarHorasConConcepto = () => {
+    const h = Number(horasForm);
+    if (!h || h <= 0) return;
+    setLineasForm((prev) =>
+      prev.map((l, idx) => (idx === 0 ? { ...l, cantidad: h } : l))
+    );
+  };
+
+  const handleCambiarEstadoInforme = async (
+    inf: InformeDiario,
+    nuevoEstado: EstadoInforme
+  ) => {
+    if (rolActual !== "direccion") {
+      alert("Solo el rol Dirección puede cambiar el estado a revisado o facturado.");
+      return;
+    }
+
+    const evento = crearEventoHistorial(
+      rolActual,
+      `Estado cambiado a "${nuevoEstado.toUpperCase()}"`
+    );
+
+    const actualizado: InformeDiario = {
+      ...inf,
+      estado: nuevoEstado,
+      historial: [evento, ...(inf.historial || [])],
+    };
+
+    if (supabase && actualizado.esPersistidoBD) {
+      await supabase
+        .from("informes_diarios")
+        .update({ estado: nuevoEstado.toUpperCase() })
+        .eq("id", actualizado.id);
+    }
+
+    setInformes((prev) =>
+      prev.map((item) => (item.id === actualizado.id ? actualizado : item))
+    );
+    if (informeSeleccionado?.id === actualizado.id) {
+      setInformeSeleccionado(actualizado);
+    }
+  };
+
   const handleBorrarInforme = async (id: string, numero: string) => {
+    const objetivo = informes.find((inf) => inf.id === id);
+    if (objetivo?.estado === "facturado" && rolActual !== "direccion") {
+      alert("No se puede borrar un informe ya facturado en vista Operario.");
+      return;
+    }
+
     const ok = window.confirm(`¿Eliminar el informe ${numero} de la aplicación?`);
     if (!ok) return;
 
-    const objetivo = informes.find((inf) => inf.id === id);
     if (supabase && objetivo?.esPersistidoBD) {
       await supabase.from("informes_diarios").delete().eq("id", id);
     }
@@ -568,6 +909,20 @@ export default function InformesDiariosPage() {
     const encontrada = obrasOficiales.find((o) => o.nombre === nombreObra);
     if (encontrada) {
       setClienteForm(encontrada.cliente);
+    }
+    const ultimoDeObra = informes.find((i) => i.obra === nombreObra && i.vehiculo);
+    if (ultimoDeObra?.vehiculo) {
+      setVehiculoForm(ultimoDeObra.vehiculo);
+    }
+  };
+
+  const handleCambiarOperario = (nombreOperario: string) => {
+    setOperarioForm(nombreOperario);
+    const ultimoDeOperario = informes.find(
+      (i) => i.operario === nombreOperario && i.vehiculo
+    );
+    if (ultimoDeOperario?.vehiculo) {
+      setVehiculoForm(ultimoDeOperario.vehiculo);
     }
   };
 
@@ -587,21 +942,32 @@ export default function InformesDiariosPage() {
   };
 
   const construirTextoEnvio = (inf: InformeDiario) => {
-    const resumenLineas = inf.lineas
-      .map((l) => `• ${l.concepto} (${l.cantidad} uds)`)
-      .join("\n");
+    const lineasValidas = inf.lineas.filter((l) => l.concepto && l.concepto.trim());
+    const resumenLineas =
+      lineasValidas.length > 0
+        ? lineasValidas
+            .map((l) => `• ${l.concepto.trim()} (${l.cantidad || 1} uds)`)
+            .join("\n")
+        : "• Sin concepto detallado";
+
     const estadoFirma = inf.firma
       ? `Firmado por: ${inf.firma.firmadoPor} (${inf.firma.firmadoEn}) · Aplicado a las 3 copias`
       : "Pendiente de firma";
+
+    const obraTexto = inf.obra?.trim() ? inf.obra.trim() : "Sin especificar";
+    const clienteTexto = inf.cliente?.trim() ? inf.cliente.trim() : "Sin cliente asignado";
+    const operarioTexto = inf.operario?.trim() ? inf.operario.trim() : "Sin especificar";
+    const vehiculoTexto = inf.vehiculo?.trim() ? inf.vehiculo.trim() : "Sin especificar";
 
     return [
       `Informe Diario Nº ${inf.numero} (${
         inf.origen === "digital_app" ? "Digital App" : "Bloc"
       })`,
       `Fecha: ${inf.fecha}`,
-      `Obra: ${inf.obra}`,
-      `Cliente: ${inf.cliente}`,
-      `Operario: ${inf.operario} · Vehículo: ${inf.vehiculo} · Horas: ${inf.horas}h`,
+      `Obra: ${obraTexto}`,
+      `Cliente: ${clienteTexto}`,
+      `Operario: ${operarioTexto} · Vehículo: ${vehiculoTexto} · Horas: ${inf.horas}h`,
+      `Estado: ${inf.estado.toUpperCase()}`,
       `Conceptos:\n${resumenLineas}`,
       estadoFirma,
     ].join("\n");
@@ -614,7 +980,7 @@ export default function InformesDiariosPage() {
 
   const handleEnviarCorreo = (inf: InformeDiario) => {
     const asunto = encodeURIComponent(
-      `Informe Diario ${inf.numero} · ${inf.obra} (${inf.fecha})`
+      `Informe Diario ${inf.numero} · ${inf.obra?.trim() || inf.cliente} (${inf.fecha})`
     );
     const cuerpo = encodeURIComponent(construirTextoEnvio(inf));
     window.location.href = `mailto:?subject=${asunto}&body=${cuerpo}`;
@@ -639,6 +1005,17 @@ export default function InformesDiariosPage() {
   const handleCrearInforme = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clienteForm) return;
+
+    const erroresBloqueantes = anomaliasActuales.filter((a) => a.nivel === "error");
+    if (erroresBloqueantes.length > 0) {
+      return;
+    }
+
+    const avisos = anomaliasActuales.filter((a) => a.nivel === "aviso");
+    if (avisos.length > 0 && !anomaliasConfirmadas) {
+      setAnomaliasConfirmadas(true);
+      return;
+    }
 
     const origenEfectivo: OrigenInforme =
       rolActual === "operario" ? "digital_app" : origenForm;
@@ -678,6 +1055,14 @@ export default function InformesDiariosPage() {
       precioHora: calc.tarifaAplicada,
       importeTotal: calc.importeTotal,
       estado: "pendiente",
+      historial: [
+        crearEventoHistorial(
+          rolActual,
+          `Creado informe ${numeroAsignado} (${
+            origenEfectivo === "digital_app" ? "Digital App" : "Bloc físico"
+          })`
+        ),
+      ],
       firma: firmaCapturada,
       adjuntoUrl: adjuntoUrlForm || undefined,
     };
@@ -722,6 +1107,7 @@ export default function InformesDiariosPage() {
     setNumBlocManualForm("");
     setLineasForm([{ id: "1", concepto: "", cantidad: 1 }]);
     setFirmadoPorForm("");
+    setAnomaliasConfirmadas(false);
     limpiarCanvas(firmaFormCanvasRef, setTieneTrazoForm);
     setIsModalOpen(false);
   };
@@ -741,6 +1127,13 @@ export default function InformesDiariosPage() {
     const actualizado: InformeDiario = {
       ...informeSeleccionado,
       firma: firmaCapturada,
+      historial: [
+        crearEventoHistorial(
+          rolActual,
+          `Firma aplicada por ${firmaCapturada.firmadoPor} en las 3 copias`
+        ),
+        ...(informeSeleccionado.historial || []),
+      ],
     };
 
     if (supabase && actualizado.esPersistidoBD) {
@@ -832,16 +1225,59 @@ export default function InformesDiariosPage() {
     }
   };
 
-  const handleGenerarFacturaReal = () => {
-    if (seleccionadosFactura.length === 0) {
-      alert("Selecciona al menos un informe diario para facturar.");
+  const prepararConversionSeleccionados = (
+    tipoInicial: TipoDocumentoConversion = "factura"
+  ) => {
+    if (rolActual !== "direccion") {
+      alert("Solo el rol Dirección puede convertir informes a albarán o factura.");
       return;
     }
 
-    const informesAFacturar = informes.filter((i) => seleccionadosFactura.includes(i.id));
+    if (seleccionadosFactura.length === 0) {
+      alert("Selecciona al menos un informe diario para convertir.");
+      return;
+    }
+
+    const informesAConvertir = informes.filter((i) =>
+      seleccionadosFactura.includes(i.id)
+    );
+
+    const clientesUnicos = Array.from(
+      new Set(informesAConvertir.map((i) => i.cliente?.trim() || "Sin cliente asignado"))
+    );
+    const obrasUnicas = Array.from(
+      new Set(informesAConvertir.map((i) => i.obra?.trim() || "Sin obra"))
+    );
+
+    const mensajesMezcla: string[] = [];
+    if (clientesUnicos.length > 1) {
+      mensajesMezcla.push(`Clientes distintos: ${clientesUnicos.join(" / ")}`);
+    }
+    if (obrasUnicas.length > 1) {
+      mensajesMezcla.push(`Obras distintas: ${obrasUnicas.join(" / ")}`);
+    }
+    setAvisoMezclaSeleccion(
+      mensajesMezcla.length > 0
+        ? `Atención: vas a agrupar en un mismo documento partes con ${mensajesMezcla.join(
+            " y "
+          )}.`
+        : null
+    );
 
     let totalCalculado = 0;
-    informesAFacturar.forEach((inf) => {
+    let totalHoras = 0;
+    const conceptosSet = new Set<string>();
+
+    informesAConvertir.forEach((inf) => {
+      totalHoras += Number(inf.horas) || 0;
+      inf.lineas.forEach((l) => {
+        if (l.concepto?.trim()) {
+          conceptosSet.add(
+            `${l.concepto.trim()}${l.cantidad > 0 ? ` (${l.cantidad})` : ""}`
+          );
+        }
+      });
+
       if (inf.importeTotal && inf.importeTotal > 0) {
         totalCalculado += inf.importeTotal;
       } else {
@@ -850,31 +1286,127 @@ export default function InformesDiariosPage() {
           horas: inf.horas,
           conMartillo: Boolean(inf.conMartillo),
         });
-        totalCalculado += calc.importeTotal > 0 ? calc.importeTotal : inf.horas * 40;
+        totalCalculado +=
+          calc.importeTotal > 0 ? calc.importeTotal : inf.horas * 40;
       }
     });
 
-    const clienteFactura = informesAFacturar[0].cliente;
+    const correlativo = documentosGenerados.length + facturas.length + 1;
+    const prefijo = tipoInicial === "albaran" ? "ALB-2026" : "FAC-2026";
+    const numeroSugerido = `${prefijo}-${String(correlativo).padStart(3, "0")}`;
 
-    const nuevaFactura: FacturaGenerada = {
+    const borrador: DocumentoGenerado = {
       id: Date.now().toString(),
-      numeroFactura: `FAC-2026-00${facturas.length + 1}`,
-      cliente: clienteFactura,
-      informesIds: seleccionadosFactura,
+      tipo: tipoInicial,
+      numeroDocumento: numeroSugerido,
+      cliente:
+        clientesUnicos.length > 1 ? "Varios clientes" : clientesUnicos[0],
+      obra: obrasUnicas.length > 1 ? "Varias obras" : obrasUnicas[0],
+      informesIds: [...seleccionadosFactura],
+      totalHoras,
+      conceptosResumen: Array.from(conceptosSet),
       totalEstimado: totalCalculado,
       fecha: new Date().toISOString().split("T")[0],
     };
 
-    setFacturas([nuevaFactura, ...facturas]);
-    setFacturaCreadaReciente(nuevaFactura);
+    setTipoConversionForm(tipoInicial);
+    setNumeroDocumentoEditado(numeroSugerido);
+    setImporteEditado(totalCalculado.toFixed(2));
+    setDocumentoCreadoReciente(borrador);
+    setFacturaCreadaReciente({
+      id: borrador.id,
+      numeroFactura: borrador.numeroDocumento,
+      cliente: borrador.cliente,
+      informesIds: borrador.informesIds,
+      totalEstimado: borrador.totalEstimado,
+      fecha: borrador.fecha,
+    });
+    setIsFacturaModalOpen(true);
+  };
 
-    setInformes(
-      informes.map((i) =>
-        seleccionadosFactura.includes(i.id) ? { ...i, estado: "facturado" } : i
+  const cambiarTipoEnBorrador = (nuevoTipo: TipoDocumentoConversion) => {
+    setTipoConversionForm(nuevoTipo);
+    const correlativo = documentosGenerados.length + facturas.length + 1;
+    const prefijo = nuevoTipo === "albaran" ? "ALB-2026" : "FAC-2026";
+    const nuevoNum = `${prefijo}-${String(correlativo).padStart(3, "0")}`;
+    setNumeroDocumentoEditado(nuevoNum);
+    if (documentoCreadoReciente) {
+      setDocumentoCreadoReciente({
+        ...documentoCreadoReciente,
+        tipo: nuevoTipo,
+        numeroDocumento: nuevoNum,
+      });
+    }
+  };
+
+  const handleConfirmarConversionDocumento = () => {
+    if (!documentoCreadoReciente) return;
+
+    const importeFinal = parseNum(importeEditado);
+    const numeroFinal =
+      numeroDocumentoEditado.trim() || documentoCreadoReciente.numeroDocumento;
+
+    const documentoDefinitivo: DocumentoGenerado = {
+      ...documentoCreadoReciente,
+      tipo: tipoConversionForm,
+      numeroDocumento: numeroFinal,
+      totalEstimado:
+        importeFinal > 0 ? importeFinal : documentoCreadoReciente.totalEstimado,
+    };
+
+    setDocumentosGenerados((prev) => [documentoDefinitivo, ...prev]);
+
+    if (tipoConversionForm === "factura") {
+      setFacturas((prev) => [
+        {
+          id: documentoDefinitivo.id,
+          numeroFactura: documentoDefinitivo.numeroDocumento,
+          cliente: documentoDefinitivo.cliente,
+          informesIds: documentoDefinitivo.informesIds,
+          totalEstimado: documentoDefinitivo.totalEstimado,
+          fecha: documentoDefinitivo.fecha,
+        },
+        ...prev,
+      ]);
+    }
+
+    const nuevoEstado: EstadoInforme =
+      tipoConversionForm === "factura" ? "facturado" : "revisado";
+
+    setInformes((prev) =>
+      prev.map((i) =>
+        documentoDefinitivo.informesIds.includes(i.id)
+          ? {
+              ...i,
+              estado: nuevoEstado,
+              historial: [
+                crearEventoHistorial(
+                  rolActual,
+                  `Incluido en ${
+                    documentoDefinitivo.tipo === "albaran" ? "albarán" : "factura"
+                  } ${documentoDefinitivo.numeroDocumento}`
+                ),
+                ...(i.historial || []),
+              ],
+            }
+          : i
       )
     );
+
+    setDocumentoCreadoReciente(documentoDefinitivo);
+    setFacturaCreadaReciente({
+      id: documentoDefinitivo.id,
+      numeroFactura: documentoDefinitivo.numeroDocumento,
+      cliente: documentoDefinitivo.cliente,
+      informesIds: documentoDefinitivo.informesIds,
+      totalEstimado: documentoDefinitivo.totalEstimado,
+      fecha: documentoDefinitivo.fecha,
+    });
     setSeleccionadosFactura([]);
-    setIsFacturaModalOpen(true);
+  };
+
+  const handleGenerarFacturaReal = () => {
+    prepararConversionSeleccionados("factura");
   };
 
   const toggleSeleccionInforme = (id: string) => {
@@ -885,8 +1417,30 @@ export default function InformesDiariosPage() {
     }
   };
 
+  const handleAgregarRecordatorio = (e: React.FormEvent) => {
+    e.preventDefault();
+    const limpio = nuevoRecordatorioTexto.trim();
+    if (!limpio) return;
+    setRecordatorios((prev) => [
+      { id: Date.now().toString(), texto: limpio, completado: false },
+      ...prev,
+    ]);
+    setNuevoRecordatorioTexto("");
+  };
+
+  const toggleRecordatorio = (id: string) => {
+    setRecordatorios((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, completado: !r.completado } : r))
+    );
+  };
+
+  const borrarRecordatorio = (id: string) => {
+    setRecordatorios((prev) => prev.filter((r) => r.id !== id));
+  };
+
   const informesFiltrados = informes.filter((inf) => {
     const coincideOrigen = filtroOrigen === "todos" || inf.origen === filtroOrigen;
+    const coincideEstado = filtroEstado === "todos" || inf.estado === filtroEstado;
     const texto = busqueda.toLowerCase();
     const coincideTexto =
       inf.cliente.toLowerCase().includes(texto) ||
@@ -894,7 +1448,7 @@ export default function InformesDiariosPage() {
       inf.numero.toLowerCase().includes(texto) ||
       inf.operario.toLowerCase().includes(texto) ||
       inf.vehiculo.toLowerCase().includes(texto);
-    return coincideOrigen && coincideTexto;
+    return coincideOrigen && coincideEstado && coincideTexto;
   });
 
   const cronologiaDigitalApp = [...informes]
@@ -959,7 +1513,8 @@ export default function InformesDiariosPage() {
                     Descargar PDF
                   </button>
 
-                  {(rolActual === "direccion" || verPrecios) && (
+                  {(rolActual === "direccion" ||
+                    (verPrecios && informeSeleccionado.estado !== "facturado")) && (
                     <button
                       type="button"
                       onClick={() =>
@@ -975,6 +1530,67 @@ export default function InformesDiariosPage() {
                     </button>
                   )}
                 </div>
+              </div>
+
+              <div className="bg-[#f6f8fa] rounded-2xl border border-slate-300/75 p-4 space-y-3 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">
+                    Estado actual:{" "}
+                    <span className="uppercase px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-900">
+                      {informeSeleccionado.estado}
+                    </span>
+                  </span>
+
+                  {rolActual === "direccion" && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(["pendiente", "revisado", "facturado"] as EstadoInforme[]).map(
+                        (st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() =>
+                              void handleCambiarEstadoInforme(informeSeleccionado, st)
+                            }
+                            className={`px-2.5 py-1 rounded-lg font-medium border cursor-pointer capitalize ${
+                              informeSeleccionado.estado === st
+                                ? "bg-pink-100 text-pink-950 border-pink-300"
+                                : "bg-white text-slate-600 border-slate-300/80 hover:text-slate-900"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {informeSeleccionado.historial &&
+                  informeSeleccionado.historial.length > 0 && (
+                    <div className="border-t border-slate-200/80 pt-2.5 space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Historial del informe
+                      </p>
+                      <ul className="space-y-1 text-[11px] text-slate-600">
+                        {informeSeleccionado.historial.map((ev) => (
+                          <li
+                            key={ev.id}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span>
+                              <strong className="capitalize text-slate-800">
+                                {ev.actor}:
+                              </strong>{" "}
+                              {ev.accion}
+                            </span>
+                            <span className="text-slate-400 shrink-0">
+                              {ev.fechaHora}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
               </div>
 
               <div className="bg-[#f6f8fa] rounded-2xl border border-slate-300/75 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -1193,7 +1809,7 @@ export default function InformesDiariosPage() {
                         margin: 0,
                       }}
                     >
-                      {informeSeleccionado.obra}
+                      {informeSeleccionado.obra || "Sin especificar"}
                     </p>
                   </div>
                   <div
@@ -1223,7 +1839,7 @@ export default function InformesDiariosPage() {
                         margin: 0,
                       }}
                     >
-                      {informeSeleccionado.operario}
+                      {informeSeleccionado.operario || "Sin especificar"}
                     </p>
                   </div>
                   <div
@@ -1253,7 +1869,8 @@ export default function InformesDiariosPage() {
                         margin: 0,
                       }}
                     >
-                      {informeSeleccionado.vehiculo} · {informeSeleccionado.horas} horas
+                      {informeSeleccionado.vehiculo || "Sin especificar"} ·{" "}
+                      {informeSeleccionado.horas} horas
                     </p>
                   </div>
                 </div>
@@ -1307,7 +1924,7 @@ export default function InformesDiariosPage() {
                               fontSize: "12px",
                             }}
                           >
-                            {linea.concepto}
+                            {linea.concepto || "Sin concepto detallado"}
                           </td>
                           <td
                             style={{
@@ -1418,8 +2035,8 @@ export default function InformesDiariosPage() {
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {rolActual === "operario"
-                      ? "Vista operario: solo creación digital con numeración automática y borrado."
-                      : "Vista dirección: numeración digital en app, número manual en bloc físico y borrado."}
+                      ? "Vista operario: creación digital con numeración automática, firma y borrado de partes no facturados."
+                      : "Vista dirección: numeración digital en app, número manual en bloc físico, estados, historial, resumen y conversión."}
                   </p>
                 </div>
 
@@ -1452,20 +2069,31 @@ export default function InformesDiariosPage() {
                   </div>
 
                   {rolActual === "direccion" && verPrecios && seleccionadosFactura.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleGenerarFacturaReal}
-                      className="inline-flex items-center gap-2 bg-violet-100/90 hover:bg-violet-200/80 text-violet-950 border border-violet-300/80 font-medium text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
-                    >
-                      <Euro className="w-4 h-4" />
-                      Facturar seleccionados ({seleccionadosFactura.length})
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => prepararConversionSeleccionados("albaran")}
+                        className="inline-flex items-center gap-2 bg-amber-100/90 hover:bg-amber-200/80 text-amber-950 border border-amber-300/80 font-medium text-xs px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <BookOpen className="w-4 h-4" />
+                        Pasar a albarán ({seleccionadosFactura.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => prepararConversionSeleccionados("factura")}
+                        className="inline-flex items-center gap-2 bg-violet-100/90 hover:bg-violet-200/80 text-violet-950 border border-violet-300/80 font-medium text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Euro className="w-4 h-4" />
+                        Facturar seleccionados ({seleccionadosFactura.length})
+                      </button>
+                    </div>
                   )}
 
                   <button
                     type="button"
                     onClick={() => {
                       setOrigenForm("digital_app");
+                      setAnomaliasConfirmadas(false);
                       setIsModalOpen(true);
                     }}
                     className="inline-flex items-center gap-2 bg-emerald-100/90 hover:bg-emerald-200/85 text-emerald-950 border border-emerald-300/80 font-medium text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
@@ -1475,6 +2103,121 @@ export default function InformesDiariosPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Paso 4: Resumen para Dirección y Notas / Recordatorios */}
+              {rolActual === "direccion" && (
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-7 bg-[#f6f8fa] rounded-2xl border border-slate-300/75 p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-violet-700" />
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                        Resumen automático para dirección
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
+                        <p className="text-[10px] text-slate-500 font-medium">Pendientes</p>
+                        <p className="text-base font-bold text-amber-900 mt-0.5">
+                          {resumenDireccion.pendientesCount}
+                        </p>
+                      </div>
+                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
+                        <p className="text-[10px] text-slate-500 font-medium">Revisados</p>
+                        <p className="text-base font-bold text-sky-900 mt-0.5">
+                          {resumenDireccion.revisadosCount}
+                        </p>
+                      </div>
+                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
+                        <p className="text-[10px] text-slate-500 font-medium">
+                          Horas sin facturar
+                        </p>
+                        <p className="text-base font-bold text-slate-800 mt-0.5">
+                          {resumenDireccion.horasSinFacturar}h
+                        </p>
+                      </div>
+                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
+                        <p className="text-[10px] text-slate-500 font-medium">
+                          App sin firma
+                        </p>
+                        <p className="text-base font-bold text-rose-900 mt-0.5">
+                          {resumenDireccion.sinFirmaApp}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-5 bg-[#f6f8fa] rounded-2xl border border-slate-300/75 p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <StickyNote className="w-4 h-4 text-amber-700" />
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                          Notas y recordatorios de oficina
+                        </h2>
+                      </div>
+                      <span className="text-[10px] text-slate-500">
+                        {recordatorios.filter((r) => !r.completado).length} activos
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleAgregarRecordatorio} className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Añadir nota o recordatorio..."
+                        value={nuevoRecordatorioTexto}
+                        onChange={(e) => setNuevoRecordatorioTexto(e.target.value)}
+                        className="flex-1 px-3 py-1.5 bg-[#eef1f5] border border-slate-300/80 rounded-lg text-slate-800 focus:outline-none focus:bg-white focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300/80 font-semibold cursor-pointer"
+                      >
+                        Añadir
+                      </button>
+                    </form>
+
+                    <ul className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                      {recordatorios.map((rec) => (
+                        <li
+                          key={rec.id}
+                          className="flex items-center justify-between gap-2 bg-[#eef1f5]/80 px-2.5 py-1.5 rounded-lg border border-slate-200/70"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleRecordatorio(rec.id)}
+                            className="flex items-center gap-2 text-left flex-1 cursor-pointer"
+                          >
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border ${
+                                rec.completado
+                                  ? "bg-emerald-600 border-emerald-600 text-white"
+                                  : "bg-white border-slate-300"
+                              }`}
+                            >
+                              {rec.completado && <Check className="w-3 h-3" />}
+                            </span>
+                            <span
+                              className={
+                                rec.completado
+                                  ? "line-through text-slate-400"
+                                  : "text-slate-700"
+                              }
+                            >
+                              {rec.texto}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => borrarRecordatorio(rec.id)}
+                            className="text-slate-400 hover:text-rose-700 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
+              )}
 
               <section className="bg-[#f6f8fa] rounded-2xl border border-slate-300/75 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1515,9 +2258,11 @@ export default function InformesDiariosPage() {
                               {item.fecha} · {formatearHoraCorta(item.creadoEn)}
                             </span>
                           </div>
-                          <p className="font-semibold text-slate-800 truncate">{item.obra}</p>
+                          <p className="font-semibold text-slate-800 truncate">
+                            {item.obra || "Sin obra"}
+                          </p>
                           <p className="text-[11px] text-slate-500 truncate">
-                            {item.operario} · {item.vehiculo}
+                            {item.operario || "Sin operario"} · {item.vehiculo || "Sin vehículo"}
                           </p>
                           {item.firma && (
                             <p className="text-[10px] text-emerald-800 font-medium truncate">
@@ -1531,7 +2276,7 @@ export default function InformesDiariosPage() {
                 )}
               </section>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#f6f8fa] p-3.5 rounded-2xl border border-slate-300/70">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#f6f8fa] p-3.5 rounded-2xl border border-slate-300/70">
                 <div className="relative w-full max-w-md">
                   <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -1543,40 +2288,61 @@ export default function InformesDiariosPage() {
                   />
                 </div>
 
-                <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setFiltroOrigen("todos")}
-                    className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                      filtroOrigen === "todos"
-                        ? "bg-white text-slate-800 border border-slate-300/70"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Todos ({informes.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFiltroOrigen("digital_app")}
-                    className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                      filtroOrigen === "digital_app"
-                        ? "bg-pink-100/90 text-pink-950 border border-pink-300/80"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    App 9... ({totalDigitalApp})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFiltroOrigen("talonario_bloc")}
-                    className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                      filtroOrigen === "talonario_bloc"
-                        ? "bg-amber-100/90 text-amber-950 border border-amber-300/80"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Bloc físico ({totalTalonarioBloc})
-                  </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setFiltroOrigen("todos")}
+                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        filtroOrigen === "todos"
+                          ? "bg-white text-slate-800 border border-slate-300/70"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      Todos ({informes.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFiltroOrigen("digital_app")}
+                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        filtroOrigen === "digital_app"
+                          ? "bg-pink-100/90 text-pink-950 border border-pink-300/80"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      App 9... ({totalDigitalApp})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFiltroOrigen("talonario_bloc")}
+                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        filtroOrigen === "talonario_bloc"
+                          ? "bg-amber-100/90 text-amber-950 border border-amber-300/80"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      Bloc físico ({totalTalonarioBloc})
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-[11px]">
+                    {(["todos", "pendiente", "revisado", "facturado"] as const).map(
+                      (est) => (
+                        <button
+                          key={est}
+                          type="button"
+                          onClick={() => setFiltroEstado(est)}
+                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer capitalize ${
+                            filtroEstado === est
+                              ? "bg-white text-slate-800 border border-slate-300/70"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {est}
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1584,6 +2350,18 @@ export default function InformesDiariosPage() {
                 {informesFiltrados.map((inf) => {
                   const estaSeleccionado = seleccionadosFactura.includes(inf.id);
                   const esApp = inf.origen === "digital_app";
+                  const estiloEstado =
+                    inf.estado === "facturado"
+                      ? "bg-emerald-100/75 text-emerald-800 border-emerald-200/80"
+                      : inf.estado === "revisado"
+                      ? "bg-sky-100/80 text-sky-900 border-sky-200/80"
+                      : "bg-amber-100/75 text-amber-900 border-amber-200/80";
+
+                  const conceptosTexto = inf.lineas
+                    .map((l) => l.concepto?.trim())
+                    .filter(Boolean)
+                    .join(", ");
+
                   return (
                     <div
                       key={inf.id}
@@ -1597,7 +2375,7 @@ export default function InformesDiariosPage() {
                         <div className="flex items-center gap-2.5">
                           {rolActual === "direccion" &&
                             verPrecios &&
-                            inf.estado === "pendiente" && (
+                            inf.estado !== "facturado" && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1642,16 +2420,12 @@ export default function InformesDiariosPage() {
                               onClick={() => setInformeSeleccionado(inf)}
                               className="text-sm font-semibold text-slate-800 mt-1.5 hover:text-pink-900 cursor-pointer transition-colors"
                             >
-                              {inf.cliente}
+                              {inf.cliente || "Sin cliente asignado"}
                             </h3>
                           </div>
                         </div>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider border ${
-                            inf.estado === "pendiente"
-                              ? "bg-amber-100/75 text-amber-900 border-amber-200/80"
-                              : "bg-emerald-100/75 text-emerald-800 border-emerald-200/80"
-                          }`}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider border ${estiloEstado}`}
                         >
                           {inf.estado}
                         </span>
@@ -1662,19 +2436,43 @@ export default function InformesDiariosPage() {
                         className="space-y-1.5 text-xs text-slate-600 cursor-pointer"
                       >
                         <p className="font-medium text-slate-800 truncate">
-                          <span className="text-slate-400">Obra:</span> {inf.obra}
+                          <span className="text-slate-400">Obra:</span>{" "}
+                          {inf.obra || "Sin especificar"}
                         </p>
                         <p className="text-slate-500">
-                          <span className="text-slate-400">Operario:</span> {inf.operario}
+                          <span className="text-slate-400">Operario:</span>{" "}
+                          {inf.operario || "Sin especificar"}
                         </p>
                         <p className="text-slate-500">
-                          <span className="text-slate-400">Vehículo:</span> {inf.vehiculo}
+                          <span className="text-slate-400">Vehículo:</span>{" "}
+                          {inf.vehiculo || "Sin especificar"}
                         </p>
                         <p className="text-slate-500 italic truncate">
                           <span className="text-slate-400 not-italic">Conceptos:</span>{" "}
-                          {inf.lineas.map((l) => l.concepto).join(", ")}
+                          {conceptosTexto || "Sin concepto detallado"}
                         </p>
                       </div>
+
+                      {rolActual === "direccion" && inf.estado !== "facturado" && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                          {inf.estado === "pendiente" && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCambiarEstadoInforme(inf, "revisado")}
+                              className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 border border-sky-200/80 cursor-pointer"
+                            >
+                              Marcar revisado
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCambiarEstadoInforme(inf, "facturado")}
+                            className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 cursor-pointer"
+                          >
+                            Marcar facturado
+                          </button>
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between pt-3 border-t border-slate-200/80 text-xs">
                         <span className="text-slate-500">
@@ -1702,15 +2500,17 @@ export default function InformesDiariosPage() {
                           >
                             <Mail className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleBorrarInforme(inf.id, inf.numero)}
-                            title="Borrar informe"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100/80 hover:bg-rose-200/85 text-rose-950 border border-rose-200/85 text-[11px] font-medium cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Borrar
-                          </button>
+                          {(rolActual === "direccion" || inf.estado !== "facturado") && (
+                            <button
+                              type="button"
+                              onClick={() => void handleBorrarInforme(inf.id, inf.numero)}
+                              title="Borrar informe"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100/80 hover:bg-rose-200/85 text-rose-950 border border-rose-200/85 text-[11px] font-medium cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Borrar
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1720,12 +2520,16 @@ export default function InformesDiariosPage() {
             </div>
           )}
 
-          {isFacturaModalOpen && facturaCreadaReciente && (
+          {isFacturaModalOpen && documentoCreadoReciente && facturaCreadaReciente && (
             <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-2xs flex items-center justify-center p-4 z-50">
               <div className="bg-[#f7f9fb] rounded-2xl max-w-md w-full p-6 space-y-4 border border-slate-300/80 shadow-lg text-xs">
                 <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
                   <h3 className="text-sm font-semibold text-slate-800">
-                    Factura generada ({facturaCreadaReciente.numeroFactura})
+                    {seleccionadosFactura.length > 0
+                      ? "Preparar conversión desde informes diarios"
+                      : `${
+                          tipoConversionForm === "albaran" ? "Albarán" : "Factura"
+                        } generado (${numeroDocumentoEditado})`}
                   </h3>
                   <button
                     type="button"
@@ -1735,36 +2539,110 @@ export default function InformesDiariosPage() {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="space-y-1.5 text-slate-700">
+
+                {avisoMezclaSeleccion && (
+                  <div className="rounded-xl border border-amber-300/90 bg-amber-50/95 p-3 text-amber-950 space-y-1">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                      <span>Aviso de clientes u obras distintos</span>
+                    </div>
+                    <p className="text-[11px] text-amber-900">{avisoMezclaSeleccion}</p>
+                  </div>
+                )}
+
+                <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => cambiarTipoEnBorrador("albaran")}
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      tipoConversionForm === "albaran"
+                        ? "bg-amber-100 text-amber-950 border border-amber-300"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Albarán
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cambiarTipoEnBorrador("factura")}
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      tipoConversionForm === "factura"
+                        ? "bg-violet-100 text-violet-950 border border-violet-300"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Factura
+                  </button>
+                </div>
+
+                <div className="space-y-2 text-slate-700">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500">
+                      Número de documento
+                    </label>
+                    <input
+                      type="text"
+                      value={numeroDocumentoEditado}
+                      onChange={(e) => setNumeroDocumentoEditado(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-white border border-slate-300/80 rounded-lg font-mono font-semibold text-slate-800"
+                    />
+                  </div>
                   <p>
                     <span className="text-slate-500">Cliente:</span>{" "}
-                    <strong>{facturaCreadaReciente.cliente}</strong>
+                    <strong>{documentoCreadoReciente.cliente}</strong>
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Obra:</span>{" "}
+                    <strong>{documentoCreadoReciente.obra}</strong>
                   </p>
                   <p>
                     <span className="text-slate-500">Partes incluidos:</span>{" "}
-                    {facturaCreadaReciente.informesIds.length}
+                    {documentoCreadoReciente.informesIds.length} (
+                    {documentoCreadoReciente.totalHoras}h totales)
                   </p>
+                  {documentoCreadoReciente.conceptosResumen.length > 0 && (
+                    <div className="bg-[#eef1f5] rounded-xl p-2.5 border border-slate-200/80 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase text-slate-500">
+                        Conceptos acumulados:
+                      </p>
+                      <p className="text-[11px] text-slate-700">
+                        {documentoCreadoReciente.conceptosResumen.join(" · ")}
+                      </p>
+                    </div>
+                  )}
                   {verPrecios && (
-                    <p>
-                      <span className="text-slate-500">Importe estimado:</span>{" "}
-                      <strong>
-                        {facturaCreadaReciente.totalEstimado.toLocaleString("es-ES", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{" "}
-                        €
-                      </strong>
-                    </p>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-500">
+                        Importe estimado (€)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={importeEditado}
+                        onChange={(e) => setImporteEditado(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-white border border-slate-300/80 rounded-lg font-semibold text-slate-800"
+                      />
+                    </div>
                   )}
                 </div>
-                <div className="flex justify-end pt-2">
+
+                <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setIsFacturaModalOpen(false)}
-                    className="px-4 py-2 font-semibold text-violet-950 bg-violet-100/90 hover:bg-violet-200/80 border border-violet-300/80 rounded-xl cursor-pointer"
+                    className="px-4 py-2 font-medium text-slate-700 bg-slate-200/75 hover:bg-slate-300/70 rounded-xl cursor-pointer"
                   >
-                    Aceptar
+                    Cerrar
                   </button>
+                  {seleccionadosFactura.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleConfirmarConversionDocumento}
+                      className="px-4 py-2 font-semibold text-violet-950 bg-violet-100/90 hover:bg-violet-200/80 border border-violet-300/80 rounded-xl cursor-pointer"
+                    >
+                      Generar {tipoConversionForm === "albaran" ? "albarán" : "factura"}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1934,7 +2812,7 @@ export default function InformesDiariosPage() {
                       <label className="font-medium text-slate-700">Operario / Chófer</label>
                       <select
                         value={operarioForm}
-                        onChange={(e) => setOperarioForm(e.target.value)}
+                        onChange={(e) => handleCambiarOperario(e.target.value)}
                         className="w-full px-3 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white cursor-pointer font-medium text-slate-800"
                       >
                         {operariosDisponibles.map((op, idx) => (
@@ -1971,7 +2849,18 @@ export default function InformesDiariosPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">Horas Totales</label>
+                      <div className="flex items-center justify-between gap-1">
+                        <label className="font-medium text-slate-700">Horas Totales</label>
+                        {Number(horasForm) > 0 && (
+                          <button
+                            type="button"
+                            onClick={sincronizarHorasConConcepto}
+                            className="text-[10px] font-semibold text-violet-800 hover:underline cursor-pointer"
+                          >
+                            Pasar a uds
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="number"
                         step="0.5"
@@ -1993,7 +2882,7 @@ export default function InformesDiariosPage() {
                   </label>
 
                   <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">
                         Conceptos y Trabajos Realizados
                       </label>
@@ -2005,6 +2894,25 @@ export default function InformesDiariosPage() {
                         <Plus className="w-3.5 h-3.5" /> Añadir concepto
                       </button>
                     </div>
+
+                    {conceptosSugeridos.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap bg-[#eef1f5]/80 p-2 rounded-xl border border-slate-200/80">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-900 mr-1">
+                          <Sparkles className="w-3 h-3" />
+                          Autocompletar:
+                        </span>
+                        {conceptosSugeridos.map((sugerencia) => (
+                          <button
+                            key={sugerencia}
+                            type="button"
+                            onClick={() => aplicarSugerenciaConcepto(sugerencia)}
+                            className="text-[11px] bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-950 border border-slate-300/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer truncate max-w-[230px]"
+                          >
+                            {sugerencia}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="space-y-2">
                       {lineasForm.map((linea) => (
@@ -2062,6 +2970,28 @@ export default function InformesDiariosPage() {
                     />
                   )}
 
+                  {anomaliasActuales.length > 0 && (
+                    <div className="rounded-xl border border-amber-300/90 bg-amber-50/95 p-3.5 space-y-2">
+                      <div className="flex items-center gap-1.5 font-semibold text-amber-950">
+                        <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                        <span>Revisión automática de anomalías antes de guardar:</span>
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-amber-900 text-[11px]">
+                        {anomaliasActuales.map((a) => (
+                          <li key={a.id}>{a.mensaje}</li>
+                        ))}
+                      </ul>
+                      {anomaliasActuales.some((a) => a.nivel === "aviso") &&
+                        !anomaliasActuales.some((a) => a.nivel === "error") && (
+                          <p className="text-[11px] font-medium text-amber-950 pt-0.5">
+                            {anomaliasConfirmadas
+                              ? "Avisos revisados: pulsa de nuevo en «Guardar informe diario» para guardar tal cual."
+                              : "Al pulsar «Guardar informe diario» se te pedirá confirmar si deseas guardarlo así."}
+                          </p>
+                        )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200/80">
                     <button
                       type="button"
@@ -2074,7 +3004,11 @@ export default function InformesDiariosPage() {
                       type="submit"
                       className="px-4 py-2 font-semibold text-emerald-950 bg-emerald-100/90 hover:bg-emerald-200/85 border border-emerald-300/80 rounded-xl transition-colors cursor-pointer"
                     >
-                      Guardar informe diario
+                      {anomaliasActuales.some((a) => a.nivel === "aviso") &&
+                      !anomaliasActuales.some((a) => a.nivel === "error") &&
+                      anomaliasConfirmadas
+                        ? "Confirmar y guardar"
+                        : "Guardar informe diario"}
                     </button>
                   </div>
                 </form>
