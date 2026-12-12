@@ -11,15 +11,19 @@ import {
   Euro,
   CheckCircle2,
   Clock,
+  ArrowLeft,
   Edit3,
+  Save,
   Trash2,
   X,
   RefreshCw,
   AlertCircle,
+  FileText,
 } from "lucide-react";
 
 type RolInterno = "admin" | "jefe" | "operario";
 type EstadoObra = "activa" | "pausada" | "finalizada";
+type PestanaObra = "resumen" | "albaranes" | "horas" | "facturacion";
 
 interface Obra {
   id: string;
@@ -44,6 +48,15 @@ interface FormularioObra {
   horas_acumuladas: string;
   albaranes_count: string;
   fecha_inicio: string;
+}
+
+interface RegistroVinculado {
+  id: string;
+  titulo: string;
+  detalle: string;
+  fecha: string;
+  importe: number;
+  horas: number;
 }
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -75,12 +88,15 @@ function obtenerFechaHoyISO(): string {
   return `${y}-${m}-${d}`;
 }
 
-function normalizarFilaObra(raw: Record<string, unknown>, index: number): Obra {
-  const anioActual = new Date().getFullYear();
+function normalizarFilaObra(
+  raw: Record<string, unknown>,
+  index: number,
+  anioPorDefecto: number
+): Obra {
   return {
     id: String(raw.id ?? `obra-${index + 1}`),
     codigo: String(
-      raw.codigo || `OBR-${anioActual}-${String(index + 1).padStart(3, "0")}`
+      raw.codigo || `OBR-${anioPorDefecto}-${String(index + 1).padStart(3, "0")}`
     ),
     nombre: String(raw.nombre || "Obra sin nombre"),
     cliente: String(raw.cliente || "Cliente sin asignar"),
@@ -115,8 +131,7 @@ export default function ObrasPage() {
   const [busqueda, setBusqueda] = useState<string>("");
 
   const [modalAbierto, setModalAbierto] = useState<boolean>(false);
-  const [obraEditandoId, setObraEditandoId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormularioObra>({
+  const [formNueva, setFormNueva] = useState<FormularioObra>({
     codigo: "",
     nombre: "",
     cliente: "",
@@ -128,7 +143,20 @@ export default function ObrasPage() {
     fecha_inicio: "",
   });
 
+  const [obraSeleccionadaId, setObraSeleccionadaId] = useState<string | null>(null);
+  const [pestanaDetalle, setPestanaDetalle] = useState<PestanaObra>("resumen");
+  const [borradorObra, setBorradorObra] = useState<FormularioObra | null>(null);
+
+  const [albaranesObra, setAlbaranesObra] = useState<RegistroVinculado[]>([]);
+  const [gastosObra, setGastosObra] = useState<RegistroVinculado[]>([]);
+  const [cargandoVinculados, setCargandoVinculados] = useState<boolean>(false);
+
   const puedeEditarTodo = rolActual === "admin";
+
+  const obraSeleccionada = useMemo(
+    () => obras.find((o) => o.id === obraSeleccionadaId) || null,
+    [obras, obraSeleccionadaId]
+  );
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);
@@ -137,7 +165,7 @@ export default function ObrasPage() {
     if (!supabase) {
       setAvisoEstado({
         tipo: "info",
-        texto: "Supabase no está configurado en el entorno; se trabaja en modo local.",
+        texto: "Supabase no está configurado en el entorno.",
       });
       setCargando(false);
       return;
@@ -155,6 +183,7 @@ export default function ObrasPage() {
       setRolActual(normalizarRol(profile?.rol));
     }
 
+    const anioActual = new Date().getFullYear();
     const { data, error } = await supabase
       .from("obras")
       .select("*")
@@ -164,7 +193,7 @@ export default function ObrasPage() {
       const fallback = await supabase.from("obras").select("*");
       if (!fallback.error) {
         const filas = (fallback.data || []).map((row, idx) =>
-          normalizarFilaObra(row as Record<string, unknown>, idx)
+          normalizarFilaObra(row as Record<string, unknown>, idx, anioActual)
         );
         setObras(filas);
         setTablaPendiente(false);
@@ -178,7 +207,7 @@ export default function ObrasPage() {
           setAvisoEstado({
             tipo: "info",
             texto:
-              "La tabla 'public.obras' aún no está creada en Supabase. Puedes crear y editar obras en pantalla y sincronizarlas cuando crees la tabla.",
+              "La tabla 'public.obras' aún no está disponible en Supabase. Revisa el esquema o conexión si necesitas persistir.",
           });
         } else {
           setAvisoEstado({
@@ -192,7 +221,7 @@ export default function ObrasPage() {
     }
 
     const filas = (data || []).map((row, idx) =>
-      normalizarFilaObra(row as Record<string, unknown>, idx)
+      normalizarFilaObra(row as Record<string, unknown>, idx, anioActual)
     );
     setObras(filas);
     setTablaPendiente(false);
@@ -203,12 +232,110 @@ export default function ObrasPage() {
     cargarDatos();
   }, [cargarDatos]);
 
-  const abrirNuevaObra = () => {
+  useEffect(() => {
+    if (!obraSeleccionada) {
+      setBorradorObra(null);
+      setAlbaranesObra([]);
+      setGastosObra([]);
+      return;
+    }
+
+    setBorradorObra({
+      codigo: obraSeleccionada.codigo,
+      nombre: obraSeleccionada.nombre,
+      cliente: obraSeleccionada.cliente,
+      ubicacion: obraSeleccionada.ubicacion,
+      estado: obraSeleccionada.estado,
+      presupuesto: String(obraSeleccionada.presupuesto),
+      horas_acumuladas: String(obraSeleccionada.horas_acumuladas),
+      albaranes_count: String(obraSeleccionada.albaranes_count),
+      fecha_inicio: obraSeleccionada.fecha_inicio,
+    });
+  }, [obraSeleccionada]);
+
+  const cargarVinculadosObra = useCallback(async (obra: Obra) => {
+    if (!supabase) return;
+    setCargandoVinculados(true);
+
+    try {
+      const encontradosAlbaranes: RegistroVinculado[] = [];
+      for (const tabla of ["partes", "informes_diarios"]) {
+        const res = await supabase.from(tabla).select("*").limit(50);
+        if (!res.error && Array.isArray(res.data)) {
+          for (const raw of res.data as Record<string, unknown>[]) {
+            const textoFila = JSON.stringify(raw).toLowerCase();
+            const coincideObra =
+              (obra.nombre && textoFila.includes(obra.nombre.toLowerCase())) ||
+              (obra.codigo && textoFila.includes(obra.codigo.toLowerCase())) ||
+              String(raw.obra_id || "") === obra.id;
+
+            if (coincideObra) {
+              encontradosAlbaranes.push({
+                id: String(raw.id ?? Math.random()),
+                titulo: String(
+                  raw.concepto ||
+                    raw.titulo ||
+                    raw.numero_albaran ||
+                    raw.operario ||
+                    tabla
+                ),
+                detalle: String(
+                  raw.observaciones ||
+                    raw.notas ||
+                    raw.vehiculo ||
+                    raw.cliente ||
+                    "Registro operativo"
+                ),
+                fecha: String(raw.fecha || raw.created_at || "").slice(0, 10),
+                importe: Number(raw.importe ?? raw.total ?? 0) || 0,
+                horas: Number(raw.horas ?? raw.horas_trabajadas ?? 0) || 0,
+              });
+            }
+          }
+        }
+      }
+      setAlbaranesObra(encontradosAlbaranes);
+
+      const encontradosGastos: RegistroVinculado[] = [];
+      const resGastos = await supabase.from("gastos").select("*").limit(50);
+      if (!resGastos.error && Array.isArray(resGastos.data)) {
+        for (const raw of resGastos.data as Record<string, unknown>[]) {
+          const textoFila = JSON.stringify(raw).toLowerCase();
+          const coincideObra =
+            (obra.nombre && textoFila.includes(obra.nombre.toLowerCase())) ||
+            (obra.codigo && textoFila.includes(obra.codigo.toLowerCase())) ||
+            String(raw.obra_id || "") === obra.id;
+
+          if (coincideObra) {
+            encontradosGastos.push({
+              id: String(raw.id ?? Math.random()),
+              titulo: String(raw.concepto || raw.proveedor || "Gasto"),
+              detalle: String(raw.categoria || raw.notas || "Gasto de obra"),
+              fecha: String(raw.fecha || raw.created_at || "").slice(0, 10),
+              importe: Number(raw.importe ?? raw.total ?? raw.monto ?? 0) || 0,
+              horas: 0,
+            });
+          }
+        }
+      }
+      setGastosObra(encontradosGastos);
+    } finally {
+      setCargandoVinculados(false);
+    }
+  }, []);
+
+  const abrirDetalleObra = (obra: Obra, tab: PestanaObra = "resumen") => {
+    setPestanaDetalle(tab);
+    setObraSeleccionadaId(obra.id);
+    setAvisoEstado(null);
+    cargarVinculadosObra(obra);
+  };
+
+  const abrirModalNueva = () => {
     if (!puedeEditarTodo) return;
     const hoyISO = obtenerFechaHoyISO();
     const anioActual = new Date().getFullYear();
-    setObraEditandoId(null);
-    setForm({
+    setFormNueva({
       codigo: generarSiguienteCodigo(obras, anioActual),
       nombre: "",
       cliente: "",
@@ -222,27 +349,10 @@ export default function ObrasPage() {
     setModalAbierto(true);
   };
 
-  const abrirEditarObra = (obra: Obra) => {
-    if (!puedeEditarTodo) return;
-    setObraEditandoId(obra.id);
-    setForm({
-      codigo: obra.codigo,
-      nombre: obra.nombre,
-      cliente: obra.cliente,
-      ubicacion: obra.ubicacion,
-      estado: obra.estado,
-      presupuesto: String(obra.presupuesto),
-      horas_acumuladas: String(obra.horas_acumuladas),
-      albaranes_count: String(obra.albaranes_count),
-      fecha_inicio: obra.fecha_inicio || obtenerFechaHoyISO(),
-    });
-    setModalAbierto(true);
-  };
-
-  const handleGuardarObra = async (e: React.FormEvent) => {
+  const handleCrearObra = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!puedeEditarTodo || guardando) return;
-    if (!form.nombre.trim() || !form.cliente.trim()) return;
+    if (!formNueva.nombre.trim() || !formNueva.cliente.trim()) return;
 
     setGuardando(true);
     setAvisoEstado(null);
@@ -251,76 +361,101 @@ export default function ObrasPage() {
     const anioActual = new Date().getFullYear();
 
     const payload: Omit<Obra, "id"> = {
-      codigo: form.codigo.trim() || generarSiguienteCodigo(obras, anioActual),
-      nombre: form.nombre.trim(),
-      cliente: form.cliente.trim(),
-      ubicacion: form.ubicacion.trim() || "Mallorca",
-      estado: form.estado,
-      presupuesto: Number(form.presupuesto) || 0,
-      horas_acumuladas: Number(form.horas_acumuladas) || 0,
-      albaranes_count: Number(form.albaranes_count) || 0,
-      fecha_inicio: form.fecha_inicio || hoyISO,
+      codigo:
+        formNueva.codigo.trim() || generarSiguienteCodigo(obras, anioActual),
+      nombre: formNueva.nombre.trim(),
+      cliente: formNueva.cliente.trim(),
+      ubicacion: formNueva.ubicacion.trim() || "Mallorca",
+      estado: formNueva.estado,
+      presupuesto: Number(formNueva.presupuesto) || 0,
+      horas_acumuladas: Number(formNueva.horas_acumuladas) || 0,
+      albaranes_count: Number(formNueva.albaranes_count) || 0,
+      fecha_inicio: formNueva.fecha_inicio || hoyISO,
     };
 
     try {
-      if (obraEditandoId) {
-        if (supabase && !tablaPendiente) {
-          const { error } = await supabase
-            .from("obras")
-            .update(payload)
-            .eq("id", obraEditandoId);
+      let nuevoId = String(Date.now());
 
-          if (error) {
-            setAvisoEstado({
-              tipo: "error",
-              texto: `No se pudo actualizar en Supabase: ${error.message}`,
-            });
-            return;
-          }
+      if (supabase && !tablaPendiente) {
+        const { data, error } = await supabase
+          .from("obras")
+          .insert(payload)
+          .select("*")
+          .single();
+
+        if (error) {
+          setAvisoEstado({
+            tipo: "error",
+            texto: `No se pudo guardar la obra en Supabase: ${error.message}`,
+          });
+          return;
         }
-
-        setObras((prev) =>
-          prev.map((item) =>
-            item.id === obraEditandoId ? { ...payload, id: obraEditandoId } : item
-          )
-        );
-        setAvisoEstado({
-          tipo: "ok",
-          texto: `Obra "${payload.nombre}" actualizada correctamente.`,
-        });
-      } else {
-        let nuevoId = String(Date.now());
-
-        if (supabase && !tablaPendiente) {
-          const { data, error } = await supabase
-            .from("obras")
-            .insert(payload)
-            .select("*")
-            .single();
-
-          if (error) {
-            setAvisoEstado({
-              tipo: "error",
-              texto: `No se pudo guardar en Supabase: ${error.message}`,
-            });
-            return;
-          }
-
-          if (data?.id) {
-            nuevoId = String(data.id);
-          }
+        if (data?.id) {
+          nuevoId = String(data.id);
         }
-
-        const obraCreada: Obra = { ...payload, id: nuevoId };
-        setObras((prev) => [obraCreada, ...prev]);
-        setAvisoEstado({
-          tipo: "ok",
-          texto: `Obra "${payload.nombre}" registrada correctamente.`,
-        });
       }
 
+      const creada: Obra = { ...payload, id: nuevoId };
+      setObras((prev) => [creada, ...prev]);
       setModalAbierto(false);
-      setObraEditandoId(null);
+      setAvisoEstado({
+        tipo: "ok",
+        texto: `Obra "${creada.nombre}" creada correctamente.`,
+      });
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const handleGuardarCambiosObra = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!puedeEditarTodo || !obraSeleccionada || !borradorObra || guardando) return;
+    if (!borradorObra.nombre.trim() || !borradorObra.cliente.trim()) return;
+
+    setGuardando(true);
+    setAvisoEstado(null);
+
+    const hoyISO = obtenerFechaHoyISO();
+    const anioActual = new Date().getFullYear();
+
+    const payload: Omit<Obra, "id"> = {
+      codigo:
+        borradorObra.codigo.trim() ||
+        generarSiguienteCodigo(obras, anioActual),
+      nombre: borradorObra.nombre.trim(),
+      cliente: borradorObra.cliente.trim(),
+      ubicacion: borradorObra.ubicacion.trim() || "Mallorca",
+      estado: borradorObra.estado,
+      presupuesto: Number(borradorObra.presupuesto) || 0,
+      horas_acumuladas: Number(borradorObra.horas_acumuladas) || 0,
+      albaranes_count: Number(borradorObra.albaranes_count) || 0,
+      fecha_inicio: borradorObra.fecha_inicio || hoyISO,
+    };
+
+    try {
+      if (supabase && !tablaPendiente) {
+        const { error } = await supabase
+          .from("obras")
+          .update(payload)
+          .eq("id", obraSeleccionada.id);
+
+        if (error) {
+          setAvisoEstado({
+            tipo: "error",
+            texto: `No se pudo actualizar la obra en Supabase: ${error.message}`,
+          });
+          return;
+        }
+      }
+
+      const actualizada: Obra = { ...payload, id: obraSeleccionada.id };
+      setObras((prev) =>
+        prev.map((item) => (item.id === obraSeleccionada.id ? actualizada : item))
+      );
+      setAvisoEstado({
+        tipo: "ok",
+        texto: `Cambios guardados en "${actualizada.nombre}".`,
+      });
     } finally {
       setGuardando(false);
     }
@@ -344,6 +479,9 @@ export default function ObrasPage() {
       }
 
       setObras((prev) => prev.filter((item) => item.id !== obra.id));
+      if (obraSeleccionadaId === obra.id) {
+        setObraSeleccionadaId(null);
+      }
       setAvisoEstado({
         tipo: "ok",
         texto: `Obra "${obra.nombre}" eliminada.`,
@@ -385,91 +523,15 @@ export default function ObrasPage() {
 
   return (
     <ModuloShell
-      titulo="Obras y centros de trabajo"
-      descripcion="Gestión de obras, estados, presupuestos y seguimiento operativo. Creación y edición total para administración; supervisión para jefatura."
+      titulo={obraSeleccionada ? obraSeleccionada.nombre : "Obras y centros de trabajo"}
+      descripcion={
+        obraSeleccionada
+          ? `Expediente de obra · ${obraSeleccionada.codigo} · Cliente: ${obraSeleccionada.cliente}`
+          : "Cada obra agrupa sus horas, albaranes y facturación. Edición completa para administración; consulta para jefatura."
+      }
       soloOperarioPermitido={false}
     >
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A7A82]">
-              Trabajo · Margen de explotación
-            </p>
-            <p className="text-xs text-[#686870]">
-              {puedeEditarTodo
-                ? "Modo administración: puedes crear, modificar cualquier campo o estado y eliminar obras."
-                : "Modo supervisión: consulta de obras y estados en solo lectura."}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={cargarDatos}
-              disabled={cargando || guardando}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E4DA] bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`} />
-              <span>Actualizar</span>
-            </button>
-
-            {puedeEditarTodo && (
-              <button
-                type="button"
-                onClick={abrirNuevaObra}
-                className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nueva obra</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-medium text-[#7A7A82] uppercase">Activas</p>
-              <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
-                {totalActivas}
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
-              <Clock className="w-5 h-5" />
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-medium text-[#7A7A82] uppercase">Finalizadas</p>
-              <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
-                {totalFinalizadas}
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-[#F8F7F4] flex items-center justify-center text-[#5A5A62]">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
-                Presupuesto activo
-              </p>
-              <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
-                {presupuestoActivoTotal.toLocaleString("es-ES", {
-                  style: "currency",
-                  currency: "EUR",
-                  maximumFractionDigits: 0,
-                })}
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center text-[#7D6A2A]">
-              <Euro className="w-5 h-5" />
-            </div>
-          </div>
-        </div>
-
         {avisoEstado && (
           <div
             className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs border ${
@@ -489,178 +551,689 @@ export default function ObrasPage() {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
-          <div className="flex flex-wrap items-center gap-2">
-            {(["todas", "activa", "pausada", "finalizada"] as const).map((estado) => (
-              <button
-                key={estado}
-                type="button"
-                onClick={() => setFiltroEstado(estado)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer ${
-                  filtroEstado === estado
-                    ? "bg-[#F7F1DC] text-[#27272A] border border-[#E5D6A3]"
-                    : "bg-[#F8F7F4] text-[#5A5A62] hover:bg-[#F3F1EC] border border-transparent"
-                }`}
-              >
-                {estado}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
-            <input
-              type="text"
-              placeholder="Buscar código, obra o cliente..."
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
-            />
-          </div>
-        </div>
-
-        {cargando ? (
-          <div className="bg-white rounded-2xl border border-[#E8E4DA] p-10 text-center text-xs text-[#686870]">
-            Cargando obras...
-          </div>
-        ) : obrasFiltradas.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[#E8E4DA] p-12 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center mx-auto text-[#7D6A2A]">
-              <Building2 className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-[#27272A]">
-                No hay obras para mostrar
-              </h3>
-              <p className="text-xs text-[#686870] max-w-sm mx-auto">
-                {puedeEditarTodo
-                  ? "Crea una nueva obra o ajusta los filtros de búsqueda para gestionar centros de trabajo de Llabrés Pocoví."
-                  : "No hay obras registradas que coincidan con el filtro actual."}
-              </p>
-            </div>
-            {puedeEditarTodo && (
+        {/* VISTA DE DETALLE DE UNA OBRA */}
+        {obraSeleccionada && borradorObra ? (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={abrirNuevaObra}
-                className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                onClick={() => setObraSeleccionadaId(null)}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A] hover:bg-[#FCFBF8] bg-white px-4 py-2 rounded-xl border border-[#E8E4DA] transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nueva obra</span>
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver al listado de obras</span>
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {obrasFiltradas.map((obra) => {
-              const badgeClases =
-                obra.estado === "activa"
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : obra.estado === "pausada"
-                  ? "bg-amber-50 text-amber-800 border-amber-200"
-                  : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]";
 
-              return (
-                <div
-                  key={obra.id}
-                  className="bg-white rounded-2xl border border-[#E8E4DA] p-5 flex flex-col justify-between space-y-4 hover:border-[#D4CEBE] transition-colors"
+              <div className="flex items-center gap-2">
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border ${
+                    obraSeleccionada.estado === "activa"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : obraSeleccionada.estado === "pausada"
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]"
+                  }`}
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[11px] font-mono text-[#7A7A82] font-semibold">
-                          {obra.codigo}
-                        </span>
-                        <h3 className="text-sm font-bold text-[#27272A] mt-0.5">
-                          {obra.nombre}
-                        </h3>
-                      </div>
+                  {obraSeleccionada.estado}
+                </span>
 
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${badgeClases}`}
-                      >
-                        {obra.estado}
-                      </span>
+                {puedeEditarTodo && (
+                  <button
+                    type="button"
+                    onClick={() => handleEliminarObra(obraSeleccionada)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Eliminar obra</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Cabecera resumen de la obra */}
+            <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-mono font-bold text-[#7A7A82]">
+                    {obraSeleccionada.codigo}
+                  </span>
+                  <h2 className="text-xl font-bold text-[#27272A] mt-0.5">
+                    {obraSeleccionada.nombre}
+                  </h2>
+                  <p className="text-xs text-[#686870] mt-1">
+                    Cliente:{" "}
+                    <span className="font-semibold text-[#27272A]">
+                      {obraSeleccionada.cliente}
+                    </span>{" "}
+                    · Ubicación: {obraSeleccionada.ubicacion}
+                    {obraSeleccionada.fecha_inicio
+                      ? ` · Inicio: ${obraSeleccionada.fecha_inicio}`
+                      : ""}
+                  </p>
+                </div>
+
+                <div className="bg-[#FCF9EE] px-4 py-2.5 rounded-xl border border-[#E5D6A3] text-right tabular-nums">
+                  <p className="text-[10px] uppercase font-semibold text-[#7D6A2A]">
+                    Presupuesto asignado
+                  </p>
+                  <p className="text-base font-bold text-[#27272A]">
+                    {obraSeleccionada.presupuesto.toLocaleString("es-ES", {
+                      style: "currency",
+                      currency: "EUR",
+                    })}
+                  </p>
+                </div>
+              </div>
+
+              {/* Pestañas internas */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#EFECE4] pt-4">
+                {[
+                  { id: "resumen", label: "Editar / Datos generales", icon: Edit3 },
+                  { id: "albaranes", label: "Albaranes y partes", icon: FileText },
+                  { id: "horas", label: "Horas e imputaciones", icon: Clock },
+                  { id: "facturacion", label: "Facturación y margen", icon: Euro },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const activa = pestanaDetalle === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPestanaDetalle(tab.id as PestanaObra)}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        activa
+                          ? "bg-[#F7F1DC] text-[#27272A] border border-[#E5D6A3]"
+                          : "bg-[#F8F7F4] text-[#5A5A62] hover:bg-[#F3F1EC] border border-transparent"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Pestaña 1: Datos generales y edición total (admin) */}
+            {pestanaDetalle === "resumen" && (
+              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#27272A] uppercase tracking-wider">
+                    Parámetros de la obra
+                  </h3>
+                  {!puedeEditarTodo && (
+                    <span className="text-xs text-[#686870]">
+                      Solo lectura (rol supervisión)
+                    </span>
+                  )}
+                </div>
+
+                <form onSubmit={handleGuardarCambiosObra} className="space-y-4 max-w-3xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Código
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.codigo}
+                        onChange={(e) =>
+                          setBorradorObra({ ...borradorObra, codigo: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
                     </div>
 
-                    <div className="space-y-2 text-xs text-[#5A5A62]">
-                      <div className="flex items-center gap-2">
-                        <Building2 className="w-3.5 h-3.5 text-[#8A8A93] shrink-0" />
-                        <span className="truncate font-medium text-[#27272A]">
-                          {obra.cliente}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-[#8A8A93] shrink-0" />
-                        <span className="truncate">{obra.ubicacion}</span>
-                      </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Estado
+                      </label>
+                      <select
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.estado}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            estado: e.target.value as EstadoObra,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      >
+                        <option value="activa">Activa</option>
+                        <option value="pausada">Pausada</option>
+                        <option value="finalizada">Finalizada</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Fecha inicio
+                      </label>
+                      <input
+                        type="date"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.fecha_inicio}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            fecha_inicio: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
                     </div>
                   </div>
 
-                  <div className="space-y-3 pt-3 border-t border-[#EFECE4]">
-                    <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-                      <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
-                        <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
-                          Presupuesto
-                        </p>
-                        <p className="text-xs font-bold text-[#27272A] mt-0.5">
-                          {obra.presupuesto.toLocaleString("es-ES", {
-                            style: "currency",
-                            currency: "EUR",
-                            maximumFractionDigits: 0,
-                          })}
-                        </p>
-                      </div>
-                      <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
-                        <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
-                          Horas
-                        </p>
-                        <p className="text-xs font-bold text-[#27272A] mt-0.5">
-                          {obra.horas_acumuladas}h
-                        </p>
-                      </div>
-                      <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
-                        <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
-                          Albaranes
-                        </p>
-                        <p className="text-xs font-bold text-[#27272A] mt-0.5">
-                          {obra.albaranes_count}
-                        </p>
-                      </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Nombre de la obra
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.nombre}
+                        onChange={(e) =>
+                          setBorradorObra({ ...borradorObra, nombre: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
                     </div>
 
-                    {puedeEditarTodo && (
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => abrirEditarObra(obra)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FCF9EE] hover:bg-[#F7F1DC] text-[#5C4D1E] border border-[#E5D6A3] transition-colors cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Editar</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEliminarObra(obra)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Eliminar</span>
-                        </button>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Cliente
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.cliente}
+                        onChange={(e) =>
+                          setBorradorObra({ ...borradorObra, cliente: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Ubicación
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.ubicacion}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            ubicacion: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Presupuesto (€)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.presupuesto}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            presupuesto: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Horas acumuladas
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.horas_acumuladas}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            horas_acumuladas: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Albaranes
+                      </label>
+                      <input
+                        type="number"
+                        disabled={!puedeEditarTodo}
+                        value={borradorObra.albaranes_count}
+                        onChange={(e) =>
+                          setBorradorObra({
+                            ...borradorObra,
+                            albaranes_count: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                      />
+                    </div>
+                  </div>
+
+                  {puedeEditarTodo && (
+                    <div className="pt-4 border-t border-[#EFECE4] flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={guardando}
+                        className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 disabled:opacity-60 text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Save className="w-4 h-4" />
+                        <span>{guardando ? "Guardando..." : "Guardar cambios"}</span>
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+            )}
+
+            {/* Pestaña 2: Albaranes y partes vinculados */}
+            {pestanaDetalle === "albaranes" && (
+              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#27272A]">
+                      Albaranes y partes vinculados a esta obra
+                    </h3>
+                    <p className="text-xs text-[#686870]">
+                      Operativa vinculada a {obraSeleccionada.nombre} (independiente del control horario legal de fichajes).
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#5A5A62] tabular-nums">
+                    Contador en ficha: {obraSeleccionada.albaranes_count}
+                  </span>
+                </div>
+
+                {cargandoVinculados ? (
+                  <p className="text-xs text-[#686870] py-6 text-center">
+                    Consultando registros vinculados...
+                  </p>
+                ) : albaranesObra.length === 0 ? (
+                  <div className="p-8 text-center bg-[#FCFBF8] rounded-xl border border-dashed border-[#E8E4DA] space-y-1.5">
+                    <FileText className="w-7 h-7 text-[#8A8A93] mx-auto" />
+                    <p className="text-xs font-semibold text-[#27272A]">
+                      Sin registros detallados en tablas de partes/informes para esta obra
+                    </p>
+                    <p className="text-xs text-[#686870]">
+                      Puedes ajustar el contador de albaranes en la pestaña &ldquo;Editar / Datos generales&rdquo; o revisar los módulos de partes/informes.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#EFECE4] border border-[#EFECE4] rounded-xl overflow-hidden">
+                    {albaranesObra.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#27272A]">{item.titulo}</p>
+                          <p className="text-[#686870]">{item.detalle}</p>
+                        </div>
+                        <div className="text-right tabular-nums text-[#5A5A62]">
+                          <p>{item.fecha || "—"}</p>
+                          {item.horas > 0 && <p className="font-semibold">{item.horas}h</p>}
+                        </div>
                       </div>
-                    )}
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Pestaña 3: Horas e imputaciones */}
+            {pestanaDetalle === "horas" && (
+              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+                <h3 className="text-sm font-bold text-[#27272A]">
+                  Horas e imputaciones de la obra
+                </h3>
+                <p className="text-xs text-[#686870]">
+                  Resumen de horas imputadas a {obraSeleccionada.nombre}.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
+                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                    <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
+                      Horas acumuladas en obra
+                    </p>
+                    <p className="text-xl font-bold text-[#27272A] mt-1">
+                      {obraSeleccionada.horas_acumuladas} horas
+                    </p>
+                  </div>
+                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                    <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
+                      Coste laboral orientativo (22 €/h)
+                    </p>
+                    <p className="text-xl font-bold text-[#27272A] mt-1">
+                      {(obraSeleccionada.horas_acumuladas * 22).toLocaleString(
+                        "es-ES",
+                        { style: "currency", currency: "EUR" }
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Pestaña 4: Facturación y margen */}
+            {pestanaDetalle === "facturacion" && (() => {
+              const totalGastos = gastosObra.reduce((acc, g) => acc + g.importe, 0);
+              const margenEstimado = obraSeleccionada.presupuesto - totalGastos;
+              return (
+                <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+                  <h3 className="text-sm font-bold text-[#27272A]">
+                    Facturación, costes y margen
+                  </h3>
+                  <p className="text-xs text-[#686870]">
+                    Control económico de {obraSeleccionada.nombre} ({obraSeleccionada.cliente}).
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
+                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                      <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
+                        Presupuesto
+                      </p>
+                      <p className="text-xl font-bold text-[#27272A] mt-1">
+                        {obraSeleccionada.presupuesto.toLocaleString("es-ES", {
+                          style: "currency",
+                          currency: "EUR",
+                        })}
+                      </p>
+                    </div>
+                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                      <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
+                        Gastos registrados
+                      </p>
+                      <p className="text-xl font-bold text-[#27272A] mt-1">
+                        {totalGastos.toLocaleString("es-ES", {
+                          style: "currency",
+                          currency: "EUR",
+                        })}
+                      </p>
+                    </div>
+                    <div className="bg-[#FCF9EE] p-4 rounded-xl border border-[#E5D6A3]">
+                      <p className="text-[11px] text-[#7D6A2A] uppercase font-semibold">
+                        Diferencia / Margen bruto
+                      </p>
+                      <p className="text-xl font-bold text-[#27272A] mt-1">
+                        {margenEstimado.toLocaleString("es-ES", {
+                          style: "currency",
+                          currency: "EUR",
+                        })}
+                      </p>
+                    </div>
                   </div>
                 </div>
               );
-            })}
+            })()}
           </div>
+        ) : (
+          /* VISTA DE LISTADO DE OBRAS */
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A7A82]">
+                  Trabajo · Pulsa una obra para abrir su detalle y editarla
+                </p>
+                <p className="text-xs text-[#686870]">
+                  {puedeEditarTodo
+                    ? "Modo administración: crea obras, entra en cualquiera para modificarla o consulta sus pestañas."
+                    : "Modo supervisión: pulsa una obra para consultar su detalle, horas y facturación."}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={cargarDatos}
+                  disabled={cargando || guardando}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E4DA] bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
+                  />
+                  <span>Actualizar</span>
+                </button>
+
+                {puedeEditarTodo && (
+                  <button
+                    type="button"
+                    onClick={abrirModalNueva}
+                    className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nueva obra</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
+                    Activas
+                  </p>
+                  <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
+                    {totalActivas}
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
+                  <Clock className="w-5 h-5" />
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
+                    Finalizadas
+                  </p>
+                  <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
+                    {totalFinalizadas}
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-[#F8F7F4] flex items-center justify-center text-[#5A5A62]">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
+                    Presupuesto activo
+                  </p>
+                  <p className="text-2xl font-bold text-[#27272A] mt-1 tabular-nums">
+                    {presupuestoActivoTotal.toLocaleString("es-ES", {
+                      style: "currency",
+                      currency: "EUR",
+                      maximumFractionDigits: 0,
+                    })}
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center text-[#7D6A2A]">
+                  <Euro className="w-5 h-5" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="flex flex-wrap items-center gap-2">
+                {(["todas", "activa", "pausada", "finalizada"] as const).map(
+                  (estado) => (
+                    <button
+                      key={estado}
+                      type="button"
+                      onClick={() => setFiltroEstado(estado)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer ${
+                        filtroEstado === estado
+                          ? "bg-[#F7F1DC] text-[#27272A] border border-[#E5D6A3]"
+                          : "bg-[#F8F7F4] text-[#5A5A62] hover:bg-[#F3F1EC] border border-transparent"
+                      }`}
+                    >
+                      {estado}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
+                <input
+                  type="text"
+                  placeholder="Buscar código, obra o cliente..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                />
+              </div>
+            </div>
+
+            {cargando ? (
+              <div className="bg-white rounded-2xl border border-[#E8E4DA] p-10 text-center text-xs text-[#686870]">
+                Cargando obras...
+              </div>
+            ) : obrasFiltradas.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#E8E4DA] p-12 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center mx-auto text-[#7D6A2A]">
+                  <Building2 className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-[#27272A]">
+                    No hay obras para mostrar
+                  </h3>
+                  <p className="text-xs text-[#686870] max-w-sm mx-auto">
+                    {puedeEditarTodo
+                      ? "Crea una nueva obra o ajusta los filtros de búsqueda."
+                      : "No hay obras registradas con este filtro."}
+                  </p>
+                </div>
+                {puedeEditarTodo && (
+                  <button
+                    type="button"
+                    onClick={abrirModalNueva}
+                    className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nueva obra</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {obrasFiltradas.map((obra) => {
+                  const badgeClases =
+                    obra.estado === "activa"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : obra.estado === "pausada"
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]";
+
+                  return (
+                    <div
+                      key={obra.id}
+                      onClick={() => abrirDetalleObra(obra, "resumen")}
+                      className="bg-white rounded-2xl border border-[#E8E4DA] p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] font-mono text-[#7A7A82] font-semibold">
+                              {obra.codigo}
+                            </span>
+                            <h3 className="text-sm font-bold text-[#27272A] mt-0.5">
+                              {obra.nombre}
+                            </h3>
+                          </div>
+
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${badgeClases}`}
+                          >
+                            {obra.estado}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 text-xs text-[#5A5A62]">
+                          <div className="flex items-center gap-2">
+                            <Building2 className="w-3.5 h-3.5 text-[#8A8A93] shrink-0" />
+                            <span className="truncate font-medium text-[#27272A]">
+                              {obra.cliente}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-[#8A8A93] shrink-0" />
+                            <span className="truncate">{obra.ubicacion}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#EFECE4] text-center tabular-nums">
+                        <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
+                          <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
+                            Presupuesto
+                          </p>
+                          <p className="text-xs font-bold text-[#27272A] mt-0.5">
+                            {obra.presupuesto.toLocaleString("es-ES", {
+                              style: "currency",
+                              currency: "EUR",
+                              maximumFractionDigits: 0,
+                            })}
+                          </p>
+                        </div>
+                        <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
+                          <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
+                            Horas
+                          </p>
+                          <p className="text-xs font-bold text-[#27272A] mt-0.5">
+                            {obra.horas_acumuladas}h
+                          </p>
+                        </div>
+                        <div className="bg-[#FCFBF8] border border-[#EFECE4] p-2 rounded-xl">
+                          <p className="text-[10px] text-[#7A7A82] uppercase font-medium">
+                            Albaranes
+                          </p>
+                          <p className="text-xs font-bold text-[#27272A] mt-0.5">
+                            {obra.albaranes_count}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
 
+        {/* Modal para registrar nueva obra */}
         {modalAbierto && puedeEditarTodo && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-[#E8E4DA]">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-[#27272A]">
-                  {obraEditandoId ? "Editar obra" : "Registrar nueva obra"}
+                  Registrar nueva obra
                 </h3>
                 <button
                   type="button"
@@ -671,7 +1244,7 @@ export default function ObrasPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleGuardarObra} className="space-y-4">
+              <form onSubmit={handleCrearObra} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-[#27272A]">
@@ -679,9 +1252,11 @@ export default function ObrasPage() {
                     </label>
                     <input
                       type="text"
-                      value={form.codigo}
-                      onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                      value={formNueva.codigo}
+                      onChange={(e) =>
+                        setFormNueva({ ...formNueva, codigo: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -690,11 +1265,14 @@ export default function ObrasPage() {
                       Estado
                     </label>
                     <select
-                      value={form.estado}
+                      value={formNueva.estado}
                       onChange={(e) =>
-                        setForm({ ...form, estado: e.target.value as EstadoObra })
+                        setFormNueva({
+                          ...formNueva,
+                          estado: e.target.value as EstadoObra,
+                        })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                     >
                       <option value="activa">Activa</option>
                       <option value="pausada">Pausada</option>
@@ -711,9 +1289,11 @@ export default function ObrasPage() {
                     type="text"
                     required
                     placeholder="Ej. Movimiento de tierras Son Ferriol"
-                    value={form.nombre}
-                    onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                    value={formNueva.nombre}
+                    onChange={(e) =>
+                      setFormNueva({ ...formNueva, nombre: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                   />
                 </div>
 
@@ -725,9 +1305,11 @@ export default function ObrasPage() {
                     type="text"
                     required
                     placeholder="Ej. Constructora Balear S.L."
-                    value={form.cliente}
-                    onChange={(e) => setForm({ ...form, cliente: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                    value={formNueva.cliente}
+                    onChange={(e) =>
+                      setFormNueva({ ...formNueva, cliente: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                   />
                 </div>
 
@@ -738,9 +1320,11 @@ export default function ObrasPage() {
                     </label>
                     <input
                       type="text"
-                      value={form.ubicacion}
-                      onChange={(e) => setForm({ ...form, ubicacion: e.target.value })}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                      value={formNueva.ubicacion}
+                      onChange={(e) =>
+                        setFormNueva({ ...formNueva, ubicacion: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -751,9 +1335,11 @@ export default function ObrasPage() {
                     <input
                       type="number"
                       step="0.01"
-                      value={form.presupuesto}
-                      onChange={(e) => setForm({ ...form, presupuesto: e.target.value })}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                      value={formNueva.presupuesto}
+                      onChange={(e) =>
+                        setFormNueva({ ...formNueva, presupuesto: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -763,42 +1349,14 @@ export default function ObrasPage() {
                     </label>
                     <input
                       type="date"
-                      value={form.fecha_inicio}
+                      value={formNueva.fecha_inicio}
                       onChange={(e) =>
-                        setForm({ ...form, fecha_inicio: e.target.value })
+                        setFormNueva({
+                          ...formNueva,
+                          fecha_inicio: e.target.value,
+                        })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Horas acumuladas
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={form.horas_acumuladas}
-                      onChange={(e) =>
-                        setForm({ ...form, horas_acumuladas: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Nº de albaranes
-                    </label>
-                    <input
-                      type="number"
-                      value={form.albaranes_count}
-                      onChange={(e) =>
-                        setForm({ ...form, albaranes_count: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
                     />
                   </div>
                 </div>
@@ -816,11 +1374,7 @@ export default function ObrasPage() {
                     disabled={guardando}
                     className="px-4 py-2 text-xs font-semibold text-white bg-[#27272A] hover:bg-zinc-800 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
                   >
-                    {guardando
-                      ? "Guardando..."
-                      : obraEditandoId
-                      ? "Guardar cambios"
-                      : "Guardar obra"}
+                    {guardando ? "Guardando..." : "Guardar obra"}
                   </button>
                 </div>
               </form>
