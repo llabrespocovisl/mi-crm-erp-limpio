@@ -319,6 +319,7 @@ function PadFirma({
 
 export default function InformesDiariosPage() {
   const obrasOficiales = [
+    { nombre: "Sin obra", cliente: "Sin cliente asignado" },
     { nombre: "Excavación y Rebaje Solar Son Vida", cliente: "Promociones Palma XXI S.L." },
     { nombre: "Transporte Áridos Variante Inca", cliente: "Construcciones de Carreteras S.A." },
     { nombre: "COD.23 · FELANITX", cliente: "CLI.11 · KOLLATEC S.L." },
@@ -491,6 +492,7 @@ export default function InformesDiariosPage() {
   const [fechaForm, setFechaForm] = useState("");
   const [horasForm, setHorasForm] = useState("");
   const [conMartilloForm, setConMartilloForm] = useState<boolean>(false);
+  const [precioHoraForm, setPrecioHoraForm] = useState<string>("");
   const [adjuntoUrlForm, setAdjuntoUrlForm] = useState<string>("");
 
   const [lineasForm, setLineasForm] = useState<LineaInforme[]>([
@@ -511,7 +513,11 @@ export default function InformesDiariosPage() {
   const firmaDetalleCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    setFechaForm(new Date().toISOString().split("T")[0]);
+    const hoy = new Date();
+    const yyyy = hoy.getFullYear();
+    const mm = String(hoy.getMonth() + 1).padStart(2, "0");
+    const dd = String(hoy.getDate()).padStart(2, "0");
+    setFechaForm(`${yyyy}-${mm}-${dd}`);
     setVerPrecios(puedeVerPrecios());
     try {
       const saved = window.localStorage.getItem("informes_diarios_recordatorios_v1");
@@ -525,6 +531,17 @@ export default function InformesDiariosPage() {
       // Ignorar errores de almacenamiento local
     }
   }, []);
+
+  useEffect(() => {
+    const calc = calcularImporteVehiculo({
+      vehiculo: vehiculoForm,
+      horas: Number(horasForm) || 0,
+      conMartillo: conMartilloForm,
+    });
+    if (calc.tarifaAplicada > 0) {
+      setPrecioHoraForm(String(calc.tarifaAplicada));
+    }
+  }, [vehiculoForm, conMartilloForm]);
 
   useEffect(() => {
     try {
@@ -954,7 +971,7 @@ export default function InformesDiariosPage() {
       ? `Firmado por: ${inf.firma.firmadoPor} (${inf.firma.firmadoEn}) · Aplicado a las 3 copias`
       : "Pendiente de firma";
 
-    const obraTexto = inf.obra?.trim() ? inf.obra.trim() : "Sin especificar";
+    const obraTexto = inf.obra?.trim() ? inf.obra.trim() : "Sin obra";
     const clienteTexto = inf.cliente?.trim() ? inf.cliente.trim() : "Sin cliente asignado";
     const operarioTexto = inf.operario?.trim() ? inf.operario.trim() : "Sin especificar";
     const vehiculoTexto = inf.vehiculo?.trim() ? inf.vehiculo.trim() : "Sin especificar";
@@ -1037,6 +1054,12 @@ export default function InformesDiariosPage() {
       horas: horasNum,
       conMartillo: conMartilloForm,
     });
+    const tarifaFinal =
+      Number(precioHoraForm) > 0 ? Number(precioHoraForm) : calc.tarifaAplicada;
+    const importeFinal = Number((horasNum * tarifaFinal).toFixed(2));
+    const costeManoObra = Number((horasNum * 30).toFixed(2));
+    const obraLimpia =
+      obraSeleccionadaForm === "Sin obra" ? "" : obraSeleccionadaForm;
 
     const nuevoInformeItem: InformeDiario = {
       id: Date.now().toString(),
@@ -1044,7 +1067,7 @@ export default function InformesDiariosPage() {
       numero: numeroAsignado,
       origen: origenEfectivo,
       creadoEn: new Date().toISOString(),
-      obra: obraSeleccionadaForm,
+      obra: obraLimpia,
       cliente: clienteForm,
       operario: operarioForm,
       vehiculo: vehiculoForm,
@@ -1052,15 +1075,15 @@ export default function InformesDiariosPage() {
       fecha: fechaForm || new Date().toISOString().split("T")[0],
       horas: horasNum,
       conMartillo: conMartilloForm,
-      precioHora: calc.tarifaAplicada,
-      importeTotal: calc.importeTotal,
+      precioHora: tarifaFinal,
+      importeTotal: importeFinal,
       estado: "pendiente",
       historial: [
         crearEventoHistorial(
           rolActual,
           `Creado informe ${numeroAsignado} (${
             origenEfectivo === "digital_app" ? "Digital App" : "Bloc físico"
-          })`
+          }) · M.O. ${costeManoObra.toFixed(2)} € (30€/h)`
         ),
       ],
       firma: firmaCapturada,
@@ -1073,7 +1096,7 @@ export default function InformesDiariosPage() {
         .insert({
           numero: nuevoInformeItem.numero,
           fecha: nuevoInformeItem.fecha,
-          obra: nuevoInformeItem.obra,
+          obra: nuevoInformeItem.obra || null,
           cliente: nuevoInformeItem.cliente,
           operario: nuevoInformeItem.operario,
           vehiculo: nuevoInformeItem.vehiculo,
@@ -1399,10 +1422,6 @@ export default function InformesDiariosPage() {
       fecha: documentoDefinitivo.fecha,
     });
     setSeleccionadosFactura([]);
-  };
-
-  const handleGenerarFacturaReal = () => {
-    prepararConversionSeleccionados("factura");
   };
 
   const toggleSeleccionInforme = (id: string) => {
@@ -1805,7 +1824,7 @@ export default function InformesDiariosPage() {
                         margin: 0,
                       }}
                     >
-                      {informeSeleccionado.obra || "Sin especificar"}
+                      {informeSeleccionado.obra || "Sin obra"}
                     </p>
                   </div>
                   <div
@@ -2100,7 +2119,6 @@ export default function InformesDiariosPage() {
                 </div>
               </div>
 
-              {/* Paso 4: Resumen para Dirección y Notas / Recordatorios */}
               {rolActual === "direccion" && (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   <div className="lg:col-span-7 bg-[#f6f8fa] rounded-2xl border border-slate-300/75 p-4 space-y-3">
@@ -2433,7 +2451,7 @@ export default function InformesDiariosPage() {
                       >
                         <p className="font-medium text-slate-800 truncate">
                           <span className="text-slate-400">Obra:</span>{" "}
-                          {inf.obra || "Sin especificar"}
+                          {inf.obra || "Sin obra"}
                         </p>
                         <p className="text-slate-500">
                           <span className="text-slate-400">Operario:</span>{" "}
@@ -2775,7 +2793,7 @@ export default function InformesDiariosPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="font-medium text-slate-700">
-                        Obra (Selecciona primero)
+                        Obra (Selecciona primero o Sin obra)
                       </label>
                       <select
                         value={obraSeleccionadaForm}
@@ -2876,6 +2894,37 @@ export default function InformesDiariosPage() {
                     />
                     <span>Con martillo</span>
                   </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#eef1f5] p-3 rounded-xl border border-slate-200/80 text-xs">
+                    <div className="space-y-1">
+                      <label className="font-medium text-slate-600">
+                        Tarifa referencia (€/h)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={precioHoraForm}
+                        onChange={(e) => setPrecioHoraForm(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300/80 rounded-lg font-semibold text-slate-800"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="font-medium text-slate-600 block">
+                        Importe estimado horas
+                      </span>
+                      <p className="px-2.5 py-1.5 font-bold text-slate-900">
+                        {((Number(horasForm) || 0) * (Number(precioHoraForm) || 0)).toFixed(2)} €
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="font-medium text-slate-600 block">
+                        Mano de obra (30 €/h)
+                      </span>
+                      <p className="px-2.5 py-1.5 font-bold text-amber-900">
+                        {((Number(horasForm) || 0) * 30).toFixed(2)} €
+                      </p>
+                    </div>
+                  </div>
 
                   <div className="space-y-3 pt-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
