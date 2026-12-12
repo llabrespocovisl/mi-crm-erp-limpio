@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import ModuloShell from "../components/ModuloShell";
+
 export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">gasoleo</h1>
-      <p className="text-sm text-zinc-600">Sección de gasoleo en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Gasóleo"
+      descripcion="Registro y control de repostajes y gasóleo."
+      soloOperarioPermitido={false}
+    />
   );
 }

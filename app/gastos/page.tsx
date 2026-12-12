@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import ModuloShell from "../components/ModuloShell";
+
 export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">gastos</h1>
-      <p className="text-sm text-zinc-600">Sección de gastos en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Gastos"
+      descripcion="Control de gastos y proveedores."
+      soloOperarioPermitido={false}
+    />
   );
 }

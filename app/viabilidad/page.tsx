@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import ModuloShell from "../components/ModuloShell";
+
 export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">viabilidad</h1>
-      <p className="text-sm text-zinc-600">Sección de viabilidad en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Viabilidad"
+      descripcion="Estudios y viabilidad de proyectos y obras."
+      soloOperarioPermitido={false}
+    />
   );
 }

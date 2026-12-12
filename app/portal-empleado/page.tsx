@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import ModuloShell from "../components/ModuloShell";
+
 export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">portal-empleado</h1>
-      <p className="text-sm text-zinc-600">Sección de portal-empleado en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Portal del Empleado"
+      descripcion="Acceso directo para operarios: informes diarios, partes, fichajes y vacaciones."
+      soloOperarioPermitido={true}
+    />
   );
 }

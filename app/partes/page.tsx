@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import ModuloShell from "../components/ModuloShell";
+
 export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">partes</h1>
-      <p className="text-sm text-zinc-600">Sección de partes en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Partes"
+      descripcion="Partes de trabajo y actividad diaria."
+      soloOperarioPermitido={true}
+    />
   );
 }

@@ -1,10 +1,13 @@
 ﻿"use client";
 
-export default function PaginaInformesDiarios() {
+import ModuloShell from "../components/ModuloShell";
+
+export default function PaginaSeccion() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-xl font-bold">Informes diarios</h1>
-      <p className="text-sm text-zinc-600">Sección de Informes diarios en NexusERP.</p>
-    </div>
+    <ModuloShell
+      titulo="Informes diarios"
+      descripcion="Registro y consulta de informes diarios de trabajo."
+      soloOperarioPermitido={true}
+    />
   );
 }
