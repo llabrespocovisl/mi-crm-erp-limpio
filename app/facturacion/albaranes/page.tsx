@@ -5,7 +5,6 @@ import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import ModuloShell from "../../components/ModuloShell";
 import {
-  FileText,
   Plus,
   Search,
   RefreshCw,
@@ -14,11 +13,12 @@ import {
   Square,
   ReceiptText,
   Trash2,
-  X,
   CheckCircle2,
   AlertCircle,
   Eye,
   ArrowLeft,
+  Pencil,
+  Save,
 } from "lucide-react";
 
 type EstadoAlbaran = "pendiente" | "facturado";
@@ -206,7 +206,10 @@ export default function AlbaranesPage() {
     "todos"
   );
   const [detalleId, setDetalleId] = useState<string | null>(null);
-  const [modalAbierto, setModalAbierto] = useState<boolean>(false);
+  const [vistaActiva, setVistaActiva] = useState<"listado" | "formulario">(
+    "listado"
+  );
+  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardando, setGuardando] = useState<boolean>(false);
   const [aviso, setAviso] = useState<{
@@ -379,20 +382,57 @@ export default function AlbaranesPage() {
     if (match?.cliente) setCliente(match.cliente);
   };
 
-  const handleCrearAlbaran = async (e: React.FormEvent) => {
+  const abrirFormularioAlbaran = (alb?: AlbaranRegistro) => {
+    const hoy = fechaActualClienteISO();
+    setDetalleId(null);
+    if (alb) {
+      setEditandoId(alb.id);
+      setNumero(alb.numero);
+      setObra(alb.obra);
+      setCliente(alb.cliente);
+      setOperario(alb.operario);
+      setFecha(alb.fecha || hoy);
+      setHoras(String(alb.horas ?? 8));
+      setNotas(alb.notas || "");
+      setLineas(
+        alb.lineas.length > 0
+          ? alb.lineas.map((l, idx) => ({
+              ...l,
+              id: l.id || `ae-${idx}-${Date.now()}`,
+            }))
+          : [{ id: "a-1", concepto: "", cantidad: 1 }]
+      );
+    } else {
+      setEditandoId(null);
+      setNumero(`ALB-2026-${13820 + albaranes.length}`);
+      setObra("");
+      setCliente("");
+      setOperario("");
+      setFecha(hoy);
+      setHoras("8");
+      setNotas("");
+      setLineas([{ id: "a-1", concepto: "", cantidad: 1 }]);
+    }
+    setVistaActiva("formulario");
+  };
+
+  const handleGuardarAlbaran = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cliente.trim() || guardando) return;
     setGuardando(true);
     setAviso(null);
 
     const hoy = fechaActualClienteISO();
+    const previa = editandoId
+      ? albaranes.find((a) => a.id === editandoId)
+      : null;
     const resumen = lineas
       .map((l) => l.concepto.trim())
       .filter(Boolean)
       .join(", ");
 
-    const nuevo: AlbaranRegistro = {
-      id: `alb-${numero.trim() || albaranes.length + 1}`,
+    const registro: AlbaranRegistro = {
+      id: editandoId || `alb-${numero.trim() || albaranes.length + 1}`,
       numero: numero.trim() || `ALB-2026-${13820 + albaranes.length}`,
       obra: obra.trim(),
       cliente: cliente.trim(),
@@ -400,35 +440,69 @@ export default function AlbaranesPage() {
       fecha: fecha || hoy,
       horas: Number(horas) || 0,
       notas: notas.trim(),
-      estado: "pendiente",
+      estado: previa?.estado || "pendiente",
       lineas,
     };
 
     try {
       if (supabase) {
-        const { error } = await supabase.from("albaranes").insert({
-          numero: nuevo.numero,
-          obra: nuevo.obra,
-          cliente: nuevo.cliente,
-          operario: nuevo.operario,
-          fecha: nuevo.fecha,
-          horas: nuevo.horas,
-          trabajo_realizado: resumen,
-          notas: nuevo.notas,
-          estado: nuevo.estado,
-          lineas: nuevo.lineas,
-        });
-        if (error) {
-          setAviso({
-            tipo: "error",
-            texto: `Error al guardar albarán: ${error.message}`,
+        if (editandoId) {
+          const { error } = await supabase
+            .from("albaranes")
+            .update({
+              numero: registro.numero,
+              obra: registro.obra,
+              cliente: registro.cliente,
+              operario: registro.operario,
+              fecha: registro.fecha,
+              horas: registro.horas,
+              trabajo_realizado: resumen,
+              notas: registro.notas,
+              lineas: registro.lineas,
+            })
+            .eq("id", editandoId);
+          if (error) {
+            setAviso({
+              tipo: "error",
+              texto: `Error al actualizar albarán: ${error.message}`,
+            });
+            return;
+          }
+        } else {
+          const { error } = await supabase.from("albaranes").insert({
+            numero: registro.numero,
+            obra: registro.obra,
+            cliente: registro.cliente,
+            operario: registro.operario,
+            fecha: registro.fecha,
+            horas: registro.horas,
+            trabajo_realizado: resumen,
+            notas: registro.notas,
+            estado: registro.estado,
+            lineas: registro.lineas,
           });
-          return;
+          if (error) {
+            setAviso({
+              tipo: "error",
+              texto: `Error al guardar albarán: ${error.message}`,
+            });
+            return;
+          }
         }
       }
-      setAlbaranes((prev) => [nuevo, ...prev]);
-      setModalAbierto(false);
-      setAviso({ tipo: "ok", texto: `Albarán ${nuevo.numero} guardado.` });
+      setAlbaranes((prev) =>
+        editandoId
+          ? prev.map((a) => (a.id === editandoId ? registro : a))
+          : [registro, ...prev]
+      );
+      setVistaActiva("listado");
+      setEditandoId(null);
+      setAviso({
+        tipo: "ok",
+        texto: editandoId
+          ? `Albarán ${registro.numero} actualizado.`
+          : `Albarán ${registro.numero} guardado.`,
+      });
     } finally {
       setGuardando(false);
     }
@@ -530,7 +604,7 @@ export default function AlbaranesPage() {
   return (
     <ModuloShell
       titulo="Albaranes"
-      descripcion="Albaranes operativos sin precios (conceptos, trabajos, obra, cliente y horas) con PDF con LOGO.png y paso a Facturación."
+      descripcion="Crea y edita albaranes operativos sin precios, genera PDF con LOGO.png y envíalos a Facturación."
       soloOperarioPermitido={true}
     >
       <div className="space-y-6">
@@ -551,7 +625,206 @@ export default function AlbaranesPage() {
           </div>
         )}
 
-        {albaranDetalle ? (
+        {vistaActiva === "formulario" ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <button
+                type="button"
+                onClick={() => {
+                  setVistaActiva("listado");
+                  setEditandoId(null);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-xs font-semibold cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver al listado</span>
+              </button>
+              <span className="text-xs font-bold text-[#27272A]">
+                {editandoId
+                  ? `Editando albarán ${numero}`
+                  : "Nuevo albarán (sin precios)"}
+              </span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                void handleGuardarAlbaran(e);
+              }}
+              className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Obra</label>
+                  <select
+                    value={obra}
+                    onChange={(e) => handleSeleccionObra(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  >
+                    <option value="">Selecciona una obra</option>
+                    {obras.map((o) => (
+                      <option key={o.nombre} value={o.nombre}>
+                        {o.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Cliente *</label>
+                  <input
+                    type="text"
+                    required
+                    list="lista-clientes-alb"
+                    value={cliente}
+                    onChange={(e) => setCliente(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Nº Albarán</label>
+                  <input
+                    type="text"
+                    value={numero}
+                    onChange={(e) => setNumero(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Fecha</label>
+                  <input
+                    type="date"
+                    value={fecha}
+                    onChange={(e) => setFecha(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Horas</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={horas}
+                    onChange={(e) => setHoras(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold">
+                    Conceptos y trabajos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLineas((prev) => [
+                        ...prev,
+                        {
+                          id: `al-${prev.length + 1}-${Date.now()}`,
+                          concepto: "",
+                          cantidad: 1,
+                        },
+                      ])
+                    }
+                    className="text-xs font-semibold underline cursor-pointer"
+                  >
+                    + Añadir concepto
+                  </button>
+                </div>
+                {lineas.map((l) => (
+                  <div
+                    key={l.id}
+                    className="grid grid-cols-12 gap-2 items-center"
+                  >
+                    <input
+                      type="text"
+                      placeholder="Concepto o trabajo realizado"
+                      value={l.concepto}
+                      onChange={(e) =>
+                        setLineas((prev) =>
+                          prev.map((item) =>
+                            item.id === l.id
+                              ? { ...item, concepto: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                      className="col-span-8 sm:col-span-9 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    />
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={l.cantidad}
+                      onChange={(e) =>
+                        setLineas((prev) =>
+                          prev.map((item) =>
+                            item.id === l.id
+                              ? {
+                                  ...item,
+                                  cantidad: Number(e.target.value) || 1,
+                                }
+                              : item
+                          )
+                        )
+                      }
+                      className="col-span-2 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    />
+                    <div className="col-span-2 sm:col-span-1 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLineas((prev) =>
+                            prev.length > 1
+                              ? prev.filter((item) => item.id !== l.id)
+                              : prev
+                          )
+                        }
+                        title="Borrar concepto"
+                        className="p-1 text-[#7A7A82] hover:text-rose-700 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold">Notas</label>
+                <input
+                  type="text"
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#EFECE4]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVistaActiva("listado");
+                    setEditandoId(null);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold bg-[#F8F7F4] rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardando}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#27272A] text-white rounded-xl cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{guardando ? "Guardando..." : "Guardar albarán"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : albaranDetalle ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -562,16 +835,26 @@ export default function AlbaranesPage() {
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver a albaranes</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void generarPdfAlbaranSinPrecios(albaranDetalle);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#27272A] text-white text-xs font-semibold cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Descargar PDF</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => abrirFormularioAlbaran(albaranDetalle)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold cursor-pointer"
+                >
+                  <Pencil className="w-4 h-4" />
+                  <span>Editar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void generarPdfAlbaranSinPrecios(albaranDetalle);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#27272A] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Descargar PDF</span>
+                </button>
+              </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-[#E5D6A3] p-6 space-y-4">
@@ -657,7 +940,7 @@ export default function AlbaranesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setModalAbierto(true)}
+                  onClick={() => abrirFormularioAlbaran()}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#27272A] text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -677,7 +960,7 @@ export default function AlbaranesPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 overflow-x-auto overflow-y-visible min-h-[240px]">
               {filtrados.map((alb) => {
                 const sel = seleccionados.includes(alb.id);
                 return (
@@ -731,14 +1014,24 @@ export default function AlbaranesPage() {
                     </p>
 
                     <div className="flex items-center justify-between pt-2 border-t border-[#EFECE4]">
-                      <button
-                        type="button"
-                        onClick={() => setDetalleId(alb.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#27272A] cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Ver / PDF</span>
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setDetalleId(alb.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#27272A] cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Ver / PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirFormularioAlbaran(alb)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#5A5A62] hover:text-[#27272A] cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -754,180 +1047,6 @@ export default function AlbaranesPage() {
               })}
             </div>
           </>
-        )}
-
-        {modalAbierto && (
-          <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 border border-[#E8E4DA]">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-[#27272A]">
-                  Nuevo albarán (sin precios)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setModalAbierto(false)}
-                  className="p-1.5 rounded-lg bg-[#F8F7F4] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  void handleCrearAlbaran(e);
-                }}
-                className="space-y-3"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold">Obra</label>
-                    <select
-                      value={obra}
-                      onChange={(e) => handleSeleccionObra(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    >
-                      <option value="">Selecciona una obra</option>
-                      {obras.map((o) => (
-                        <option key={o.nombre} value={o.nombre}>
-                          {o.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold">Cliente *</label>
-                    <input
-                      type="text"
-                      required
-                      list="lista-clientes-alb"
-                      value={cliente}
-                      onChange={(e) => setCliente(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold">Nº Albarán</label>
-                    <input
-                      type="text"
-                      value={numero}
-                      onChange={(e) => setNumero(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold">Fecha</label>
-                    <input
-                      type="date"
-                      value={fecha}
-                      onChange={(e) => setFecha(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold">Horas</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={horas}
-                      onChange={(e) => setHoras(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold">
-                      Conceptos y trabajos
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLineas((prev) => [
-                          ...prev,
-                          {
-                            id: `al-${prev.length + 1}`,
-                            concepto: "",
-                            cantidad: 1,
-                          },
-                        ])
-                      }
-                      className="text-xs font-semibold underline cursor-pointer"
-                    >
-                      + Añadir concepto
-                    </button>
-                  </div>
-                  {lineas.map((l) => (
-                    <div key={l.id} className="grid grid-cols-12 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Concepto o trabajo realizado"
-                        value={l.concepto}
-                        onChange={(e) =>
-                          setLineas((prev) =>
-                            prev.map((item) =>
-                              item.id === l.id
-                                ? { ...item, concepto: e.target.value }
-                                : item
-                            )
-                          )
-                        }
-                        className="col-span-9 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                      />
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={l.cantidad}
-                        onChange={(e) =>
-                          setLineas((prev) =>
-                            prev.map((item) =>
-                              item.id === l.id
-                                ? {
-                                    ...item,
-                                    cantidad: Number(e.target.value) || 1,
-                                  }
-                                : item
-                            )
-                          )
-                        }
-                        className="col-span-3 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Notas</label>
-                  <input
-                    type="text"
-                    value={notas}
-                    onChange={(e) => setNotas(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-3 border-t border-[#EFECE4]">
-                  <button
-                    type="button"
-                    onClick={() => setModalAbierto(false)}
-                    className="px-4 py-2 text-xs font-semibold bg-[#F8F7F4] rounded-xl cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={guardando}
-                    className="px-4 py-2 text-xs font-semibold bg-[#27272A] text-white rounded-xl cursor-pointer"
-                  >
-                    {guardando ? "Guardando..." : "Guardar albarán"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
         )}
 
         <datalist id="lista-clientes-alb">
