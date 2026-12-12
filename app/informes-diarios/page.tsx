@@ -871,7 +871,7 @@ export default function InformesDiariosPage() {
     if (supabase && actualizado.esPersistidoBD) {
       await supabase
         .from("informes_diarios")
-        .update({ estado: nuevoEstado.toUpperCase() })
+        .update({ estado: nuevoEstado.toLowerCase() })
         .eq("id", actualizado.id);
     }
 
