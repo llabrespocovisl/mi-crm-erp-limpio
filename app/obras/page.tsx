@@ -11,7 +11,6 @@ import {
   Euro,
   CheckCircle2,
   Clock,
-  PauseCircle,
   Edit3,
   Trash2,
   X,
@@ -68,25 +67,35 @@ function normalizarEstado(valor: string | null | undefined): EstadoObra {
   return "activa";
 }
 
+function obtenerFechaHoyISO(): string {
+  const ahora = new Date();
+  const y = ahora.getFullYear();
+  const m = String(ahora.getMonth() + 1).padStart(2, "0");
+  const d = String(ahora.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function normalizarFilaObra(raw: Record<string, unknown>, index: number): Obra {
+  const anioActual = new Date().getFullYear();
   return {
     id: String(raw.id ?? `obra-${index + 1}`),
-    codigo: String(raw.codigo || `OBR-${new Date().getFullYear()}-${String(index + 1).padStart(3, "0")}`),
+    codigo: String(
+      raw.codigo || `OBR-${anioActual}-${String(index + 1).padStart(3, "0")}`
+    ),
     nombre: String(raw.nombre || "Obra sin nombre"),
     cliente: String(raw.cliente || "Cliente sin asignar"),
     ubicacion: String(raw.ubicacion || raw.ubicación || "Mallorca"),
     estado: normalizarEstado(String(raw.estado || "activa")),
     presupuesto: Number(raw.presupuesto ?? 0) || 0,
-    horas_acumuladas: Number(raw.horas_acumuladas ?? raw.horasAcumuladas ?? 0) || 0,
-    albaranes_count: Number(raw.albaranes_count ?? raw.albaranesCount ?? 0) || 0,
-    fecha_inicio: String(
-      raw.fecha_inicio || raw.fechaInicio || new Date().toISOString().slice(0, 10)
-    ),
+    horas_acumuladas:
+      Number(raw.horas_acumuladas ?? raw.horasAcumuladas ?? 0) || 0,
+    albaranes_count:
+      Number(raw.albaranes_count ?? raw.albaranesCount ?? 0) || 0,
+    fecha_inicio: String(raw.fecha_inicio || raw.fechaInicio || ""),
   };
 }
 
-function generarSiguienteCodigo(obrasActuales: Obra[]): string {
-  const anio = new Date().getFullYear();
+function generarSiguienteCodigo(obrasActuales: Obra[], anio: number): string {
   const siguienteNum = obrasActuales.length + 1;
   return `OBR-${anio}-${String(siguienteNum).padStart(3, "0")}`;
 }
@@ -116,7 +125,7 @@ export default function ObrasPage() {
     presupuesto: "0",
     horas_acumuladas: "0",
     albaranes_count: "0",
-    fecha_inicio: new Date().toISOString().slice(0, 10),
+    fecha_inicio: "",
   });
 
   const puedeEditarTodo = rolActual === "admin";
@@ -161,7 +170,10 @@ export default function ObrasPage() {
         setTablaPendiente(false);
       } else {
         const msg = String(fallback.error.message || "").toLowerCase();
-        if (fallback.error.code === "PGRST205" || msg.includes("could not find the table")) {
+        if (
+          fallback.error.code === "PGRST205" ||
+          msg.includes("could not find the table")
+        ) {
           setTablaPendiente(true);
           setAvisoEstado({
             tipo: "info",
@@ -193,9 +205,11 @@ export default function ObrasPage() {
 
   const abrirNuevaObra = () => {
     if (!puedeEditarTodo) return;
+    const hoyISO = obtenerFechaHoyISO();
+    const anioActual = new Date().getFullYear();
     setObraEditandoId(null);
     setForm({
-      codigo: generarSiguienteCodigo(obras),
+      codigo: generarSiguienteCodigo(obras, anioActual),
       nombre: "",
       cliente: "",
       ubicacion: "Mallorca",
@@ -203,7 +217,7 @@ export default function ObrasPage() {
       presupuesto: "",
       horas_acumuladas: "0",
       albaranes_count: "0",
-      fecha_inicio: new Date().toISOString().slice(0, 10),
+      fecha_inicio: hoyISO,
     });
     setModalAbierto(true);
   };
@@ -220,7 +234,7 @@ export default function ObrasPage() {
       presupuesto: String(obra.presupuesto),
       horas_acumuladas: String(obra.horas_acumuladas),
       albaranes_count: String(obra.albaranes_count),
-      fecha_inicio: obra.fecha_inicio,
+      fecha_inicio: obra.fecha_inicio || obtenerFechaHoyISO(),
     });
     setModalAbierto(true);
   };
@@ -233,8 +247,11 @@ export default function ObrasPage() {
     setGuardando(true);
     setAvisoEstado(null);
 
+    const hoyISO = obtenerFechaHoyISO();
+    const anioActual = new Date().getFullYear();
+
     const payload: Omit<Obra, "id"> = {
-      codigo: form.codigo.trim() || generarSiguienteCodigo(obras),
+      codigo: form.codigo.trim() || generarSiguienteCodigo(obras, anioActual),
       nombre: form.nombre.trim(),
       cliente: form.cliente.trim(),
       ubicacion: form.ubicacion.trim() || "Mallorca",
@@ -242,7 +259,7 @@ export default function ObrasPage() {
       presupuesto: Number(form.presupuesto) || 0,
       horas_acumuladas: Number(form.horas_acumuladas) || 0,
       albaranes_count: Number(form.albaranes_count) || 0,
-      fecha_inicio: form.fecha_inicio || new Date().toISOString().slice(0, 10),
+      fecha_inicio: form.fecha_inicio || hoyISO,
     };
 
     try {
@@ -272,7 +289,7 @@ export default function ObrasPage() {
           texto: `Obra "${payload.nombre}" actualizada correctamente.`,
         });
       } else {
-        let nuevoId = Date.now().toString();
+        let nuevoId = String(Date.now());
 
         if (supabase && !tablaPendiente) {
           const { data, error } = await supabase
@@ -373,7 +390,6 @@ export default function ObrasPage() {
       soloOperarioPermitido={false}
     >
       <div className="space-y-6">
-        {/* Cabecera de acción */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A7A82]">
@@ -410,7 +426,6 @@ export default function ObrasPage() {
           </div>
         </div>
 
-        {/* Métricas superiores */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
             <div>
@@ -455,7 +470,6 @@ export default function ObrasPage() {
           </div>
         </div>
 
-        {/* Avisos */}
         {avisoEstado && (
           <div
             className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs border ${
@@ -475,7 +489,6 @@ export default function ObrasPage() {
           </div>
         )}
 
-        {/* Filtros y buscador */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
           <div className="flex flex-wrap items-center gap-2">
             {(["todas", "activa", "pausada", "finalizada"] as const).map((estado) => (
@@ -506,7 +519,6 @@ export default function ObrasPage() {
           </div>
         </div>
 
-        {/* Listado o estado vacío */}
         {cargando ? (
           <div className="bg-white rounded-2xl border border-[#E8E4DA] p-10 text-center text-xs text-[#686870]">
             Cargando obras...
@@ -643,7 +655,6 @@ export default function ObrasPage() {
           </div>
         )}
 
-        {/* Modal crear / editar obra (Administración) */}
         {modalAbierto && puedeEditarTodo && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-[#E8E4DA]">
