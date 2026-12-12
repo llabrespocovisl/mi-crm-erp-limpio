@@ -47,3 +47,15 @@ Se vuelve a la organización clásica de rutas del proyecto, sustituyendo `albar
 
 ## Registro de avances
 - **Paso 4 (Estructura definitiva):** restaurada la estructura clásica de 17 carpetas en `app/`, cambiando `albaranes` por `informes-diarios`, manteniendo los roles (`admin`: todo; `jefe`: ver y crear sin modificar ni borrar; `operario`: solo lectura en los apartados asignados).
+GUARDADO / ESTADO ACTUAL - LLABRÉS POCOVÍ (12/12/2026)
+
+- Base de datos (Supabase):
+  * Trigger on_auth_user_created y función handle_new_user() actualizados para rellenar email y rol en public.profiles sin violar NOT NULL.
+  * 13 operarios creados (OP.01 a OP.13) con correos @llabrespocovi.local y rol 'operario'.
+  * Usuario de jefe creado (jefe@llabrespocovi.local) con rol 'jefe', además del usuario 'admin'.
+  * Borrado / filtrado de fichajes de prueba para que cada operario vea solo lo suyo.
+
+- Frontend (Next.js / VS Code):
+  * ModuloShell.tsx: sin destello inicial de admin (usa cargandoRol), navegación filtrada por rol, nombre de la empresa "Llabrés Pocoví" y botón Cerrar sesión redirigiendo a /iniciar-sesion.
+  * FichajesPage: filtra registros por usuario conectado, asigna el operario de sesión y oculta/restringe exportar CSV para operarios.
+  * /iniciar-sesion (app/iniciar-sesion/page.tsx): sin correo previo ni "Nexus", con nombre de la empresa y redirección según rol.
