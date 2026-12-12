@@ -14,13 +14,19 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
+  Camera,
+  Printer,
+  CheckSquare,
+  Square,
+  Euro,
 } from "lucide-react";
 
 type RolInterno = "admin" | "jefe" | "operario";
 type EstadoInforme = "pendiente" | "facturado";
 
 interface LineaConcepto {
-  descripcion: string;
+  id: string;
+  concepto: string;
   cantidad: number;
   precio: number;
   iva: number;
@@ -40,7 +46,7 @@ interface InformeDiario {
   precio_hora: number;
   base_imponible: number;
   importe_iva: number;
-  importe: number;
+  total: number;
   estado: EstadoInforme;
   lineas: LineaConcepto[];
 }
@@ -66,6 +72,13 @@ const supabase =
   supabaseUrl && supabaseAnonKey
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
+
+const OPERARIOS_RESPALDO = [
+  "Fran (OP.01)",
+  "Pedro Chofer (OP.13)",
+  "Noelia (Administración)",
+  "Joan Operario (OP.04)",
+];
 
 function normalizarRol(valorRol: string | null | undefined): RolInterno {
   const limpio = (valorRol || "").trim().toLowerCase();
@@ -117,41 +130,54 @@ function normalizarFilaInforme(
   const lineasRaw = Array.isArray(raw.lineas) ? raw.lineas : [];
   const lineas: LineaConcepto[] =
     lineasRaw.length > 0
-      ? lineasRaw.map((item) => {
+      ? lineasRaw.map((item, idx) => {
           const obj = (item || {}) as Record<string, unknown>;
           return {
-            descripcion: String(obj.descripcion || ""),
+            id: String(obj.id || `linea-${index}-${idx}`),
+            concepto: String(obj.concepto || obj.descripcion || ""),
             cantidad: Number(obj.cantidad ?? 1) || 0,
             precio: Number(obj.precio ?? 0) || 0,
             iva: Number(obj.iva ?? 21) || 0,
           };
         })
-      : [{ descripcion: "", cantidad: 1, precio: 0, iva: 21 }];
+      : [
+          {
+            id: `linea-${index}-0`,
+            concepto: String(raw.trabajo_realizado || raw.concepto || ""),
+            cantidad: 1,
+            precio: Number(raw.importe ?? raw.total ?? 0) || 0,
+            iva: 21,
+          },
+        ];
 
   const horas = Number(raw.horas ?? 0) || 0;
   const precioHora = Number(raw.precio_hora ?? raw.precioHora ?? 0) || 0;
   const calculado = calcularTotales(horas, precioHora, lineas);
 
-  const importeGuardado = Number(raw.importe ?? raw.total ?? 0);
-  const totalFinal = importeGuardado > 0 ? importeGuardado : calculado.total;
+  const totalGuardado = Number(raw.total ?? raw.importe ?? 0);
+  const totalFinal = totalGuardado > 0 ? totalGuardado : calculado.total;
 
   return {
     id: String(raw.id ?? `inf-${index + 1}`),
-    numero: String(raw.numero || `0138${16 + index}`),
+    numero: String(raw.numero || `ALB-2026-${String(13816 + index).padStart(6, "0")}`),
     cliente: String(raw.cliente || "Cliente sin asignar"),
     obra: String(raw.obra || ""),
     operario: String(raw.operario || ""),
     vehiculo: String(raw.vehiculo || ""),
     trabajo_realizado: String(
-      raw.trabajo_realizado || raw.trabajoRealizado || raw.concepto || ""
+      raw.trabajo_realizado ||
+        raw.trabajoRealizado ||
+        lineas.map((l) => l.concepto).filter(Boolean).join(", ") ||
+        ""
     ),
     notas: String(raw.notas || ""),
     fecha: String(raw.fecha || ""),
     horas,
     precio_hora: precioHora,
-    base_imponible: Number(raw.base_imponible ?? calculado.base) || calculado.base,
+    base_imponible:
+      Number(raw.base_imponible ?? calculado.base) || calculado.base,
     importe_iva: Number(raw.importe_iva ?? calculado.iva) || calculado.iva,
-    importe: totalFinal,
+    total: totalFinal,
     estado: normalizarEstado(String(raw.estado || "pendiente")),
     lineas,
   };
@@ -159,13 +185,15 @@ function normalizarFilaInforme(
 
 function crearFormularioVacio(
   siguienteNum: number,
-  fechaISO: string
+  fechaISO: string,
+  obraDefecto: string,
+  operarioDefecto: string
 ): FormularioInforme {
   return {
-    numero: String(13815 + siguienteNum).padStart(6, "0"),
+    numero: `ALB-2026-${String(13815 + siguienteNum).padStart(6, "0")}`,
     cliente: "",
-    obra: "",
-    operario: "",
+    obra: obraDefecto,
+    operario: operarioDefecto,
     vehiculo: "",
     trabajo_realizado: "",
     notas: "",
@@ -173,7 +201,7 @@ function crearFormularioVacio(
     horas: "",
     precio_hora: "",
     estado: "pendiente",
-    lineas: [{ descripcion: "", cantidad: 1, precio: 0, iva: 21 }],
+    lineas: [{ id: "1", concepto: "", cantidad: 1, precio: 0, iva: 21 }],
   };
 }
 
@@ -181,7 +209,10 @@ export default function InformesDiariosPage() {
   const [rolActual, setRolActual] = useState<RolInterno>("jefe");
   const [informes, setInformes] = useState<InformeDiario[]>([]);
   const [tablaOrigen, setTablaOrigen] = useState<string>("informes_diarios");
-  const [nombresObras, setNombresObras] = useState<string[]>([]);
+  const [obrasDisponibles, setObrasDisponibles] = useState<string[]>([]);
+  const [operariosDisponibles, setOperariosDisponibles] =
+    useState<string[]>(OPERARIOS_RESPALDO);
+
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardando, setGuardando] = useState<boolean>(false);
   const [tablaPendiente, setTablaPendiente] = useState<boolean>(false);
@@ -194,10 +225,14 @@ export default function InformesDiariosPage() {
   const [filtroEstado, setFiltroEstado] = useState<"todos" | EstadoInforme>(
     "todos"
   );
+  const [seleccionadosFactura, setSeleccionadosFactura] = useState<string[]>([]);
 
   const [modalAbierto, setModalAbierto] = useState<boolean>(false);
+  const [fotoPreviewUrl, setFotoPreviewUrl] = useState<string | null>(null);
+  const [nombreFoto, setNombreFoto] = useState<string>("");
+
   const [formNuevo, setFormNuevo] = useState<FormularioInforme>(() =>
-    crearFormularioVacio(1, "")
+    crearFormularioVacio(1, "", "", OPERARIOS_RESPALDO[0])
   );
 
   const [informeSeleccionadoId, setInformeSeleccionadoId] = useState<
@@ -238,14 +273,32 @@ export default function InformesDiariosPage() {
       setRolActual(normalizarRol(profile?.rol));
     }
 
-    const resObras = await supabase.from("obras").select("nombre, codigo");
+    const resObras = await supabase.from("obras").select("nombre");
     if (!resObras.error && Array.isArray(resObras.data)) {
-      const listaNombres = resObras.data
+      const listaObras = resObras.data
         .map((row) =>
           String((row as Record<string, unknown>).nombre || "").trim()
         )
         .filter(Boolean);
-      setNombresObras(Array.from(new Set(listaNombres)));
+      setObrasDisponibles(Array.from(new Set(listaObras)));
+    }
+
+    const resPerfiles = await supabase
+      .from("profiles")
+      .select("nombre, codigo, rol");
+    if (!resPerfiles.error && Array.isArray(resPerfiles.data)) {
+      const listaOps = resPerfiles.data
+        .map((row) => {
+          const obj = row as Record<string, unknown>;
+          const nombre = String(obj.nombre || "").trim();
+          const codigo = String(obj.codigo || "").trim();
+          if (!nombre && !codigo) return "";
+          return codigo ? `${nombre || "Operario"} (${codigo})` : nombre;
+        })
+        .filter(Boolean);
+      if (listaOps.length > 0) {
+        setOperariosDisponibles(Array.from(new Set(listaOps)));
+      }
     }
 
     const candidatasTabla = ["informes_diarios", "albaranes"];
@@ -294,7 +347,7 @@ export default function InformesDiariosPage() {
         setAviso({
           tipo: "info",
           texto:
-            "La tabla 'public.informes_diarios' aún no está creada en Supabase. Puedes crear y revisar informes diarios en pantalla o crear la tabla cuando quieras persistirlos.",
+            "La tabla 'public.informes_diarios' aún no está creada en Supabase. Puedes crear, facturar e imprimir informes diarios en pantalla o crear la tabla cuando quieras persistirlos.",
         });
       } else if (ultimoError?.message) {
         setAviso({
@@ -332,40 +385,58 @@ export default function InformesDiariosPage() {
       lineas:
         informeSeleccionado.lineas.length > 0
           ? informeSeleccionado.lineas.map((l) => ({ ...l }))
-          : [{ descripcion: "", cantidad: 1, precio: 0, iva: 21 }],
+          : [{ id: "1", concepto: "", cantidad: 1, precio: 0, iva: 21 }],
     });
   }, [informeSeleccionado]);
 
   const abrirModalNuevo = () => {
     if (!puedeEditarTodo) return;
-    setFormNuevo(crearFormularioVacio(informes.length + 1, obtenerFechaHoyISO()));
+    setFotoPreviewUrl(null);
+    setNombreFoto("");
+    setFormNuevo(
+      crearFormularioVacio(
+        informes.length + 1,
+        obtenerFechaHoyISO(),
+        obrasDisponibles[0] || "",
+        operariosDisponibles[0] || ""
+      )
+    );
     setModalAbierto(true);
   };
 
   function actualizarLinea(
     lista: LineaConcepto[],
-    idx: number,
+    id: string,
     campo: keyof LineaConcepto,
     valor: string
   ): LineaConcepto[] {
-    return lista.map((item, i) => {
-      if (i !== idx) return item;
-      if (campo === "descripcion") {
-        return { ...item, descripcion: valor };
+    return lista.map((item) => {
+      if (item.id !== id) return item;
+      if (campo === "concepto") {
+        return { ...item, concepto: valor };
       }
       return { ...item, [campo]: Number(valor) || 0 };
     });
   }
 
   function agregarLinea(lista: LineaConcepto[]): LineaConcepto[] {
-    return [...lista, { descripcion: "", cantidad: 1, precio: 0, iva: 21 }];
+    return [
+      ...lista,
+      {
+        id: `${Date.now()}-${lista.length}`,
+        concepto: "",
+        cantidad: 1,
+        precio: 0,
+        iva: 21,
+      },
+    ];
   }
 
-  function quitarLinea(lista: LineaConcepto[], idx: number): LineaConcepto[] {
+  function quitarLinea(lista: LineaConcepto[], id: string): LineaConcepto[] {
     if (lista.length <= 1) {
-      return [{ descripcion: "", cantidad: 1, precio: 0, iva: 21 }];
+      return [{ id: "1", concepto: "", cantidad: 1, precio: 0, iva: 21 }];
     }
-    return lista.filter((_, i) => i !== idx);
+    return lista.filter((item) => item.id !== id);
   }
 
   const totalesNuevo = useMemo(
@@ -390,6 +461,42 @@ export default function InformesDiariosPage() {
     [borradorInforme]
   );
 
+  const handleSeleccionarFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+
+    const urlTemporal = URL.createObjectURL(archivo);
+    setFotoPreviewUrl(urlTemporal);
+    setNombreFoto(archivo.name);
+
+    setFormNuevo((prev) => ({
+      ...prev,
+      obra: prev.obra || obrasDisponibles[0] || "",
+      operario: prev.operario || operariosDisponibles[0] || "",
+      horas: prev.horas || "8",
+      notas: prev.notas
+        ? `${prev.notas} · Foto adjunta: ${archivo.name}`
+        : `Foto del talonario adjunta: ${archivo.name}`,
+      lineas:
+        prev.lineas.length === 1 && !prev.lineas[0].concepto
+          ? [
+              {
+                id: "foto-1",
+                concepto: "Partida extraída de foto de talonario (revisar importe)",
+                cantidad: 1,
+                precio: 0,
+                iva: 21,
+              },
+            ]
+          : prev.lineas,
+    }));
+
+    setAviso({
+      tipo: "info",
+      texto: `Foto "${archivo.name}" cargada en el formulario. Revisa y completa los importes antes de guardar.`,
+    });
+  };
+
   const handleCrearInforme = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!puedeEditarTodo || guardando) return;
@@ -402,23 +509,27 @@ export default function InformesDiariosPage() {
     const precioHoraNum = Number(formNuevo.precio_hora) || 0;
     const calc = calcularTotales(horasNum, precioHoraNum, formNuevo.lineas);
     const fechaISO = formNuevo.fecha || obtenerFechaHoyISO();
+    const resumenLineas = formNuevo.lineas
+      .map((l) => l.concepto.trim())
+      .filter(Boolean)
+      .join(", ");
 
-    const payload: Omit<InformeDiario, "id"> = {
+    const payload = {
       numero:
         formNuevo.numero.trim() ||
-        String(13815 + informes.length + 1).padStart(6, "0"),
+        `ALB-2026-${String(13815 + informes.length + 1).padStart(6, "0")}`,
       cliente: formNuevo.cliente.trim(),
       obra: formNuevo.obra.trim(),
       operario: formNuevo.operario.trim(),
       vehiculo: formNuevo.vehiculo.trim(),
-      trabajo_realizado: formNuevo.trabajo_realizado.trim(),
+      trabajo_realizado: formNuevo.trabajo_realizado.trim() || resumenLineas,
       notas: formNuevo.notas.trim(),
       fecha: fechaISO,
       horas: horasNum,
       precio_hora: precioHoraNum,
       base_imponible: calc.base,
       importe_iva: calc.iva,
-      importe: calc.total,
+      total: calc.total,
       estado: formNuevo.estado,
       lineas: formNuevo.lineas,
     };
@@ -450,7 +561,7 @@ export default function InformesDiariosPage() {
       setModalAbierto(false);
       setAviso({
         tipo: "ok",
-        texto: `Informe diario Nº ${creado.numero} guardado correctamente.`,
+        texto: `Informe diario ${creado.numero} guardado correctamente.`,
       });
     } finally {
       setGuardando(false);
@@ -475,21 +586,26 @@ export default function InformesDiariosPage() {
     const precioHoraNum = Number(borradorInforme.precio_hora) || 0;
     const calc = calcularTotales(horasNum, precioHoraNum, borradorInforme.lineas);
     const fechaISO = borradorInforme.fecha || obtenerFechaHoyISO();
+    const resumenLineas = borradorInforme.lineas
+      .map((l) => l.concepto.trim())
+      .filter(Boolean)
+      .join(", ");
 
-    const payload: Omit<InformeDiario, "id"> = {
+    const payload = {
       numero: borradorInforme.numero.trim() || informeSeleccionado.numero,
       cliente: borradorInforme.cliente.trim(),
       obra: borradorInforme.obra.trim(),
       operario: borradorInforme.operario.trim(),
       vehiculo: borradorInforme.vehiculo.trim(),
-      trabajo_realizado: borradorInforme.trabajo_realizado.trim(),
+      trabajo_realizado:
+        borradorInforme.trabajo_realizado.trim() || resumenLineas,
       notas: borradorInforme.notas.trim(),
       fecha: fechaISO,
       horas: horasNum,
       precio_hora: precioHoraNum,
       base_imponible: calc.base,
       importe_iva: calc.iva,
-      importe: calc.total,
+      total: calc.total,
       estado: borradorInforme.estado,
       lineas: borradorInforme.lineas,
     };
@@ -521,7 +637,77 @@ export default function InformesDiariosPage() {
       );
       setAviso({
         tipo: "ok",
-        texto: `Cambios guardados en el informe diario Nº ${actualizado.numero}.`,
+        texto: `Cambios guardados en ${actualizado.numero}.`,
+      });
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const toggleSeleccionFactura = (id: string) => {
+    setSeleccionadosFactura((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleFacturarSeleccionados = async () => {
+    if (!puedeEditarTodo || seleccionadosFactura.length === 0 || guardando)
+      return;
+
+    setGuardando(true);
+    setAviso(null);
+
+    const idsAfacturar = [...seleccionadosFactura];
+    const seleccionObjetos = informes.filter((item) =>
+      idsAfacturar.includes(item.id)
+    );
+    const totalFacturado = seleccionObjetos.reduce(
+      (acc, item) => acc + item.total,
+      0
+    );
+
+    try {
+      if (supabase && !tablaPendiente) {
+        const { error } = await supabase
+          .from(tablaOrigen)
+          .update({ estado: "facturado" })
+          .in("id", idsAfacturar);
+
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `No se pudieron marcar como facturados en Supabase: ${error.message}`,
+          });
+          return;
+        }
+
+        const clientesUnicos = Array.from(
+          new Set(seleccionObjetos.map((i) => i.cliente).filter(Boolean))
+        );
+        await supabase.from("facturas").insert({
+          cliente: clientesUnicos.join(" / ") || "Cliente",
+          informes_ids: idsAfacturar,
+          numeros_informes: seleccionObjetos.map((i) => i.numero),
+          total: Number(totalFacturado.toFixed(2)),
+          estado: "emitida",
+          fecha: obtenerFechaHoyISO(),
+        });
+      }
+
+      setInformes((prev) =>
+        prev.map((item) =>
+          idsAfacturar.includes(item.id)
+            ? { ...item, estado: "facturado" }
+            : item
+        )
+      );
+      setSeleccionadosFactura([]);
+      setAviso({
+        tipo: "ok",
+        texto: `Facturados ${idsAfacturar.length} informe(s) diario(s) por un total de ${totalFacturado.toLocaleString(
+          "es-ES",
+          { style: "currency", currency: "EUR" }
+        )}.`,
       });
     } finally {
       setGuardando(false);
@@ -550,12 +736,13 @@ export default function InformesDiariosPage() {
       }
 
       setInformes((prev) => prev.filter((item) => item.id !== inf.id));
+      setSeleccionadosFactura((prev) => prev.filter((id) => id !== inf.id));
       if (informeSeleccionadoId === inf.id) {
         setInformeSeleccionadoId(null);
       }
       setAviso({
         tipo: "ok",
-        texto: `Informe diario Nº ${inf.numero} eliminado.`,
+        texto: `Informe diario ${inf.numero} eliminado.`,
       });
     } finally {
       setGuardando(false);
@@ -582,7 +769,7 @@ export default function InformesDiariosPage() {
     () =>
       informes
         .filter((item) => item.estado === "pendiente")
-        .reduce((acc, curr) => acc + curr.importe, 0),
+        .reduce((acc, curr) => acc + curr.total, 0),
     [informes]
   );
 
@@ -590,15 +777,13 @@ export default function InformesDiariosPage() {
     <ModuloShell
       titulo={
         informeSeleccionado
-          ? `Informe diario Nº ${informeSeleccionado.numero}`
+          ? `Informe diario ${informeSeleccionado.numero}`
           : "Informes diarios"
       }
       descripcion={
         informeSeleccionado
-          ? `Parte operativo · Cliente: ${informeSeleccionado.cliente}${
-              informeSeleccionado.obra ? ` · Obra: ${informeSeleccionado.obra}` : ""
-            }`
-          : "Partes y entregas diarias de Llabrés Pocoví (independiente del control horario legal de fichajes)."
+          ? `Vista de talonario y edición · Cliente: ${informeSeleccionado.cliente}`
+          : "Partes y entregas diarias de Llabrés Pocoví, facturación por selección y descarga en PDF (separado de fichajes)."
       }
       soloOperarioPermitido={true}
     >
@@ -622,35 +807,34 @@ export default function InformesDiariosPage() {
           </div>
         )}
 
-        {/* VISTA DETALLE / EDICIÓN DE INFORME DIARIO */}
+        {/* VISTA DETALLE / PDF / EDICIÓN */}
         {informeSeleccionado && borradorInforme ? (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-6 max-w-4xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
               <button
                 type="button"
                 onClick={() => setInformeSeleccionadoId(null)}
                 className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A] hover:bg-[#FCFBF8] bg-white px-4 py-2 rounded-xl border border-[#E8E4DA] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Volver a informes diarios</span>
+                <span>Volver al listado</span>
               </button>
 
               <div className="flex items-center gap-2">
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border ${
-                    informeSeleccionado.estado === "pendiente"
-                      ? "bg-[#FCF9EE] text-[#5C4D1E] border-[#E5D6A3]"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  }`}
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-2 bg-[#27272A] hover:bg-zinc-800 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
                 >
-                  {informeSeleccionado.estado}
-                </span>
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir / Descargar PDF</span>
+                </button>
 
                 {puedeEditarTodo && (
                   <button
                     type="button"
                     onClick={() => handleEliminarInforme(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Eliminar</span>
@@ -659,245 +843,286 @@ export default function InformesDiariosPage() {
               </div>
             </div>
 
-            <form
-              onSubmit={handleGuardarCambiosInforme}
-              className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-5"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#EFECE4] pb-4">
+            {/* Plantilla oficial talonario Llabrés Pocoví (apta para PDF / impresión) */}
+            <div className="bg-white p-7 rounded-2xl border border-[#D4CEBE] space-y-6 text-[#27272A]">
+              <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-[#E8E4DA] pb-5">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold uppercase tracking-wider text-[#27272A]">
+                    Transports i Excavacions Llabrés Pocoví S.L.
+                  </p>
+                  <p className="text-xs text-[#5A5A62]">
+                    C/ Bartolomé Oliver, 32 - 2º · 07198 PALMA
+                  </p>
+                  <p className="text-xs text-[#5A5A62]">
+                    B-16551996 · Tel: 649 67 32 12
+                  </p>
+                  <p className="text-xs text-[#5A5A62]">
+                    facturacion@llabrespocovi.com
+                  </p>
+                </div>
+
+                <div className="sm:text-right space-y-1">
+                  <span className="inline-block px-3 py-1 bg-[#FCF9EE] text-[#5C4D1E] font-bold text-xs rounded-lg border border-[#E5D6A3]">
+                    INFORME DIARIO
+                  </span>
+                  <p className="text-sm font-mono font-bold text-[#27272A] pt-1">
+                    {informeSeleccionado.numero}
+                  </p>
+                  <p className="text-xs text-[#686870]">
+                    Día: {informeSeleccionado.fecha || "—"} · Estado:{" "}
+                    <span className="font-semibold uppercase">
+                      {informeSeleccionado.estado}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#FCFBF8] p-4 rounded-xl border border-[#EFECE4]">
                 <div>
-                  <p className="text-[11px] font-mono font-bold text-[#7A7A82]">
-                    INFORME DIARIO Nº {informeSeleccionado.numero}
-                  </p>
-                  <h2 className="text-lg font-bold text-[#27272A]">
-                    {informeSeleccionado.cliente}
-                  </h2>
-                </div>
-
-                <div className="bg-[#FCFBF8] px-4 py-2.5 rounded-xl border border-[#E8E4DA] text-right tabular-nums">
                   <p className="text-[10px] uppercase font-semibold text-[#7A7A82]">
-                    Total con IVA
-                  </p>
-                  <p className="text-base font-bold text-[#27272A]">
-                    {totalesBorrador.total.toLocaleString("es-ES", {
-                      style: "currency",
-                      currency: "EUR",
-                    })}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Nº Informe diario
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.numero}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        numero: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Día / Fecha
-                  </label>
-                  <input
-                    type="date"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.fecha}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        fecha: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Estado
-                  </label>
-                  <select
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.estado}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        estado: e.target.value as EstadoInforme,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  >
-                    <option value="pendiente">Pendiente</option>
-                    <option value="facturado">Facturado</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
                     Cliente
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.cliente}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        cliente: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
+                  </p>
+                  <p className="font-bold text-[#27272A] text-sm mt-0.5">
+                    {informeSeleccionado.cliente}
+                  </p>
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
+                <div>
+                  <p className="text-[10px] uppercase font-semibold text-[#7A7A82]">
                     En la Obra
-                  </label>
-                  <input
-                    type="text"
-                    list="lista-obras-informe"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.obra}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        obra: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
+                  </p>
+                  <p className="font-bold text-[#27272A] text-sm mt-0.5">
+                    {informeSeleccionado.obra || "—"}
+                  </p>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
+                <div>
+                  <p className="text-[10px] uppercase font-semibold text-[#7A7A82]">
                     Operario
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.operario}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        operario: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
+                  </p>
+                  <p className="font-semibold text-[#27272A] mt-0.5">
+                    {informeSeleccionado.operario || "—"}
+                  </p>
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Vehículo / Matrícula
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.vehiculo}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        vehiculo: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Horas
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.horas}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        horas: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Precio / hora (€)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    disabled={!puedeEditarTodo}
-                    value={borradorInforme.precio_hora}
-                    onChange={(e) =>
-                      setBorradorInforme({
-                        ...borradorInforme,
-                        precio_hora: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                  />
+                <div>
+                  <p className="text-[10px] uppercase font-semibold text-[#7A7A82]">
+                    Horas / Vehículo
+                  </p>
+                  <p className="font-semibold text-[#27272A] mt-0.5 tabular-nums">
+                    {informeSeleccionado.horas}h
+                    {informeSeleccionado.vehiculo
+                      ? ` · ${informeSeleccionado.vehiculo}`
+                      : ""}
+                  </p>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#27272A]">
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-[#7A7A82] uppercase tracking-wider">
                   Trabajos a realizar / Trabajo realizado
-                </label>
-                <textarea
-                  rows={3}
-                  disabled={!puedeEditarTodo}
-                  value={borradorInforme.trabajo_realizado}
-                  onChange={(e) =>
-                    setBorradorInforme({
-                      ...borradorInforme,
-                      trabajo_realizado: e.target.value,
-                    })
-                  }
-                  className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                />
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                        <th className="py-2">Concepto</th>
+                        <th className="py-2 text-center">Cantidad</th>
+                        <th className="py-2 text-right">Precio</th>
+                        <th className="py-2 text-right">IVA %</th>
+                        <th className="py-2 text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1EFE9]">
+                      {informeSeleccionado.lineas.map((linea, idx) => {
+                        const sub =
+                          (Number(linea.cantidad) || 0) *
+                          (Number(linea.precio) || 0);
+                        return (
+                          <tr key={linea.id || idx}>
+                            <td className="py-2.5 font-medium text-[#27272A]">
+                              {linea.concepto ||
+                                informeSeleccionado.trabajo_realizado ||
+                                "—"}
+                            </td>
+                            <td className="py-2.5 text-center">
+                              {linea.cantidad}
+                            </td>
+                            <td className="py-2.5 text-right">
+                              {(Number(linea.precio) || 0).toFixed(2)} €
+                            </td>
+                            <td className="py-2.5 text-right">
+                              {linea.iva ?? 21}%
+                            </td>
+                            <td className="py-2.5 text-right font-semibold">
+                              {sub.toFixed(2)} €
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#27272A]">
-                  Notas
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={!puedeEditarTodo}
-                  value={borradorInforme.notas}
-                  onChange={(e) =>
-                    setBorradorInforme({
-                      ...borradorInforme,
-                      notas: e.target.value,
-                    })
-                  }
-                  className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
-                />
+              <div className="pt-4 border-t border-[#E8E4DA] flex justify-end tabular-nums">
+                <div className="w-64 space-y-1 text-xs">
+                  <div className="flex justify-between font-bold text-sm text-[#27272A]">
+                    <span>TOTAL:</span>
+                    <span>
+                      {informeSeleccionado.total.toLocaleString("es-ES", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}{" "}
+                      €
+                    </span>
+                  </div>
+                </div>
               </div>
+            </div>
 
-              {puedeEditarTodo && (
-                <div className="pt-4 border-t border-[#EFECE4] flex justify-end">
+            {/* Formulario de edición para administración */}
+            {puedeEditarTodo && (
+              <form
+                onSubmit={handleGuardarCambiosInforme}
+                className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4 print:hidden"
+              >
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#27272A]">
+                  Modificar datos del informe diario (Administración)
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      Cliente
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={borradorInforme.cliente}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          cliente: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      En la Obra
+                    </label>
+                    <select
+                      value={borradorInforme.obra}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          obra: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    >
+                      <option value="">Sin obra asignada</option>
+                      {obrasDisponibles.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                      {borradorInforme.obra &&
+                        !obrasDisponibles.includes(borradorInforme.obra) && (
+                          <option value={borradorInforme.obra}>
+                            {borradorInforme.obra}
+                          </option>
+                        )}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      Operario
+                    </label>
+                    <select
+                      value={borradorInforme.operario}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          operario: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    >
+                      {operariosDisponibles.map((op) => (
+                        <option key={op} value={op}>
+                          {op}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      Día / Fecha
+                    </label>
+                    <input
+                      type="date"
+                      value={borradorInforme.fecha}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          fecha: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      Horas
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={borradorInforme.horas}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          horas: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#27272A]">
+                      Estado
+                    </label>
+                    <select
+                      value={borradorInforme.estado}
+                      onChange={(e) =>
+                        setBorradorInforme({
+                          ...borradorInforme,
+                          estado: e.target.value as EstadoInforme,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    >
+                      <option value="pendiente">Pendiente</option>
+                      <option value="facturado">Facturado</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-[#EFECE4]">
+                  <p className="text-xs text-[#686870] tabular-nums">
+                    Total calculado:{" "}
+                    <span className="font-bold text-[#27272A]">
+                      {totalesBorrador.total.toFixed(2)} €
+                    </span>
+                  </p>
+
                   <button
                     type="submit"
                     disabled={guardando}
@@ -907,8 +1132,8 @@ export default function InformesDiariosPage() {
                     <span>{guardando ? "Guardando..." : "Guardar cambios"}</span>
                   </button>
                 </div>
-              )}
-            </form>
+              </form>
+            )}
           </div>
         ) : (
           /* LISTADO PRINCIPAL DE INFORMES DIARIOS */
@@ -920,12 +1145,26 @@ export default function InformesDiariosPage() {
                 </p>
                 <p className="text-xs text-[#686870]">
                   {puedeEditarTodo
-                    ? "Modo administración: crea informes diarios o entra en cualquiera para editarlo."
-                    : "Consulta de informes diarios registrados."}
+                    ? "Selecciona uno o varios informes para facturarlos, crea nuevos o abre cualquiera para ver su PDF y editarlo."
+                    : "Consulta de informes diarios y exportación a PDF."}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {puedeEditarTodo && seleccionadosFactura.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={handleFacturarSeleccionados}
+                    className="inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Euro className="w-4 h-4" />
+                    <span>
+                      Facturar seleccionados ({seleccionadosFactura.length})
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={cargarDatos}
@@ -979,7 +1218,7 @@ export default function InformesDiariosPage() {
                   </p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-800">
-                  <FileText className="w-5 h-5" />
+                  <Euro className="w-5 h-5" />
                 </div>
               </div>
             </div>
@@ -1044,72 +1283,109 @@ export default function InformesDiariosPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {informesFiltrados.map((inf) => (
-                  <div
-                    key={inf.id}
-                    onClick={() => setInformeSeleccionadoId(inf.id)}
-                    className="bg-white rounded-2xl border border-[#E8E4DA] p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[11px] font-mono text-[#7A7A82] font-semibold">
-                            INFORME Nº {inf.numero}
+                {informesFiltrados.map((inf) => {
+                  const marcado = seleccionadosFactura.includes(inf.id);
+                  return (
+                    <div
+                      key={inf.id}
+                      className={`bg-white rounded-2xl border p-5 flex flex-col justify-between space-y-4 transition-colors ${
+                        marcado
+                          ? "border-[#7D6A2A] ring-1 ring-[#E5D6A3]"
+                          : "border-[#E8E4DA] hover:border-[#C7BEAA]"
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5">
+                            {puedeEditarTodo && inf.estado === "pendiente" && (
+                              <button
+                                type="button"
+                                onClick={() => toggleSeleccionFactura(inf.id)}
+                                className="mt-0.5 text-[#5A5A62] hover:text-[#27272A] cursor-pointer"
+                                title="Seleccionar para facturar"
+                              >
+                                {marcado ? (
+                                  <CheckSquare className="w-4 h-4 text-[#27272A]" />
+                                ) : (
+                                  <Square className="w-4 h-4" />
+                                )}
+                              </button>
+                            )}
+                            <div
+                              onClick={() => setInformeSeleccionadoId(inf.id)}
+                              className="cursor-pointer"
+                            >
+                              <span className="text-[11px] font-mono text-[#7A7A82] font-semibold">
+                                {inf.numero}
+                              </span>
+                              <h3 className="text-sm font-bold text-[#27272A] mt-0.5">
+                                {inf.cliente}
+                              </h3>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${
+                              inf.estado === "pendiente"
+                                ? "bg-[#FCF9EE] text-[#5C4D1E] border-[#E5D6A3]"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            }`}
+                          >
+                            {inf.estado}
                           </span>
-                          <h3 className="text-sm font-bold text-[#27272A] mt-0.5">
-                            {inf.cliente}
-                          </h3>
                         </div>
 
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${
-                            inf.estado === "pendiente"
-                              ? "bg-[#FCF9EE] text-[#5C4D1E] border-[#E5D6A3]"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}
+                        <div
+                          onClick={() => setInformeSeleccionadoId(inf.id)}
+                          className="space-y-1 text-xs text-[#5A5A62] cursor-pointer"
                         >
-                          {inf.estado}
-                        </span>
+                          {inf.obra && (
+                            <p className="truncate">
+                              <span className="text-[#7A7A82]">En la obra:</span>{" "}
+                              {inf.obra}
+                            </p>
+                          )}
+                          {inf.operario && (
+                            <p className="truncate">
+                              <span className="text-[#7A7A82]">Operario:</span>{" "}
+                              {inf.operario}
+                            </p>
+                          )}
+                          {(inf.trabajo_realizado ||
+                            inf.lineas.some((l) => l.concepto)) && (
+                            <p className="text-[#686870] line-clamp-2">
+                              {inf.trabajo_realizado ||
+                                inf.lineas
+                                  .map((l) => l.concepto)
+                                  .filter(Boolean)
+                                  .join(", ")}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      {inf.obra && (
-                        <p className="text-xs text-[#5A5A62] truncate">
-                          <span className="text-[#7A7A82]">En la obra:</span>{" "}
-                          {inf.obra}
-                        </p>
-                      )}
-
-                      {inf.trabajo_realizado && (
-                        <p className="text-xs text-[#686870] line-clamp-2">
-                          {inf.trabajo_realizado}
-                        </p>
-                      )}
+                      <div
+                        onClick={() => setInformeSeleccionadoId(inf.id)}
+                        className="flex items-center justify-between pt-3 border-t border-[#EFECE4] text-xs tabular-nums cursor-pointer"
+                      >
+                        <span className="text-[#7A7A82]">
+                          {inf.fecha || "—"}
+                          {inf.horas > 0 ? ` · ${inf.horas}h` : ""}
+                        </span>
+                        <span className="font-bold text-[#27272A]">
+                          {inf.total.toLocaleString("es-ES", {
+                            style: "currency",
+                            currency: "EUR",
+                          })}
+                        </span>
+                      </div>
                     </div>
-
-                    <div className="flex items-center justify-between pt-3 border-t border-[#EFECE4] text-xs tabular-nums">
-                      <span className="text-[#7A7A82]">
-                        {inf.fecha || "—"}
-                        {inf.horas > 0 ? ` · ${inf.horas}h` : ""}
-                      </span>
-                      <span className="font-bold text-[#27272A]">
-                        {inf.importe.toLocaleString("es-ES", {
-                          style: "currency",
-                          currency: "EUR",
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </>
         )}
-
-        <datalist id="lista-obras-informe">
-          {nombresObras.map((nombreObra) => (
-            <option key={nombreObra} value={nombreObra} />
-          ))}
-        </datalist>
 
         {/* MODAL NUEVO INFORME DIARIO */}
         {modalAbierto && puedeEditarTodo && (
@@ -1121,7 +1397,7 @@ export default function InformesDiariosPage() {
                     Nuevo informe diario
                   </h3>
                   <p className="text-xs text-[#686870]">
-                    Registra el parte o entrega de Llabrés Pocoví y factúralo cuando corresponda.
+                    Selecciona obra y operario del ERP, añade múltiples partidas o sube foto del talonario.
                   </p>
                 </div>
                 <button
@@ -1132,6 +1408,45 @@ export default function InformesDiariosPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {/* Subir foto del talonario */}
+              <div className="bg-[#FCFBF8] p-4 rounded-xl border border-dashed border-[#D4CEBE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-[#7D6A2A] flex items-center justify-center shrink-0">
+                    <Camera className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#27272A]">
+                      Foto del talonario en papel
+                    </p>
+                    <p className="text-[11px] text-[#686870]">
+                      {nombreFoto
+                        ? `Adjuntada: ${nombreFoto}`
+                        : "Selecciona una foto para adjuntarla y preparar las líneas del parte."}
+                    </p>
+                  </div>
+                </div>
+
+                <label className="px-3.5 py-2 bg-white border border-[#E8E4DA] hover:bg-[#FCF9EE] text-xs font-semibold text-[#27272A] rounded-xl transition-colors cursor-pointer self-start sm:self-auto">
+                  <span>Subir foto</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleSeleccionarFoto}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {fotoPreviewUrl && (
+                <div className="rounded-xl border border-[#E8E4DA] p-2 bg-[#FCFBF8]">
+                  <img
+                    src={fotoPreviewUrl}
+                    alt="Vista previa del talonario"
+                    className="max-h-40 w-auto mx-auto rounded-lg object-contain"
+                  />
+                </div>
+              )}
 
               <form onSubmit={handleCrearInforme} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1180,75 +1495,48 @@ export default function InformesDiariosPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-[#27272A]">
                       En la Obra
                     </label>
-                    <input
-                      type="text"
-                      list="lista-obras-informe"
-                      placeholder={
-                        nombresObras.length > 0
-                          ? "Selecciona o escribe una obra"
-                          : "Sin obras creadas (escribe obra si aplica)"
-                      }
+                    <select
                       value={formNuevo.obra}
                       onChange={(e) =>
                         setFormNuevo({ ...formNuevo, obra: e.target.value })
                       }
                       className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
-                    />
+                    >
+                      <option value="">
+                        {obrasDisponibles.length > 0
+                          ? "Selecciona una obra"
+                          : "Sin obras creadas"}
+                      </option>
+                      {obrasDisponibles.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-[#27272A]">
                       Operario
                     </label>
-                    <input
-                      type="text"
-                      placeholder="Ej. Fran (OP.01)"
+                    <select
                       value={formNuevo.operario}
                       onChange={(e) =>
                         setFormNuevo({ ...formNuevo, operario: e.target.value })
                       }
                       className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Trabajos a realizar / realizado
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="24 balas, 2 viajes..."
-                      value={formNuevo.trabajo_realizado}
-                      onChange={(e) =>
-                        setFormNuevo({
-                          ...formNuevo,
-                          trabajo_realizado: e.target.value,
-                        })
-                      }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Vehículo
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Matrícula"
-                      value={formNuevo.vehiculo}
-                      onChange={(e) =>
-                        setFormNuevo({ ...formNuevo, vehiculo: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
-                    />
+                    >
+                      {operariosDisponibles.map((op) => (
+                        <option key={op} value={op}>
+                          {op}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -1288,30 +1576,43 @@ export default function InformesDiariosPage() {
                   </div>
                 </div>
 
+                {/* Múltiples líneas */}
                 <div className="space-y-2 pt-1">
-                  <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-[#7A7A82]">
-                    <span className="col-span-5">Concepto</span>
-                    <span className="col-span-2">Cantidad</span>
-                    <span className="col-span-3">Precio</span>
-                    <span className="col-span-2">IVA %</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-[#7A7A82]">
+                      Trabajos / Conceptos
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormNuevo({
+                          ...formNuevo,
+                          lineas: agregarLinea(formNuevo.lineas),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#27272A] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Añadir línea</span>
+                    </button>
                   </div>
 
-                  {formNuevo.lineas.map((linea, idx) => (
+                  {formNuevo.lineas.map((linea) => (
                     <div
-                      key={idx}
+                      key={linea.id}
                       className="grid grid-cols-12 gap-2 items-center"
                     >
                       <input
                         type="text"
-                        placeholder="Descripción"
-                        value={linea.descripcion}
+                        placeholder="Concepto / trabajo realizado"
+                        value={linea.concepto}
                         onChange={(e) =>
                           setFormNuevo({
                             ...formNuevo,
                             lineas: actualizarLinea(
                               formNuevo.lineas,
-                              idx,
-                              "descripcion",
+                              linea.id,
+                              "concepto",
                               e.target.value
                             ),
                           })
@@ -1321,13 +1622,14 @@ export default function InformesDiariosPage() {
                       <input
                         type="number"
                         step="0.01"
+                        placeholder="Cant."
                         value={linea.cantidad}
                         onChange={(e) =>
                           setFormNuevo({
                             ...formNuevo,
                             lineas: actualizarLinea(
                               formNuevo.lineas,
-                              idx,
+                              linea.id,
                               "cantidad",
                               e.target.value
                             ),
@@ -1338,13 +1640,14 @@ export default function InformesDiariosPage() {
                       <input
                         type="number"
                         step="0.01"
+                        placeholder="Precio"
                         value={linea.precio}
                         onChange={(e) =>
                           setFormNuevo({
                             ...formNuevo,
                             lineas: actualizarLinea(
                               formNuevo.lineas,
-                              idx,
+                              linea.id,
                               "precio",
                               e.target.value
                             ),
@@ -1362,7 +1665,7 @@ export default function InformesDiariosPage() {
                               ...formNuevo,
                               lineas: actualizarLinea(
                                 formNuevo.lineas,
-                                idx,
+                                linea.id,
                                 "iva",
                                 e.target.value
                               ),
@@ -1376,7 +1679,7 @@ export default function InformesDiariosPage() {
                             onClick={() =>
                               setFormNuevo({
                                 ...formNuevo,
-                                lineas: quitarLinea(formNuevo.lineas, idx),
+                                lineas: quitarLinea(formNuevo.lineas, linea.id),
                               })
                             }
                             className="p-1.5 text-[#7A7A82] hover:text-rose-700 cursor-pointer"
@@ -1389,68 +1692,37 @@ export default function InformesDiariosPage() {
                     </div>
                   ))}
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormNuevo({
-                          ...formNuevo,
-                          lineas: agregarLinea(formNuevo.lineas),
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8E4DA] bg-[#FCFBF8] hover:bg-[#F3F1EC] text-xs font-medium text-[#27272A] cursor-pointer self-start"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Añadir línea</span>
-                    </button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                    <div className="space-y-1.5 flex-1">
+                      <label className="text-xs font-semibold text-[#27272A]">
+                        Notas
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Observaciones adicionales"
+                        value={formNuevo.notas}
+                        onChange={(e) =>
+                          setFormNuevo({ ...formNuevo, notas: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      />
+                    </div>
 
                     <div className="bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl px-4 py-2.5 text-xs space-y-1 min-w-[210px] tabular-nums">
                       <div className="flex justify-between text-[#686870]">
                         <span>Base imponible</span>
-                        <span>
-                          {totalesNuevo.base.toLocaleString("es-ES", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{" "}
-                          €
-                        </span>
+                        <span>{totalesNuevo.base.toFixed(2)} €</span>
                       </div>
                       <div className="flex justify-between text-[#686870]">
                         <span>IVA</span>
-                        <span>
-                          {totalesNuevo.iva.toLocaleString("es-ES", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{" "}
-                          €
-                        </span>
+                        <span>{totalesNuevo.iva.toFixed(2)} €</span>
                       </div>
                       <div className="flex justify-between font-bold text-[#27272A] border-t border-[#EFECE4] pt-1">
                         <span>Total</span>
-                        <span>
-                          {totalesNuevo.total.toLocaleString("es-ES", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{" "}
-                          €
-                        </span>
+                        <span>{totalesNuevo.total.toFixed(2)} €</span>
                       </div>
                     </div>
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#27272A]">
-                    Notas
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={formNuevo.notas}
-                    onChange={(e) =>
-                      setFormNuevo({ ...formNuevo, notas: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
-                  />
                 </div>
 
                 <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[#EFECE4]">
