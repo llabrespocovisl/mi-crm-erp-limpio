@@ -12,13 +12,14 @@ import {
   Copy,
   FileWarning,
   Trash2,
-  X,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
   Eye,
   ArrowLeft,
   Save,
+  Pencil,
+  Wallet,
 } from "lucide-react";
 
 type EstadoFactura =
@@ -350,7 +351,20 @@ export default function FacturacionPage() {
   const [filtroEstado, setFiltroEstado] = useState<string>("todos");
   const [menuAbiertoId, setMenuAbiertoId] = useState<string | null>(null);
   const [facturaDetalleId, setFacturaDetalleId] = useState<string | null>(null);
-  const [modalCrearAbierto, setModalCrearAbierto] = useState<boolean>(false);
+
+  // "listado" | "formulario"
+  const [vistaActiva, setVistaActiva] = useState<"listado" | "formulario">(
+    "listado"
+  );
+  const [facturaEditandoId, setFacturaEditandoId] = useState<string | null>(
+    null
+  );
+
+  // Cobro rápido desde fuera
+  const [facturaCobro, setFacturaCobro] = useState<FacturaRegistro | null>(
+    null
+  );
+  const [importeCobroInput, setImporteCobroInput] = useState<string>("0");
 
   const [aviso, setAviso] = useState<{
     tipo: "ok" | "info" | "error";
@@ -378,9 +392,7 @@ export default function FacturacionPage() {
   const [notasInternas, setNotasInternas] = useState<string>("");
   const [notasCliente, setNotasCliente] = useState<string>("");
   const [formaPago, setFormaPago] = useState<string>(IBAN_LLABRES);
-  const [estadoVenta, setEstadoVenta] = useState<"Pendiente" | "Cobrada">(
-    "Pendiente"
-  );
+  const [estadoVenta, setEstadoVenta] = useState<EstadoFactura>("Pendiente");
   const [retencionIrpf, setRetencionIrpf] = useState<number>(0);
   const [recargoEquivalencia, setRecargoEquivalencia] =
     useState<boolean>(false);
@@ -438,6 +450,8 @@ export default function FacturacionPage() {
                   },
                 ];
             const calc = calcularImportesLineas(lineasRaw, 0, false);
+            const totalVal = Number(item.total ?? calc.total);
+            const cobradoVal = Number(item.total_cobrado ?? 0);
             locales.push({
               id: String(item.id || `loc-${idx}`),
               numero: String(item.numero || `FAC-${188 + idx}-26`),
@@ -465,9 +479,11 @@ export default function FacturacionPage() {
               base_imponible: Number(item.base_imponible ?? calc.base),
               impuestos_total: Number(item.impuestos_total ?? calc.impuestos),
               retencion_total: Number(item.retencion_total ?? calc.retencion),
-              total: Number(item.total ?? calc.total),
-              total_cobrado: Number(item.total_cobrado ?? 0),
-              pendiente: Number(item.pendiente ?? calc.total),
+              total: totalVal,
+              total_cobrado: cobradoVal,
+              pendiente: Number(
+                item.pendiente ?? Math.max(0, totalVal - cobradoVal)
+              ),
               etiquetas: String(item.etiquetas || ""),
               notas_internas: String(item.notas_internas || ""),
               notas_cliente: String(item.notas_cliente || ""),
@@ -572,6 +588,8 @@ export default function FacturacionPage() {
           Number(obj.retencion_irpf ?? 0),
           Boolean(obj.recargo_equivalencia)
         );
+        const totalVal = Number(obj.total ?? calc.total);
+        const cobradoVal = Number(obj.total_cobrado ?? 0);
         combinadas.push({
           id: String(obj.id || `db-${Math.random()}`),
           numero: num || "FAC-001-26",
@@ -599,9 +617,11 @@ export default function FacturacionPage() {
           base_imponible: Number(obj.base_imponible ?? calc.base),
           impuestos_total: Number(obj.impuestos_total ?? calc.impuestos),
           retencion_total: Number(obj.retencion_total ?? calc.retencion),
-          total: Number(obj.total ?? calc.total),
-          total_cobrado: Number(obj.total_cobrado ?? 0),
-          pendiente: Number(obj.pendiente ?? calc.total),
+          total: totalVal,
+          total_cobrado: cobradoVal,
+          pendiente: Number(
+            obj.pendiente ?? Math.max(0, totalVal - cobradoVal)
+          ),
           etiquetas: String(obj.etiquetas || ""),
           notas_internas: String(obj.notas_internas || ""),
           notas_cliente: String(obj.notas_cliente || ""),
@@ -654,36 +674,49 @@ export default function FacturacionPage() {
     [facturas, facturaDetalleId]
   );
 
-  const abrirNuevaFactura = (baseCopiar?: FacturaRegistro) => {
+  const cargarEnFormulario = (
+    fac?: FacturaRegistro,
+    modoEdicion = false,
+    prefijoNumero = ""
+  ) => {
     const hoy = fechaActualClienteISO();
-    if (baseCopiar) {
-      setClienteInput(baseCopiar.cliente);
-      setCodigoCliente(baseCopiar.codigo_cliente);
-      setDireccionFacturacion(baseCopiar.direccion_facturacion);
-      setDireccionEntrega(baseCopiar.direccion_entrega);
-      setObraInput(baseCopiar.obra);
-      setNumeroFactura(`${188 + facturas.length}-26`);
-      setSerieInput(baseCopiar.serie || "-26");
-      setFechaEmision(hoy);
-      setFechaVencimiento(hoy);
-      setTerminosPago(baseCopiar.terminos_pago || "Contado");
-      setCategoriaIngreso(baseCopiar.categoria || "TRANSPORTES");
-      setTipoFactura(baseCopiar.tipo_factura);
-      setEtiquetasInput(baseCopiar.etiquetas);
-      setNotasInternas(baseCopiar.notas_internas);
-      setNotasCliente(baseCopiar.notas_cliente);
-      setFormaPago(baseCopiar.forma_pago || IBAN_LLABRES);
-      setEstadoVenta("Pendiente");
-      setRetencionIrpf(baseCopiar.retencion_irpf);
-      setRecargoEquivalencia(baseCopiar.recargo_equivalencia);
-      setInformesVinculados(baseCopiar.numeros_informes);
+    setMenuAbiertoId(null);
+    setFacturaDetalleId(null);
+
+    if (fac) {
+      setFacturaEditandoId(modoEdicion ? fac.id : null);
+      setClienteInput(fac.cliente);
+      setCodigoCliente(fac.codigo_cliente);
+      setDireccionFacturacion(fac.direccion_facturacion);
+      setDireccionEntrega(fac.direccion_entrega);
+      setObraInput(fac.obra);
+      setNumeroFactura(
+        modoEdicion
+          ? fac.numero
+          : `${prefijoNumero}${188 + facturas.length}-26`
+      );
+      setSerieInput(fac.serie || "-26");
+      setFechaEmision(modoEdicion ? fac.fecha : hoy);
+      setFechaVencimiento(modoEdicion ? fac.fecha_vencimiento : hoy);
+      setTerminosPago(fac.terminos_pago || "Contado");
+      setCategoriaIngreso(fac.categoria || "TRANSPORTES");
+      setTipoFactura(fac.tipo_factura);
+      setEtiquetasInput(fac.etiquetas);
+      setNotasInternas(fac.notas_internas);
+      setNotasCliente(fac.notas_cliente);
+      setFormaPago(fac.forma_pago || IBAN_LLABRES);
+      setEstadoVenta(modoEdicion ? fac.estado : "Pendiente");
+      setRetencionIrpf(fac.retencion_irpf);
+      setRecargoEquivalencia(fac.recargo_equivalencia);
+      setInformesVinculados(fac.numeros_informes);
       setLineas(
-        baseCopiar.lineas.map((l, idx) => ({
+        fac.lineas.map((l, idx) => ({
           ...l,
-          id: `copy-${idx}-${l.unidad}`,
+          id: `line-${idx}-${Date.now()}`,
         }))
       );
     } else {
+      setFacturaEditandoId(null);
       setClienteInput("");
       setCodigoCliente("");
       setDireccionFacturacion("07198 PALMA (Baleares) - España");
@@ -706,7 +739,7 @@ export default function FacturacionPage() {
       setInformesVinculados([]);
       setLineas([
         {
-          id: "new-1",
+          id: "l-1",
           descripcion: "",
           cantidad: 1,
           unidad: "Horas",
@@ -716,7 +749,7 @@ export default function FacturacionPage() {
         },
       ]);
     }
-    setModalCrearAbierto(true);
+    setVistaActiva("formulario");
   };
 
   const importarInformeEnLineas = (inf: InformePendienteRef) => {
@@ -758,14 +791,24 @@ export default function FacturacionPage() {
 
     const hoy = fechaActualClienteISO();
     const calc = calculosFormulario;
-    const cobradoInicial = estadoVenta === "Cobrada" ? calc.total : 0;
-    const pendienteInicial = Math.max(
+    const previa = facturaEditandoId
+      ? facturas.find((f) => f.id === facturaEditandoId)
+      : null;
+
+    let cobradoVal = previa?.total_cobrado ?? 0;
+    if (estadoVenta === "Cobrada") {
+      cobradoVal = calc.total;
+    } else if (cobradoVal > calc.total) {
+      cobradoVal = calc.total;
+    }
+
+    const pendienteVal = Math.max(
       0,
-      Number((calc.total - cobradoInicial).toFixed(2))
+      Number((calc.total - cobradoVal).toFixed(2))
     );
 
     const payload: FacturaRegistro = {
-      id: `fac-${numeroFactura.trim() || facturas.length + 1}`,
+      id: facturaEditandoId || `fac-${numeroFactura.trim() || facturas.length + 1}`,
       numero: numeroFactura.trim() || `${188 + facturas.length}-26`,
       serie: serieInput.trim() || "-26",
       codigo_cliente: codigoCliente.trim(),
@@ -787,8 +830,8 @@ export default function FacturacionPage() {
       impuestos_total: calc.impuestos,
       retencion_total: calc.retencion,
       total: calc.total,
-      total_cobrado: cobradoInicial,
-      pendiente: pendienteInicial,
+      total_cobrado: Number(cobradoVal.toFixed(2)),
+      pendiente: pendienteVal,
       etiquetas: etiquetasInput.trim(),
       notas_internas: notasInternas.trim(),
       notas_cliente: notasCliente.trim(),
@@ -798,50 +841,160 @@ export default function FacturacionPage() {
 
     try {
       if (supabase) {
-        const { error } = await supabase.from("facturas").insert({
-          numero: payload.numero,
-          serie: payload.serie,
-          codigo_cliente: payload.codigo_cliente,
-          cliente: payload.cliente,
-          direccion_facturacion: payload.direccion_facturacion,
-          direccion_entrega: payload.direccion_entrega,
-          obra: payload.obra,
-          categoria: payload.categoria,
-          tipo_factura: payload.tipo_factura,
-          terminos_pago: payload.terminos_pago,
-          forma_pago: payload.forma_pago,
-          fecha: payload.fecha,
-          fecha_vencimiento: payload.fecha_vencimiento,
-          estado: payload.estado,
-          iva_porcentaje: payload.iva_porcentaje,
-          retencion_irpf: payload.retencion_irpf,
-          recargo_equivalencia: payload.recargo_equivalencia,
-          base_imponible: payload.base_imponible,
-          impuestos_total: payload.impuestos_total,
-          retencion_total: payload.retencion_total,
-          total: payload.total,
-          total_cobrado: payload.total_cobrado,
-          pendiente: payload.pendiente,
-          etiquetas: payload.etiquetas,
-          notas_internas: payload.notas_internas,
-          notas_cliente: payload.notas_cliente,
-          numeros_informes: payload.numeros_informes,
-          lineas: payload.lineas,
-        });
+        if (facturaEditandoId) {
+          const { error } = await supabase
+            .from("facturas")
+            .update({
+              numero: payload.numero,
+              serie: payload.serie,
+              codigo_cliente: payload.codigo_cliente,
+              cliente: payload.cliente,
+              direccion_facturacion: payload.direccion_facturacion,
+              direccion_entrega: payload.direccion_entrega,
+              obra: payload.obra,
+              categoria: payload.categoria,
+              tipo_factura: payload.tipo_factura,
+              terminos_pago: payload.terminos_pago,
+              forma_pago: payload.forma_pago,
+              fecha: payload.fecha,
+              fecha_vencimiento: payload.fecha_vencimiento,
+              estado: payload.estado,
+              iva_porcentaje: payload.iva_porcentaje,
+              retencion_irpf: payload.retencion_irpf,
+              recargo_equivalencia: payload.recargo_equivalencia,
+              base_imponible: payload.base_imponible,
+              impuestos_total: payload.impuestos_total,
+              retencion_total: payload.retencion_total,
+              total: payload.total,
+              total_cobrado: payload.total_cobrado,
+              pendiente: payload.pendiente,
+              etiquetas: payload.etiquetas,
+              notas_internas: payload.notas_internas,
+              notas_cliente: payload.notas_cliente,
+              numeros_informes: payload.numeros_informes,
+              lineas: payload.lineas,
+            })
+            .eq("id", facturaEditandoId);
+          if (error) {
+            setAviso({
+              tipo: "error",
+              texto: `No se pudo actualizar en Supabase: ${error.message}`,
+            });
+            return;
+          }
+        } else {
+          const { error } = await supabase.from("facturas").insert({
+            numero: payload.numero,
+            serie: payload.serie,
+            codigo_cliente: payload.codigo_cliente,
+            cliente: payload.cliente,
+            direccion_facturacion: payload.direccion_facturacion,
+            direccion_entrega: payload.direccion_entrega,
+            obra: payload.obra,
+            categoria: payload.categoria,
+            tipo_factura: payload.tipo_factura,
+            terminos_pago: payload.terminos_pago,
+            forma_pago: payload.forma_pago,
+            fecha: payload.fecha,
+            fecha_vencimiento: payload.fecha_vencimiento,
+            estado: payload.estado,
+            iva_porcentaje: payload.iva_porcentaje,
+            retencion_irpf: payload.retencion_irpf,
+            recargo_equivalencia: payload.recargo_equivalencia,
+            base_imponible: payload.base_imponible,
+            impuestos_total: payload.impuestos_total,
+            retencion_total: payload.retencion_total,
+            total: payload.total,
+            total_cobrado: payload.total_cobrado,
+            pendiente: payload.pendiente,
+            etiquetas: payload.etiquetas,
+            notas_internas: payload.notas_internas,
+            notas_cliente: payload.notas_cliente,
+            numeros_informes: payload.numeros_informes,
+            lineas: payload.lineas,
+          });
+          if (error) {
+            setAviso({
+              tipo: "error",
+              texto: `No se pudo guardar en Supabase: ${error.message}`,
+            });
+            return;
+          }
+        }
+      }
+
+      setFacturas((prev) => {
+        if (facturaEditandoId) {
+          return prev.map((f) => (f.id === facturaEditandoId ? payload : f));
+        }
+        return [payload, ...prev];
+      });
+      setVistaActiva("listado");
+      setFacturaEditandoId(null);
+      setAviso({
+        tipo: "ok",
+        texto: facturaEditandoId
+          ? `Factura ${payload.numero} actualizada correctamente.`
+          : `Factura ${payload.numero} guardada correctamente.`,
+      });
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const handleConfirmarCobro = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!facturaCobro || guardando) return;
+    const monto = Number(importeCobroInput) || 0;
+    if (monto <= 0) return;
+
+    setGuardando(true);
+    setAviso(null);
+    try {
+      const nuevoCobrado = Number(
+        Math.min(facturaCobro.total, (facturaCobro.total_cobrado || 0) + monto).toFixed(2)
+      );
+      const nuevoPendiente = Math.max(
+        0,
+        Number((facturaCobro.total - nuevoCobrado).toFixed(2))
+      );
+      const nuevoEstado: EstadoFactura =
+        nuevoPendiente === 0 ? "Cobrada" : "Parcial";
+
+      if (supabase) {
+        const { error } = await supabase
+          .from("facturas")
+          .update({
+            total_cobrado: nuevoCobrado,
+            pendiente: nuevoPendiente,
+            estado: nuevoEstado,
+          })
+          .eq("id", facturaCobro.id);
         if (error) {
           setAviso({
             tipo: "error",
-            texto: `No se pudo guardar en Supabase: ${error.message}`,
+            texto: `No se pudo registrar el cobro: ${error.message}`,
           });
           return;
         }
       }
 
-      setFacturas((prev) => [payload, ...prev]);
-      setModalCrearAbierto(false);
+      setFacturas((prev) =>
+        prev.map((f) =>
+          f.id === facturaCobro.id
+            ? {
+                ...f,
+                total_cobrado: nuevoCobrado,
+                pendiente: nuevoPendiente,
+                estado: nuevoEstado,
+              }
+            : f
+        )
+      );
+      setFacturaCobro(null);
       setAviso({
         tipo: "ok",
-        texto: `Factura ${payload.numero} guardada correctamente.`,
+        texto: `Cobro de ${fmtEuro(monto)} registrado en factura ${facturaCobro.numero}.`,
       });
     } finally {
       setGuardando(false);
@@ -867,7 +1020,7 @@ export default function FacturacionPage() {
   return (
     <ModuloShell
       titulo="Facturación"
-      descripcion="Gestión de facturas estilo Billage, integración con informes diarios y base de datos, hoja de control y generación de PDF con LOGO.png."
+      descripcion="Gestión de facturas estilo Billage, edición completa, cobros parciales/totales, informes diarios y PDF con LOGO.png."
     >
       <div className="space-y-6">
         {aviso && (
@@ -889,7 +1042,490 @@ export default function FacturacionPage() {
           </div>
         )}
 
-        {facturaDetalle ? (
+        {vistaActiva === "formulario" ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <button
+                type="button"
+                onClick={() => {
+                  setVistaActiva("listado");
+                  setFacturaEditandoId(null);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F3F1EC] border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver al listado de facturas</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="w-4 h-4 text-[#7D6A2A]" />
+                <span className="text-xs font-bold text-[#27272A]">
+                  {facturaEditandoId
+                    ? `Editando factura ${numeroFactura}`
+                    : "Nueva factura (estilo Billage)"}
+                </span>
+              </div>
+            </div>
+
+            {informesPendientes.length > 0 && (
+              <div className="bg-[#FCF9EE] border border-[#E5D6A3] rounded-2xl p-4 space-y-2">
+                <p className="text-[11px] font-bold uppercase text-[#5C4D1E]">
+                  Importar líneas desde Informes diarios
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {informesPendientes.slice(0, 10).map((inf) => (
+                    <button
+                      key={inf.id}
+                      type="button"
+                      onClick={() => importarInformeEnLineas(inf)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E5D6A3] text-xs font-medium text-[#27272A] hover:bg-[#F7F1DC] cursor-pointer"
+                    >
+                      + {inf.numero} · {inf.cliente || "Sin cliente"} (
+                      {inf.horas}h)
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                void handleGuardarFactura(e);
+              }}
+              className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-6"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="md:col-span-2 space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Cliente *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    list="lista-clientes-fac"
+                    placeholder="Escribe o selecciona el cliente"
+                    value={clienteInput}
+                    onChange={(e) => setClienteInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Nº Factura *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={numeroFactura}
+                    onChange={(e) => setNumeroFactura(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Serie
+                  </label>
+                  <input
+                    type="text"
+                    value={serieInput}
+                    onChange={(e) => setSerieInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Fecha *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={fechaEmision}
+                    onChange={(e) => setFechaEmision(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Fecha vencimiento
+                  </label>
+                  <input
+                    type="date"
+                    value={fechaVencimiento}
+                    onChange={(e) => setFechaVencimiento(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Términos de pago *
+                  </label>
+                  <select
+                    value={terminosPago}
+                    onChange={(e) => setTerminosPago(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  >
+                    <option value="Contado">Contado</option>
+                    <option value="30 días">30 días</option>
+                    <option value="60 días">60 días</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Cat. de ingresos
+                  </label>
+                  <input
+                    type="text"
+                    value={categoriaIngreso}
+                    onChange={(e) => setCategoriaIngreso(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Dirección de facturación
+                  </label>
+                  <input
+                    type="text"
+                    value={direccionFacturacion}
+                    onChange={(e) => setDireccionFacturacion(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Dirección de entrega / Obra
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Obra o dirección de entrega"
+                    value={obraInput || direccionEntrega}
+                    onChange={(e) => {
+                      setObraInput(e.target.value);
+                      setDireccionEntrega(e.target.value);
+                    }}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Tipo de factura
+                  </label>
+                  <div className="flex gap-1.5">
+                    {(["NORMAL", "PROFORMA"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTipoFactura(t)}
+                        className={`flex-1 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                          tipoFactura === t
+                            ? "bg-[#27272A] text-white"
+                            : "bg-[#F8F7F4] text-[#5A5A62]"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Etiquetas
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Obra, Camión..."
+                    value={etiquetasInput}
+                    onChange={(e) => setEtiquetasInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase text-[#7A7A82]">
+                    Detalles de la factura
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLineas((prev) => [
+                        ...prev,
+                        {
+                          id: `l-${prev.length + 1}-${Date.now()}`,
+                          descripcion: "",
+                          cantidad: 1,
+                          unidad: "Horas",
+                          precio: 0,
+                          descuentoPct: 0,
+                          impuestoPct: 21,
+                        },
+                      ])
+                    }
+                    className="text-xs font-semibold text-[#27272A] hover:underline cursor-pointer"
+                  >
+                    + Añadir otra línea
+                  </button>
+                </div>
+
+                {lineas.map((l) => {
+                  const neto =
+                    (Number(l.cantidad) || 0) *
+                    (Number(l.precio) || 0) *
+                    (1 - (Number(l.descuentoPct) || 0) / 100);
+                  const impLinea =
+                    neto * (1 + (Number(l.impuestoPct) || 0) / 100);
+                  return (
+                    <div
+                      key={l.id}
+                      className="grid grid-cols-12 gap-2 items-center bg-[#FCFBF8] p-2.5 rounded-xl border border-[#E8E4DA]"
+                    >
+                      <input
+                        type="text"
+                        placeholder="Descripción del concepto o trabajo"
+                        value={l.descripcion}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((item) =>
+                              item.id === l.id
+                                ? { ...item, descripcion: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        className="col-span-12 sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                      />
+                      <input
+                        type="number"
+                        step="0.5"
+                        placeholder="Cant."
+                        value={l.cantidad}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((item) =>
+                              item.id === l.id
+                                ? {
+                                    ...item,
+                                    cantidad: Number(e.target.value) || 0,
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="col-span-3 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Unidad"
+                        value={l.unidad}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((item) =>
+                              item.id === l.id
+                                ? { ...item, unidad: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder="Precio"
+                        value={l.precio}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((item) =>
+                              item.id === l.id
+                                ? {
+                                    ...item,
+                                    precio: Number(e.target.value) || 0,
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="col-span-5 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                      />
+                      <input
+                        type="number"
+                        step="1"
+                        placeholder="IVA %"
+                        value={l.impuestoPct}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((item) =>
+                              item.id === l.id
+                                ? {
+                                    ...item,
+                                    impuestoPct: Number(e.target.value) || 0,
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="col-span-4 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                      />
+                      <div className="col-span-6 sm:col-span-1 text-right text-xs font-bold text-[#27272A] tabular-nums">
+                        {fmtEuro(impLinea)}
+                      </div>
+                      <div className="col-span-2 sm:col-span-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLineas((prev) =>
+                              prev.length > 1
+                                ? prev.filter((item) => item.id !== l.id)
+                                : prev
+                            )
+                          }
+                          title="Borrar línea"
+                          className="p-1 text-[#7A7A82] hover:text-rose-700 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 tabular-nums">
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                    <p className="text-[10px] text-[#7A7A82]">Base imponible</p>
+                    <p className="text-sm font-bold text-[#27272A]">
+                      {fmtNum(calculosFormulario.base)}
+                    </p>
+                  </div>
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                    <p className="text-[10px] text-[#7A7A82]">Impuestos</p>
+                    <p className="text-sm font-bold text-[#27272A]">
+                      {fmtNum(calculosFormulario.impuestos)}
+                    </p>
+                  </div>
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                    <p className="text-[10px] text-[#7A7A82]">Retención</p>
+                    <p className="text-sm font-bold text-[#27272A]">
+                      {fmtNum(calculosFormulario.retencion)}
+                    </p>
+                  </div>
+                  <div className="bg-[#27272A] p-3 rounded-xl text-white">
+                    <p className="text-[10px] text-zinc-300">Total</p>
+                    <p className="text-sm font-bold">
+                      {fmtNum(calculosFormulario.total)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Notas internas
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Observaciones internas (no salen en el PDF)"
+                    value={notasInternas}
+                    onChange={(e) => setNotasInternas(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Notas para el cliente / Observaciones
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Ej. OBRA: C/ FALGUERA 16"
+                    value={notasCliente}
+                    onChange={(e) => setNotasCliente(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#EFECE4]">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Forma de pago *
+                  </label>
+                  <input
+                    type="text"
+                    value={formaPago}
+                    onChange={(e) => setFormaPago(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Estado *
+                  </label>
+                  <select
+                    value={estadoVenta}
+                    onChange={(e) =>
+                      setEstadoVenta(e.target.value as EstadoFactura)
+                    }
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  >
+                    <option value="Pendiente">Pendiente</option>
+                    <option value="Cobrada">Cobrada</option>
+                    <option value="Parcial">Parcial</option>
+                    <option value="Vencida">Vencida</option>
+                    <option value="Impago">Impago</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Retención IRPF (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={retencionIrpf}
+                    onChange={(e) =>
+                      setRetencionIrpf(Number(e.target.value) || 0)
+                    }
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#27272A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={recargoEquivalencia}
+                      onChange={(e) => setRecargoEquivalencia(e.target.checked)}
+                    />
+                    <span>Recargo equivalencia</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFECE4]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVistaActiva("listado");
+                    setFacturaEditandoId(null);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-[#5A5A62] bg-[#F8F7F4] rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardando}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#27272A] hover:bg-zinc-800 rounded-xl cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{guardando ? "Guardando..." : "Guardar datos"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : facturaDetalle ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
@@ -902,6 +1538,14 @@ export default function FacturacionPage() {
               </button>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => cargarEnFormulario(facturaDetalle, true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+                >
+                  <Pencil className="w-4 h-4" />
+                  <span>Editar</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -925,7 +1569,8 @@ export default function FacturacionPage() {
                   />
                   <div>
                     <h2 className="text-base font-bold text-[#27272A]">
-                      Factura {facturaDetalle.numero} ({facturaDetalle.tipo_factura})
+                      Factura {facturaDetalle.numero} (
+                      {facturaDetalle.tipo_factura})
                     </h2>
                     <p className="text-xs text-[#5A5A62]">
                       Cliente: <strong>{facturaDetalle.cliente}</strong> · Fecha:{" "}
@@ -1038,7 +1683,7 @@ export default function FacturacionPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => abrirNuevaFactura()}
+                  onClick={() => cargarEnFormulario()}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-800 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -1086,68 +1731,77 @@ export default function FacturacionPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-visible">
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse tabular-nums">
-                  <thead>
-                    <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
-                      <th className="py-3 px-3">Número</th>
-                      <th className="py-3 px-3">Fecha</th>
-                      <th className="py-3 px-3">Cliente</th>
-                      <th className="py-3 px-3">Categoría / Obra</th>
-                      <th className="py-3 px-3">Estado</th>
-                      <th className="py-3 px-3 text-right">Base</th>
-                      <th className="py-3 px-3 text-right">Total</th>
-                      <th className="py-3 px-3 text-right">Pendiente</th>
-                      <th className="py-3 px-3 text-right">Acciones</th>
+            <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-x-auto overflow-y-visible min-h-[260px]">
+              <table className="w-full text-xs text-left border-collapse tabular-nums">
+                <thead>
+                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                    <th className="py-3 px-3">Número</th>
+                    <th className="py-3 px-3">Fecha</th>
+                    <th className="py-3 px-3">Cliente</th>
+                    <th className="py-3 px-3">Categoría / Obra</th>
+                    <th className="py-3 px-3">Estado</th>
+                    <th className="py-3 px-3 text-right">Base</th>
+                    <th className="py-3 px-3 text-right">Total</th>
+                    <th className="py-3 px-3 text-right">Pendiente</th>
+                    <th className="py-3 px-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1EFE9]">
+                  {facturasFiltradas.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="py-10 px-4 text-center text-[#686870]"
+                      >
+                        No hay facturas registradas todavía. Pulsa{" "}
+                        <strong>Crear factura</strong> o envía informes desde
+                        Informes diarios.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F1EFE9]">
-                    {facturasFiltradas.length === 0 ? (
-                      <tr>
+                  ) : (
+                    facturasFiltradas.map((fac) => (
+                      <tr key={fac.id} className="hover:bg-[#FCFBF8]">
                         <td
-                          colSpan={9}
-                          className="py-10 px-4 text-center text-[#686870]"
+                          onClick={() => setFacturaDetalleId(fac.id)}
+                          className="py-3 px-3 font-semibold text-[#27272A] cursor-pointer"
                         >
-                          No hay facturas registradas todavía. Pulsa{" "}
-                          <strong>Crear factura</strong> o envía informes desde
-                          Informes diarios.
+                          {fac.numero}
                         </td>
-                      </tr>
-                    ) : (
-                      facturasFiltradas.map((fac) => (
-                        <tr key={fac.id} className="hover:bg-[#FCFBF8]">
-                          <td
-                            onClick={() => setFacturaDetalleId(fac.id)}
-                            className="py-3 px-3 font-semibold text-[#27272A] cursor-pointer"
-                          >
-                            {fac.numero}
-                          </td>
-                          <td className="py-3 px-3 text-[#5A5A62]">
-                            {fac.fecha}
-                          </td>
-                          <td className="py-3 px-3 font-medium text-[#27272A]">
-                            {fac.cliente}
-                          </td>
-                          <td className="py-3 px-3 text-[#5A5A62]">
-                            <span className="inline-block px-2 py-0.5 rounded bg-[#FCF9EE] border border-[#E5D6A3] text-[10px] font-semibold text-[#5C4D1E]">
-                              {fac.categoria || "TRANSPORTES"}
-                            </span>
-                            {fac.obra ? ` · ${fac.obra}` : ""}
-                          </td>
-                          <td className="py-3 px-3 font-semibold">
-                            {fac.estado}
-                          </td>
-                          <td className="py-3 px-3 text-right">
-                            {fmtEuro(fac.base_imponible)}
-                          </td>
-                          <td className="py-3 px-3 text-right font-bold text-[#27272A]">
-                            {fmtEuro(fac.total)}
-                          </td>
-                          <td className="py-3 px-3 text-right text-[#5A5A62]">
-                            {fmtEuro(fac.pendiente)}
-                          </td>
-                          <td className="py-3 px-3 text-right relative">
+                        <td className="py-3 px-3 text-[#5A5A62]">{fac.fecha}</td>
+                        <td className="py-3 px-3 font-medium text-[#27272A]">
+                          {fac.cliente}
+                        </td>
+                        <td className="py-3 px-3 text-[#5A5A62]">
+                          <span className="inline-block px-2 py-0.5 rounded bg-[#FCF9EE] border border-[#E5D6A3] text-[10px] font-semibold text-[#5C4D1E]">
+                            {fac.categoria || "TRANSPORTES"}
+                          </span>
+                          {fac.obra ? ` · ${fac.obra}` : ""}
+                        </td>
+                        <td className="py-3 px-3 font-semibold">{fac.estado}</td>
+                        <td className="py-3 px-3 text-right">
+                          {fmtEuro(fac.base_imponible)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold text-[#27272A]">
+                          {fmtEuro(fac.total)}
+                        </td>
+                        <td className="py-3 px-3 text-right text-[#5A5A62]">
+                          {fmtEuro(fac.pendiente)}
+                        </td>
+                        <td className="py-3 px-3 text-right relative whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFacturaCobro(fac);
+                                setImporteCobroInput(
+                                  String(fac.pendiente > 0 ? fac.pendiente : fac.total)
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-[11px] font-semibold text-[#5C4D1E] cursor-pointer"
+                            >
+                              <Wallet className="w-3 h-3" />
+                              <span>Cobrar</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() =>
@@ -1159,536 +1813,154 @@ export default function FacturacionPage() {
                             >
                               Opciones ▾
                             </button>
+                          </div>
 
-                            {menuAbiertoId === fac.id && (
-                              <div className="absolute right-3 mt-1 w-52 bg-white rounded-xl border border-[#E8E4DA] shadow-lg py-1 z-30 text-left">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMenuAbiertoId(null);
-                                    setFacturaDetalleId(fac.id);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  <span>Ver detalle</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMenuAbiertoId(null);
-                                    void generarPdfFactura(fac);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                  <span>Exportar a PDF</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMenuAbiertoId(null);
-                                    abrirNuevaFactura(fac);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Copy className="w-3.5 h-3.5" />
-                                  <span>Clonar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMenuAbiertoId(null);
-                                    abrirNuevaFactura({
+                          {menuAbiertoId === fac.id && (
+                            <div className="absolute right-3 mt-1 w-52 bg-white rounded-xl border border-[#E8E4DA] shadow-lg py-1 z-30 text-left">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuAbiertoId(null);
+                                  setFacturaDetalleId(fac.id);
+                                }}
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Ver detalle</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => cargarEnFormulario(fac, true)}
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>Editar factura</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuAbiertoId(null);
+                                  setFacturaCobro(fac);
+                                  setImporteCobroInput(
+                                    String(
+                                      fac.pendiente > 0
+                                        ? fac.pendiente
+                                        : fac.total
+                                    )
+                                  );
+                                }}
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <Wallet className="w-3.5 h-3.5" />
+                                <span>Añadir cobro</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuAbiertoId(null);
+                                  void generarPdfFactura(fac);
+                                }}
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Exportar a PDF</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => cargarEnFormulario(fac, false)}
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Clonar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  cargarEnFormulario(
+                                    {
                                       ...fac,
-                                      numero: `R-${fac.numero}`,
                                       notas_cliente: `Factura rectificativa de ${fac.numero}`,
-                                    });
-                                  }}
-                                  className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
-                                >
-                                  <FileWarning className="w-3.5 h-3.5" />
-                                  <span>Crear rectificativa</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    void handleEliminarFactura(fac.id);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-xs text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  <span>Eliminar</span>
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                                    },
+                                    false,
+                                    "R-"
+                                  )
+                                }
+                                className="w-full px-3.5 py-2 text-xs text-[#27272A] hover:bg-[#FCFBF8] flex items-center gap-2 cursor-pointer"
+                              >
+                                <FileWarning className="w-3.5 h-3.5" />
+                                <span>Crear rectificativa</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleEliminarFactura(fac.id);
+                                }}
+                                className="w-full px-3.5 py-2 text-xs text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Eliminar</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </>
         )}
 
-        {modalCrearAbierto && (
-          <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50 overflow-y-auto">
-            <div className="bg-white rounded-2xl max-w-4xl w-full p-6 space-y-5 shadow-xl border border-[#E8E4DA] my-auto max-h-[92vh] overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
-                <div className="flex items-center gap-2.5">
-                  <FileSpreadsheet className="w-5 h-5 text-[#7D6A2A]" />
-                  <div>
-                    <h3 className="text-base font-bold text-[#27272A]">
-                      Nueva factura (estilo Billage + Informes diarios)
-                    </h3>
-                    <p className="text-xs text-[#686870]">
-                      Importa trabajos de informes diarios sin precios y aplica
-                      tarifas y condiciones de venta.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setModalCrearAbierto(false)}
-                  className="p-1.5 rounded-lg bg-[#F8F7F4] text-[#5A5A62] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+        {/* Cobro rápido (X cantidad desde fuera) */}
+        {facturaCobro && (
+          <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#E8E4DA] shadow-xl">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-[#27272A]">
+                  Añadir cobro · {facturaCobro.numero}
+                </h3>
+                <p className="text-xs text-[#5A5A62]">
+                  Total: <strong>{fmtEuro(facturaCobro.total)}</strong> ·
+                  Pendiente: <strong>{fmtEuro(facturaCobro.pendiente)}</strong>
+                </p>
               </div>
 
-              {informesPendientes.length > 0 && (
-                <div className="bg-[#FCF9EE] border border-[#E5D6A3] rounded-xl p-3.5 space-y-2">
-                  <p className="text-[11px] font-bold uppercase text-[#5C4D1E]">
-                    Importar desde Informes diarios
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {informesPendientes.slice(0, 8).map((inf) => (
-                      <button
-                        key={inf.id}
-                        type="button"
-                        onClick={() => importarInformeEnLineas(inf)}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E5D6A3] text-xs font-medium text-[#27272A] hover:bg-[#F7F1DC] cursor-pointer"
-                      >
-                        + {inf.numero} · {inf.cliente || "Sin cliente"} (
-                        {inf.horas}h)
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleGuardarFactura} className="space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Cliente *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      list="lista-clientes-fac"
-                      placeholder="Escribe o selecciona el cliente"
-                      value={clienteInput}
-                      onChange={(e) => setClienteInput(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Nº Factura *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={numeroFactura}
-                      onChange={(e) => setNumeroFactura(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Serie
-                    </label>
-                    <input
-                      type="text"
-                      value={serieInput}
-                      onChange={(e) => setSerieInput(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Fecha *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={fechaEmision}
-                      onChange={(e) => setFechaEmision(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Fecha vencimiento
-                    </label>
-                    <input
-                      type="date"
-                      value={fechaVencimiento}
-                      onChange={(e) => setFechaVencimiento(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Términos de pago *
-                    </label>
-                    <select
-                      value={terminosPago}
-                      onChange={(e) => setTerminosPago(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    >
-                      <option value="Contado">Contado</option>
-                      <option value="30 días">30 días</option>
-                      <option value="60 días">60 días</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Cat. de ingresos
-                    </label>
-                    <input
-                      type="text"
-                      value={categoriaIngreso}
-                      onChange={(e) => setCategoriaIngreso(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Dirección de facturación
-                    </label>
-                    <input
-                      type="text"
-                      value={direccionFacturacion}
-                      onChange={(e) => setDireccionFacturacion(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Dirección de entrega / Obra
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Obra o dirección de entrega"
-                      value={obraInput || direccionEntrega}
-                      onChange={(e) => {
-                        setObraInput(e.target.value);
-                        setDireccionEntrega(e.target.value);
-                      }}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Tipo de factura
-                    </label>
-                    <div className="flex gap-1.5">
-                      {(["NORMAL", "PROFORMA"] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setTipoFactura(t)}
-                          className={`flex-1 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                            tipoFactura === t
-                              ? "bg-[#27272A] text-white"
-                              : "bg-[#F8F7F4] text-[#5A5A62]"
-                          }`}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Etiquetas
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej. Obra, Camión..."
-                      value={etiquetasInput}
-                      onChange={(e) => setEtiquetasInput(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
+              <form
+                onSubmit={(e) => {
+                  void handleConfirmarCobro(e);
+                }}
+                className="space-y-4"
+              >
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#27272A]">
+                    Importe a cobrar (€)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={importeCobroInput}
+                    onChange={(e) => setImporteCobroInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  />
                 </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold uppercase text-[#7A7A82]">
-                      Detalles de la factura
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLineas((prev) => [
-                          ...prev,
-                          {
-                            id: `l-${prev.length + 1}`,
-                            descripcion: "",
-                            cantidad: 1,
-                            unidad: "Horas",
-                            precio: 0,
-                            descuentoPct: 0,
-                            impuestoPct: 21,
-                          },
-                        ])
-                      }
-                      className="text-xs font-semibold text-[#27272A] hover:underline cursor-pointer"
-                    >
-                      + Añadir otra línea
-                    </button>
-                  </div>
-
-                  {lineas.map((l) => {
-                    const neto =
-                      (Number(l.cantidad) || 0) *
-                      (Number(l.precio) || 0) *
-                      (1 - (Number(l.descuentoPct) || 0) / 100);
-                    const impLinea =
-                      neto * (1 + (Number(l.impuestoPct) || 0) / 100);
-                    return (
-                      <div
-                        key={l.id}
-                        className="grid grid-cols-12 gap-2 items-center bg-[#FCFBF8] p-2.5 rounded-xl border border-[#E8E4DA]"
-                      >
-                        <input
-                          type="text"
-                          placeholder="Descripción del concepto o trabajo"
-                          value={l.descripcion}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((item) =>
-                                item.id === l.id
-                                  ? { ...item, descripcion: e.target.value }
-                                  : item
-                              )
-                            )
-                          }
-                          className="col-span-12 sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
-                        />
-                        <input
-                          type="number"
-                          step="0.5"
-                          placeholder="Cant."
-                          value={l.cantidad}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((item) =>
-                                item.id === l.id
-                                  ? {
-                                      ...item,
-                                      cantidad: Number(e.target.value) || 0,
-                                    }
-                                  : item
-                              )
-                            )
-                          }
-                          className="col-span-3 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Unidad"
-                          value={l.unidad}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((item) =>
-                                item.id === l.id
-                                  ? { ...item, unidad: e.target.value }
-                                  : item
-                              )
-                            )
-                          }
-                          className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
-                        />
-                        <input
-                          type="number"
-                          step="0.01"
-                          placeholder="Precio"
-                          value={l.precio}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((item) =>
-                                item.id === l.id
-                                  ? {
-                                      ...item,
-                                      precio: Number(e.target.value) || 0,
-                                    }
-                                  : item
-                              )
-                            )
-                          }
-                          className="col-span-5 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
-                        />
-                        <input
-                          type="number"
-                          step="1"
-                          placeholder="IVA %"
-                          value={l.impuestoPct}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((item) =>
-                                item.id === l.id
-                                  ? {
-                                      ...item,
-                                      impuestoPct: Number(e.target.value) || 0,
-                                    }
-                                  : item
-                              )
-                            )
-                          }
-                          className="col-span-4 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
-                        />
-                        <div className="col-span-8 sm:col-span-2 text-right text-xs font-bold text-[#27272A] tabular-nums">
-                          {fmtEuro(impLinea)}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 tabular-nums">
-                    <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
-                      <p className="text-[10px] text-[#7A7A82]">
-                        Base imponible
-                      </p>
-                      <p className="text-sm font-bold text-[#27272A]">
-                        {fmtNum(calculosFormulario.base)}
-                      </p>
-                    </div>
-                    <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
-                      <p className="text-[10px] text-[#7A7A82]">Impuestos</p>
-                      <p className="text-sm font-bold text-[#27272A]">
-                        {fmtNum(calculosFormulario.impuestos)}
-                      </p>
-                    </div>
-                    <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
-                      <p className="text-[10px] text-[#7A7A82]">Retención</p>
-                      <p className="text-sm font-bold text-[#27272A]">
-                        {fmtNum(calculosFormulario.retencion)}
-                      </p>
-                    </div>
-                    <div className="bg-[#27272A] p-3 rounded-xl text-white">
-                      <p className="text-[10px] text-zinc-300">Total</p>
-                      <p className="text-sm font-bold">
-                        {fmtNum(calculosFormulario.total)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Notas internas
-                    </label>
-                    <textarea
-                      rows={2}
-                      placeholder="Observaciones internas (no salen en el PDF)"
-                      value={notasInternas}
-                      onChange={(e) => setNotasInternas(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Notas para el cliente / Observaciones
-                    </label>
-                    <textarea
-                      rows={2}
-                      placeholder="Ej. OBRA: C/ FALGUERA 16"
-                      value={notasCliente}
-                      onChange={(e) => setNotasCliente(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#EFECE4]">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Forma de pago *
-                    </label>
-                    <input
-                      type="text"
-                      value={formaPago}
-                      onChange={(e) => setFormaPago(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Estado *
-                    </label>
-                    <select
-                      value={estadoVenta}
-                      onChange={(e) =>
-                        setEstadoVenta(e.target.value as "Pendiente" | "Cobrada")
-                      }
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    >
-                      <option value="Pendiente">Pendiente</option>
-                      <option value="Cobrada">Cobrada</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#27272A]">
-                      Retención IRPF (%)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={retencionIrpf}
-                      onChange={(e) =>
-                        setRetencionIrpf(Number(e.target.value) || 0)
-                      }
-                      className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
-                    />
-                  </div>
-                  <div className="flex items-end pb-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[#27272A] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={recargoEquivalencia}
-                        onChange={(e) =>
-                          setRecargoEquivalencia(e.target.checked)
-                        }
-                      />
-                      <span>Recargo equivalencia</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFECE4]">
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#EFECE4]">
                   <button
                     type="button"
-                    onClick={() => setModalCrearAbierto(false)}
-                    className="px-4 py-2 text-xs font-semibold text-[#5A5A62] bg-[#F8F7F4] rounded-xl cursor-pointer"
+                    onClick={() => setFacturaCobro(null)}
+                    className="px-4 py-2 text-xs font-semibold bg-[#F8F7F4] rounded-xl cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={guardando}
-                    className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#27272A] hover:bg-zinc-800 rounded-xl cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold bg-[#27272A] text-white rounded-xl cursor-pointer"
                   >
-                    <Save className="w-4 h-4" />
-                    <span>{guardando ? "Guardando..." : "Guardar datos"}</span>
+                    {guardando ? "Guardando..." : "Registrar cobro"}
                   </button>
                 </div>
               </form>
