@@ -1,8 +1,9 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
 import {
   LayoutDashboard,
   Shovel,
@@ -19,9 +20,14 @@ import {
   Menu,
   X,
   ShieldCheck,
+  UserCheck,
+  NotebookPen,
+  LogOut,
 } from "lucide-react";
 
-type RolNexus = "Admin" | "Jefe" | "Operario";
+const NOMBRE_EMPRESA = "Llabrés Pocoví";
+
+type RolInterno = "admin" | "jefe" | "operario";
 
 interface ModuloShellProps {
   titulo: string;
@@ -35,11 +41,21 @@ interface ItemNavegacion {
   href: string;
   icono: React.ComponentType<{ className?: string }>;
   soloOperario?: boolean;
+  soloGestion?: boolean;
 }
 
-const NAVEGACION_NEXUS: ItemNavegacion[] = [
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
+
+const NAVEGACION_EMPRESA: ItemNavegacion[] = [
   { etiqueta: "Resumen", href: "/", icono: LayoutDashboard },
   { etiqueta: "Obras", href: "/obras", icono: Shovel },
+  { etiqueta: "Portal del empleado", href: "/portal-empleado", icono: UserCheck, soloOperario: true },
+  { etiqueta: "Notas personales", href: "/notas-jefe", icono: NotebookPen, soloGestion: true },
   { etiqueta: "Informes diarios", href: "/informes-diarios", icono: FileCheck2, soloOperario: true },
   { etiqueta: "Partes de horas", href: "/partes", icono: Clock, soloOperario: true },
   { etiqueta: "Fichajes", href: "/fichajes", icono: Clock, soloOperario: true },
@@ -53,6 +69,19 @@ const NAVEGACION_NEXUS: ItemNavegacion[] = [
   { etiqueta: "Ajustes", href: "/ajustes", icono: Settings },
 ];
 
+function normalizarRol(valorRol: string | null | undefined): RolInterno {
+  const limpio = (valorRol || "").trim().toLowerCase();
+  if (limpio === "jefe") return "jefe";
+  if (limpio === "operario" || limpio === "empleado") return "operario";
+  return "admin";
+}
+
+function etiquetaRol(rol: RolInterno): string {
+  if (rol === "jefe") return "Jefe";
+  if (rol === "operario") return "Operario";
+  return "Admin";
+}
+
 export default function ModuloShell({
   titulo,
   descripcion,
@@ -60,23 +89,104 @@ export default function ModuloShell({
   children,
 }: ModuloShellProps) {
   const pathname = usePathname();
-  const [rolActual, setRolActual] = useState<RolNexus>("Admin");
+  const router = useRouter();
+  const [rolActual, setRolActual] = useState<RolInterno>("operario");
+  const [cargandoRol, setCargandoRol] = useState<boolean>(true);
+  const [cerrandoSesion, setCerrandoSesion] = useState<boolean>(false);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
 
-  const itemsVisibles = NAVEGACION_NEXUS.filter((item) => {
-    if (rolActual === "Operario") {
+  useEffect(() => {
+    let activo = true;
+
+    async function cargarRolSesion() {
+      if (!supabase) {
+        if (activo) {
+          setRolActual("operario");
+          setCargandoRol(false);
+        }
+        return;
+      }
+
+      setCargandoRol(true);
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+
+      if (!user || !activo) {
+        if (activo) {
+          setRolActual("operario");
+          setCargandoRol(false);
+        }
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("rol")
+        .eq("id", user.id)
+        .single();
+
+      if (!activo) return;
+
+      setRolActual(normalizarRol(profile?.rol));
+      setCargandoRol(false);
+    }
+
+    cargarRolSesion();
+
+    const { data: authListener } = supabase
+      ? supabase.auth.onAuthStateChange(() => {
+          cargarRolSesion();
+        })
+      : { data: null };
+
+    return () => {
+      activo = false;
+      authListener?.subscription.unsubscribe();
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    setMenuMovilAbierto(false);
+  }, [pathname]);
+
+  async function handleCerrarSesion() {
+    if (cerrandoSesion) return;
+    setCerrandoSesion(true);
+
+    try {
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+      setRolActual("operario");
+      setMenuMovilAbierto(false);
+      router.push("/iniciar-sesion");
+      router.refresh();
+    } finally {
+      setCerrandoSesion(false);
+    }
+  }
+
+  const itemsVisibles = NAVEGACION_EMPRESA.filter((item) => {
+    if (cargandoRol) {
+      return Boolean(item.soloOperario);
+    }
+    if (rolActual === "operario") {
       return Boolean(item.soloOperario);
     }
     return true;
   });
 
   const tieneAcceso =
-    rolActual !== "Operario" || Boolean(soloOperarioPermitido);
+    !cargandoRol &&
+    (rolActual !== "operario" || Boolean(soloOperarioPermitido));
 
   function estaActivo(href: string) {
     if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(`${href}/`);
   }
+
+  const textoRolVisible = cargandoRol ? "Comprobando..." : etiquetaRol(rolActual);
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex">
@@ -84,9 +194,13 @@ export default function ModuloShell({
       <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#FCFBF8] border-r border-[#E8E4DA]">
         <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/LOGO.png" alt="NexusERP" className="w-8 h-8 rounded-lg object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-0.5 shrink-0" />
-            <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A]">
-              NexusERP
+            <img
+              src="/LOGO.png"
+              alt={NOMBRE_EMPRESA}
+              className="w-8 h-8 rounded-lg object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-0.5 shrink-0"
+            />
+            <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+              {NOMBRE_EMPRESA}
             </span>
           </Link>
         </div>
@@ -117,11 +231,21 @@ export default function ModuloShell({
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-[#EFECE4] text-xs text-[#7A7A82]">
-          <div className="flex items-center gap-1.5">
+        <div className="p-3.5 border-t border-[#EFECE4] space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-[#7A7A82]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#7D6A2A]" />
-            <span>Vista activa: {rolActual}</span>
+            <span>Rol activo: {textoRolVisible}</span>
           </div>
+
+          <button
+            type="button"
+            disabled={cerrandoSesion}
+            onClick={handleCerrarSesion}
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
+          </button>
         </div>
       </aside>
 
@@ -134,8 +258,8 @@ export default function ModuloShell({
           />
           <aside className="relative w-64 max-w-[80vw] bg-[#FCFBF8] border-r border-[#E8E4DA] flex flex-col z-10">
             <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
-              <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A]">
-                NexusERP
+              <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+                {NOMBRE_EMPRESA}
               </span>
               <button
                 type="button"
@@ -171,6 +295,18 @@ export default function ModuloShell({
                 );
               })}
             </nav>
+
+            <div className="p-3.5 border-t border-[#EFECE4]">
+              <button
+                type="button"
+                disabled={cerrandoSesion}
+                onClick={handleCerrarSesion}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -194,24 +330,24 @@ export default function ModuloShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-[#F8F7F4] p-1 rounded-lg border border-[#E8E4DA]">
-            {(["Admin", "Jefe", "Operario"] as RolNexus[]).map((rol) => {
-              const seleccionado = rolActual === rol;
-              return (
-                <button
-                  key={rol}
-                  type="button"
-                  onClick={() => setRolActual(rol)}
-                  className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
-                    seleccionado
-                      ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
-                      : "text-[#686870] hover:text-[#27272A]"
-                  }`}
-                >
-                  {rol}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-xs font-medium text-[#5C4D1E]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#7D6A2A]" />
+              <span>{textoRolVisible}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={cerrandoSesion}
+              onClick={handleCerrarSesion}
+              title="Cerrar sesión"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {cerrandoSesion ? "Saliendo..." : "Salir"}
+              </span>
+            </button>
           </div>
         </header>
 
@@ -225,7 +361,11 @@ export default function ModuloShell({
               </div>
             )}
 
-            {tieneAcceso ? (
+            {cargandoRol ? (
+              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center text-[13px] text-[#686870]">
+                Comprobando permisos de sesión...
+              </div>
+            ) : tieneAcceso ? (
               children
             ) : (
               <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center space-y-1.5">
@@ -243,6 +383,3 @@ export default function ModuloShell({
     </div>
   );
 }
-
-
-

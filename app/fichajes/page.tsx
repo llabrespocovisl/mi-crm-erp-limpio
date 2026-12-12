@@ -21,8 +21,19 @@ const supabase =
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
 
+type RolInterno = "admin" | "jefe" | "operario";
+
+interface UsuarioSesion {
+  id: string;
+  email: string;
+  nombre: string;
+  codigo: string;
+  rol: RolInterno;
+}
+
 interface RegistroFichaje {
   id: string;
+  user_id?: string | null;
   operario?: string | null;
   fecha?: string | null;
   entrada?: string | null;
@@ -34,6 +45,13 @@ interface RegistroFichaje {
   ubicacion?: string | null;
   estado?: string | null;
   created_at?: string | null;
+}
+
+function normalizarRol(valorRol: string | null | undefined): RolInterno {
+  const limpio = (valorRol || "").trim().toLowerCase();
+  if (limpio === "jefe") return "jefe";
+  if (limpio === "operario" || limpio === "empleado") return "operario";
+  return "admin";
 }
 
 function formatearDuracion(segundosTotales: number): string {
@@ -92,12 +110,36 @@ function calcularEfectivoTexto(reg: RegistroFichaje, ahora: Date | null): string
   return formatearHorasEfectivas(brutoSeg - pausaAcumulada);
 }
 
+function perteneceAlUsuario(reg: RegistroFichaje, usuario: UsuarioSesion | null): boolean {
+  if (!usuario) return false;
+  if (usuario.rol === "admin" || usuario.rol === "jefe") return true;
+
+  if (reg.user_id && String(reg.user_id) === String(usuario.id)) {
+    return true;
+  }
+
+  const opReg = (reg.operario || "").trim().toLowerCase();
+  if (!opReg) return false;
+
+  const candidatos = [
+    usuario.nombre,
+    usuario.codigo,
+    usuario.email,
+    usuario.email.split("@")[0] || "",
+  ]
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean);
+
+  return candidatos.some((cand) => opReg === cand || opReg.includes(cand));
+}
+
 export default function FichajesPage() {
   const [registros, setRegistros] = useState<RegistroFichaje[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
 
+  const [usuarioSesion, setUsuarioSesion] = useState<UsuarioSesion | null>(null);
   const [ahora, setAhora] = useState<Date | null>(null);
   const [estadoJornada, setEstadoJornada] = useState<
     "fuera" | "trabajando" | "pausa"
@@ -130,6 +172,48 @@ export default function FichajesPage() {
         return;
       }
 
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+
+      let infoUsuario: UsuarioSesion | null = null;
+
+      if (user) {
+        const meta = (user.user_metadata || {}) as Record<string, unknown>;
+        const nombreMeta = String(meta.nombre || "").trim();
+        const codigoMeta = String(meta.codigo || "").trim();
+        const emailUser = user.email || "";
+
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", user.id)
+          .single();
+
+        const p = (profile || {}) as Record<string, unknown>;
+        const nombrePerfil = String(p.nombre || "").trim();
+        const codigoPerfil = String(p.codigo || "").trim();
+        const rolNormalizado = normalizarRol(String(p.rol || meta.rol || "operario"));
+
+        const nombreFinal =
+          nombrePerfil ||
+          nombreMeta ||
+          (codigoPerfil || codigoMeta ? `${codigoPerfil || codigoMeta}` : "") ||
+          (emailUser ? emailUser.split("@")[0] : "Operario");
+
+        infoUsuario = {
+          id: user.id,
+          email: emailUser,
+          nombre: nombreFinal,
+          codigo: codigoPerfil || codigoMeta,
+          rol: rolNormalizado,
+        };
+
+        if (activo) {
+          setUsuarioSesion(infoUsuario);
+          setNombreOperario((prev) => prev || nombreFinal);
+        }
+      }
+
       const { data, error } = await supabase
         .from("fichajes")
         .select("*")
@@ -137,34 +221,49 @@ export default function FichajesPage() {
 
       if (!activo) return;
 
+      let listaBase: RegistroFichaje[] = [];
+
       if (!error) {
-        const lista = (data ?? []) as RegistroFichaje[];
-        setRegistros(lista);
-
-        const abierto = lista.find(
-          (item) => item.estado === "En jornada" || item.estado === "En pausa"
-        );
-        if (abierto) {
-          setRegistroActivoId(String(abierto.id));
-          setHoraEntrada(abierto.entrada || null);
-          setPausaInicio(abierto.pausa_inicio || null);
-          setPausaAcumuladaSeg(abierto.pausa_segundos || 0);
-          setUbicacionActual(abierto.ubicacion || "Sin registrar");
-          setEstadoJornada(abierto.estado === "En pausa" ? "pausa" : "trabajando");
-        }
-        setCargando(false);
-        return;
-      }
-
-      const fallback = await supabase.from("fichajes").select("*");
-      if (!activo) return;
-
-      if (!fallback.error) {
-        setRegistros((fallback.data ?? []) as RegistroFichaje[]);
+        listaBase = (data ?? []) as RegistroFichaje[];
       } else {
-        setErrorCarga(fallback.error.message);
-        setRegistros([]);
+        const fallback = await supabase.from("fichajes").select("*");
+        if (!activo) return;
+
+        if (!fallback.error) {
+          listaBase = (fallback.data ?? []) as RegistroFichaje[];
+        } else {
+          setErrorCarga(fallback.error.message);
+          setRegistros([]);
+          setCargando(false);
+          return;
+        }
       }
+
+      const listaFiltrada = infoUsuario
+        ? listaBase.filter((reg) => perteneceAlUsuario(reg, infoUsuario))
+        : [];
+
+      setRegistros(listaFiltrada);
+
+      const abierto = listaFiltrada.find(
+        (item) => item.estado === "En jornada" || item.estado === "En pausa"
+      );
+
+      if (abierto) {
+        setRegistroActivoId(String(abierto.id));
+        setHoraEntrada(abierto.entrada || null);
+        setPausaInicio(abierto.pausa_inicio || null);
+        setPausaAcumuladaSeg(abierto.pausa_segundos || 0);
+        setUbicacionActual(abierto.ubicacion || "Sin registrar");
+        setEstadoJornada(abierto.estado === "En pausa" ? "pausa" : "trabajando");
+      } else {
+        setRegistroActivoId(null);
+        setHoraEntrada(null);
+        setPausaInicio(null);
+        setPausaAcumuladaSeg(0);
+        setEstadoJornada("fuera");
+      }
+
       setCargando(false);
     }
 
@@ -208,9 +307,14 @@ export default function FichajesPage() {
     const hora = momento.toLocaleTimeString("es-ES", { hour12: false });
     const fecha = momento.toLocaleDateString("es-ES");
     const coords = await obtenerUbicacion();
-    const operarioTexto = nombreOperario.trim() || "Operario";
 
-    const nuevoPayload = {
+    const operarioTexto =
+      nombreOperario.trim() ||
+      usuarioSesion?.nombre ||
+      usuarioSesion?.email ||
+      "Operario";
+
+    const payloadConUsuario: Record<string, unknown> = {
       operario: operarioTexto,
       fecha,
       entrada: hora,
@@ -223,19 +327,35 @@ export default function FichajesPage() {
       estado: "En jornada",
     };
 
-    const { data, error } = await supabase
+    if (usuarioSesion?.id) {
+      payloadConUsuario.user_id = usuarioSesion.id;
+    }
+
+    let respuesta = await supabase
       .from("fichajes")
-      .insert(nuevoPayload)
+      .insert(payloadConUsuario)
       .select("*")
       .single();
 
-    if (error) {
-      setErrorCarga(`No se pudo registrar la entrada: ${error.message}`);
+    if (
+      respuesta.error &&
+      String(respuesta.error.message || "").toLowerCase().includes("user_id")
+    ) {
+      const { user_id: _omitido, ...payloadSinUserId } = payloadConUsuario;
+      respuesta = await supabase
+        .from("fichajes")
+        .insert(payloadSinUserId)
+        .select("*")
+        .single();
+    }
+
+    if (respuesta.error) {
+      setErrorCarga(`No se pudo registrar la entrada: ${respuesta.error.message}`);
       setProcesando(false);
       return;
     }
 
-    const creado = data as RegistroFichaje;
+    const creado = respuesta.data as RegistroFichaje;
     setRegistroActivoId(String(creado.id));
     setHoraEntrada(hora);
     setPausaInicio(null);
@@ -440,6 +560,9 @@ export default function FichajesPage() {
       })
     : "Cargando fecha...";
 
+  const esGestion =
+    usuarioSesion?.rol === "admin" || usuarioSesion?.rol === "jefe";
+
   return (
     <ModuloShell
       titulo="Control horario y fichajes"
@@ -543,18 +666,22 @@ export default function FichajesPage() {
                 Registro diario de jornada (Conservación obligatoria 4 años)
               </h2>
               <p className="text-xs text-[#686870] mt-0.5">
-                Registros sincronizados con Supabase, control de pausas y exportación CSV.
+                {esGestion
+                  ? "Registros sincronizados con Supabase, control de pausas y exportación CSV."
+                  : "Tus fichajes registrados en Supabase y control de pausas."}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={exportarCSV}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Exportar CSV
-            </button>
+            {esGestion && (
+              <button
+                type="button"
+                onClick={exportarCSV}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar CSV
+              </button>
+            )}
           </div>
 
           {errorCarga && (
@@ -570,10 +697,10 @@ export default function FichajesPage() {
           ) : registros.length === 0 ? (
             <div className="p-12 text-center space-y-1">
               <p className="text-xs font-semibold text-[#27272A]">
-                No hay fichajes registrados todavía
+                No hay fichajes registrados todavía para tu usuario
               </p>
               <p className="text-xs text-[#686870]">
-                Pulsa &ldquo;Fichar entrada&rdquo; para guardar el primer registro en Supabase.
+                Pulsa &ldquo;Fichar entrada&rdquo; para guardar tu primer registro en Supabase.
               </p>
             </div>
           ) : (
