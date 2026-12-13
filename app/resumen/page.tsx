@@ -140,7 +140,7 @@ export default function ResumenPage() {
       subtexto: "Datos en tiempo real",
       href: "/obras",
       icono: Shovel,
-      badgeClass: "bg-amber-100/80 text-amber-900 border-amber-300/80",
+      badgeClass: "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]",
     },
     {
       titulo: "Vehículos y maquinaria",
@@ -169,7 +169,7 @@ export default function ResumenPage() {
       subtexto: "Clientes y proveedores",
       href: "/clientes",
       icono: Users,
-      badgeClass: "bg-orange-50 text-orange-800 border-orange-200",
+      badgeClass: "bg-[#F9F8F5] text-orange-800 border-[#E6E4DD]",
     },
   ];
 
@@ -181,7 +181,7 @@ export default function ResumenPage() {
     >
       <div className="space-y-6">
         {/* Cabecera ejecutiva */}
-        <div className="bg-white/95 border border-stone-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white/95 border border-stone-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-stone-200 flex items-center justify-center text-[#6E5612] shrink-0">
               <Building2 className="w-5 h-5" />
@@ -209,7 +209,7 @@ export default function ResumenPage() {
               <Link
                 key={kpi.titulo}
                 href={kpi.href}
-                className="bg-white border border-stone-200 hover:border-[#E4C565] rounded-2xl p-5 flex flex-col justify-between transition shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]"
+                className="bg-white border border-stone-200 hover:border-[#E4C565] rounded-xl p-5 flex flex-col justify-between transition shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-xs font-semibold text-[#6E6242]">
@@ -239,7 +239,7 @@ export default function ResumenPage() {
         {/* Bloques inferiores */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Obras registradas */}
-          <div className="lg:col-span-2 bg-white border border-stone-200 rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+          <div className="lg:col-span-2 bg-white border border-stone-200 rounded-xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
             <div className="flex items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-[#8C6D1F]" />
@@ -290,7 +290,7 @@ export default function ResumenPage() {
                       </div>
                       {obra.estado && (
                         <span
-                          className={`self-start sm:self-auto px-2.5 py-1 rounded-full text-xs font-medium border ${badgeEstadoObra(
+                          className={`self-start sm:self-auto px-2.5 py-1 rounded-lg text-xs font-medium border ${badgeEstadoObra(
                             obra.estado
                           )}`}
                         >
@@ -305,7 +305,7 @@ export default function ResumenPage() {
           </div>
 
           {/* Resumen de flota */}
-          <div className="bg-white border border-stone-200 rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+          <div className="bg-white border border-stone-200 rounded-xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h3 className="text-sm font-semibold text-[#292524]">
                 Estado de flota
@@ -339,7 +339,7 @@ export default function ResumenPage() {
                     className="flex items-center justify-between text-[#57503E] pb-2.5 border-b border-[#F8F0D4] last:border-b-0 last:pb-0"
                   >
                     <span>{categoria}</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-stone-50 border border-[#F2DF99] text-[#292524] font-semibold text-xs">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-stone-50 border border-[#F2DF99] text-[#292524] font-semibold text-xs">
                       {cantidad}
                     </span>
                   </div>
@@ -352,4 +352,7 @@ export default function ResumenPage() {
     </ModuloShell>
   );
 }
+
+
+
 

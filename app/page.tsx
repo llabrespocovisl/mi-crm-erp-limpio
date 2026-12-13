@@ -84,7 +84,7 @@ export default function PaginaInicioSesion() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] px-4">
-      <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl shadow-xl p-8 space-y-6">
+      <div className="w-full max-w-md bg-white border border-stone-200 rounded-xl shadow-xs p-8 space-y-6">
         <div className="flex flex-col items-center space-y-2 text-center">
           <img
             src="/LOGO.png"
@@ -155,3 +155,4 @@ export default function PaginaInicioSesion() {
     </div>
   );
 }
+

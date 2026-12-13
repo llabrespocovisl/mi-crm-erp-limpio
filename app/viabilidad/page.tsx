@@ -516,7 +516,7 @@ function EsquemaRentabilidad({
   const urlPestana = `/viabilidad?seleccion=${encodeURIComponent(fila.codigo)}`;
 
   return (
-    <div className="bg-white border border-amber-200 rounded-2xl p-5 shadow-sm space-y-4 text-xs tabular-nums">
+    <div className="bg-white border border-[#E5E3DC] rounded-xl p-5 shadow-none space-y-4 text-xs tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F3E8C2] pb-3">
         <div>
           <p className="text-sm font-bold text-[#292524]">{fila.titulo}</p>
@@ -581,7 +581,7 @@ function EsquemaRentabilidad({
             onClick={() =>
               onSimular(fila.id, Number(fila.facturacionObjetivo15.toFixed(2)))
             }
-            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100/80 border border-amber-200 text-[#292524] font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[#F9F8F5] hover:bg-[#F9F8F5] border border-[#E5E3DC] text-[#292524] font-semibold cursor-pointer"
           >
             Simular objetivo 15% ({formatearEuros(fila.facturacionObjetivo15)})
           </button>
@@ -605,15 +605,15 @@ function EsquemaRentabilidad({
             </strong>
           </span>
         </div>
-        <div className="w-full h-2.5 rounded-full bg-sky-100 overflow-hidden">
+        <div className="w-full h-2.5 rounded-lg bg-sky-100 overflow-hidden">
           <div
-            className="h-full bg-sky-700 rounded-full"
+            className="h-full bg-sky-700 rounded-lg"
             style={{ width: `${pctCoste}%` }}
           />
         </div>
-        <div className="w-full h-2.5 rounded-full bg-amber-100 overflow-hidden">
+        <div className="w-full h-2.5 rounded-lg bg-[#F9F8F5] overflow-hidden">
           <div
-            className={`h-full rounded-full ${
+            className={`h-full rounded-lg ${
               fila.beneficio >= 0 ? "bg-emerald-600" : "bg-rose-600"
             }`}
             style={{ width: `${pctFact}%` }}
@@ -1311,7 +1311,7 @@ export default function ViabilidadPage() {
                 }}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                   activa
-                    ? "bg-amber-50 border-amber-200 text-[#292524]"
+                    ? "bg-[#F9F8F5] border-[#E5E3DC] text-[#292524]"
                     : "bg-white border-stone-200 text-[#6E6242] hover:bg-white"
                 }`}
               >
@@ -1327,7 +1327,7 @@ export default function ViabilidadPage() {
 
         {/* Totales generales sumados */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white border border-stone-200 rounded-2xl p-3.5">
+          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
             <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
               Horas totales albaranes
             </p>
@@ -1336,7 +1336,7 @@ export default function ViabilidadPage() {
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-2xl p-3.5">
+          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
             <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
               Coste total sumado
             </p>
@@ -1345,7 +1345,7 @@ export default function ViabilidadPage() {
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-2xl p-3.5">
+          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
             <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
               Beneficio sumado
             </p>
@@ -1354,7 +1354,7 @@ export default function ViabilidadPage() {
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-2xl p-3.5">
+          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
             <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
               Margen
             </p>
@@ -1372,7 +1372,7 @@ export default function ViabilidadPage() {
         </div>
 
         {/* Barra de filtros y modo de vista */}
-        <div className="bg-white/95 border border-stone-200 rounded-2xl p-4 space-y-3">
+        <div className="bg-white/95 border border-stone-200 rounded-xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <span className="text-xs text-[#6E6242]">
               {filasCalculadas.length} registros · {resumen.horas}h ·{" "}
@@ -1387,7 +1387,7 @@ export default function ViabilidadPage() {
                   onClick={() => setVista("resumen")}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     vista === "resumen"
-                      ? "bg-amber-50 text-[#292524]"
+                      ? "bg-[#F9F8F5] text-[#292524]"
                       : "text-[#6E6242] hover:text-[#292524]"
                   }`}
                 >
@@ -1399,7 +1399,7 @@ export default function ViabilidadPage() {
                   onClick={() => setVista("tabla")}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     vista === "tabla"
-                      ? "bg-amber-50 text-[#292524]"
+                      ? "bg-[#F9F8F5] text-[#292524]"
                       : "text-[#6E6242] hover:text-[#292524]"
                   }`}
                 >
@@ -1412,7 +1412,7 @@ export default function ViabilidadPage() {
                 <button
                   type="button"
                   onClick={abrirNuevo}
-                  className="inline-flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 bg-[#F9F8F5] hover:bg-[#F9F8F5] text-[#292524] border border-[#E5E3DC] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Nueva obra
@@ -1470,7 +1470,7 @@ export default function ViabilidadPage() {
                   onClick={() => setFiltroMargen(clave)}
                   className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
                     filtroMargen === clave
-                      ? "bg-amber-50 border-amber-200 text-[#292524]"
+                      ? "bg-[#F9F8F5] border-[#E5E3DC] text-[#292524]"
                       : "bg-white border-stone-200 text-[#6E6242] hover:bg-stone-50"
                   }`}
                 >
@@ -1490,7 +1490,7 @@ export default function ViabilidadPage() {
         </div>
 
         {avisoTabla && (
-          <div className="bg-amber-50/90 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-xs">
+          <div className="bg-[#F9F8F5] border border-[#E5E3DC] text-[#4A4842] rounded-xl px-4 py-3 text-xs">
             {avisoTabla}
           </div>
         )}
@@ -1523,11 +1523,11 @@ export default function ViabilidadPage() {
         )}
 
         {cargando ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-xs text-[#786E54]">
+          <div className="bg-white border border-stone-200 rounded-xl p-10 text-center text-xs text-[#786E54]">
             Cargando datos...
           </div>
         ) : filasCalculadas.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center space-y-1">
+          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center space-y-1">
             <p className="text-xs font-semibold text-[#3F3A2C]">
               No hay registros en esta pestaña con el filtro actual
             </p>
@@ -1545,10 +1545,10 @@ export default function ViabilidadPage() {
                   onClick={() =>
                     setSeleccionadaId(activa ? null : f.id)
                   }
-                  className={`bg-white border rounded-2xl p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
+                  className={`bg-white border rounded-xl p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
                     activa
-                      ? "border-amber-200 ring-1 ring-[#DEC97B] bg-white"
-                      : "border-stone-200 hover:border-amber-200"
+                      ? "border-[#E5E3DC] ring-1 ring-[#DEC97B] bg-white"
+                      : "border-stone-200 hover:border-[#E5E3DC]"
                   }`}
                 >
                   <div className="space-y-2.5">
@@ -1651,7 +1651,7 @@ export default function ViabilidadPage() {
             })}
           </div>
         ) : (
-          <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
+          <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
@@ -1771,7 +1771,7 @@ export default function ViabilidadPage() {
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-stone-50 border-t-2 border-amber-200 font-bold text-[#292524] whitespace-nowrap">
+                  <tr className="bg-stone-50 border-t-2 border-[#E5E3DC] font-bold text-[#292524] whitespace-nowrap">
                     <td className="py-3 px-3" colSpan={3}>
                       TOTALES SUMADOS ({filasCalculadas.length})
                     </td>
@@ -1860,7 +1860,7 @@ export default function ViabilidadPage() {
       {/* Modal crear/editar obra */}
       {modalAbierto && (
         <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
-          <div className="bg-white border border-stone-200 rounded-2xl w-full max-w-lg p-6 shadow-xl space-y-4">
+          <div className="bg-white border border-stone-200 rounded-xl w-full max-w-lg p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#292524]">
                 {editandoId ? "Editar obra" : "Nueva obra"}
@@ -2040,7 +2040,7 @@ export default function ViabilidadPage() {
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200 text-[#292524] font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-[#F9F8F5] hover:bg-[#F9F8F5] border border-[#E5E3DC] text-[#292524] font-semibold cursor-pointer disabled:opacity-60"
                 >
                   {guardando ? "Guardando..." : "Guardar"}
                 </button>
@@ -2052,3 +2052,6 @@ export default function ViabilidadPage() {
     </ModuloShell>
   );
 }
+
+
+

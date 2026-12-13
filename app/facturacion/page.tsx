@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -12,10 +13,85 @@ import {
   Euro,
 } from "lucide-react";
 
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+});
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
+
+interface ApartadoConfig {
+  titulo: string;
+  descripcion: string;
+  href: string;
+  contador: string;
+  icono: React.ComponentType<{ className?: string }>;
+  badgeClass: string;
+  cardGradiente: string;
+  sombraReposo: string;
+  sombraHover: string;
+  enlaceClass: string;
+}
+
+function TarjetaApartadoFlotante({ item }: { item: ApartadoConfig }) {
+  const [flotando, setFlotando] = useState(false);
+  const Icono = item.icono;
+
+  return (
+    <Link
+      href={item.href}
+      onMouseEnter={() => setFlotando(true)}
+      onMouseLeave={() => setFlotando(false)}
+      style={{
+        boxShadow: flotando ? item.sombraHover : item.sombraReposo,
+      }}
+      className={`bg-gradient-to-br ${item.cardGradiente} rounded-[36px] p-6 flex flex-col justify-between gap-5 transition-all duration-200 group ${
+        flotando ? "-translate-y-1.5 scale-[1.015]" : "translate-y-0 scale-100"
+      }`}
+    >
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            style={{
+              boxShadow:
+                "0 8px 18px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
+            }}
+            className={`p-3 rounded-full transition-transform duration-200 ${
+              flotando ? "scale-110" : "scale-100"
+            } ${item.badgeClass}`}
+          >
+            <Icono className="w-4 h-4" />
+          </span>
+          <span className="px-3.5 py-1 rounded-full text-xs font-medium bg-white/90 text-slate-700 tabular-nums shadow-[0_6px_14px_-6px_rgba(15,23,42,0.12)]">
+            {item.contador}
+          </span>
+        </div>
+
+        <div>
+          <h4 className="text-sm font-medium text-slate-800 tracking-[-0.01em] group-hover:text-indigo-700 transition-colors">
+            {item.titulo}
+          </h4>
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+            {item.descripcion}
+          </p>
+        </div>
+      </div>
+
+      <div
+        className={`pt-3 flex items-center justify-between text-xs font-medium ${item.enlaceClass}`}
+      >
+        <span>Abrir apartado</span>
+        <span className="w-7 h-7 rounded-full bg-white/85 flex items-center justify-center transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+          <ArrowUpRight className="w-4 h-4" />
+        </span>
+      </div>
+    </Link>
+  );
+}
 
 export default function FacturacionHomePage() {
   const [cargando, setCargando] = useState(true);
@@ -23,6 +99,7 @@ export default function FacturacionHomePage() {
   const [totalPresupuestos, setTotalPresupuestos] = useState<number>(0);
   const [totalAlbaranes, setTotalAlbaranes] = useState<number>(0);
   const [importeFacturado, setImporteFacturado] = useState<number>(0);
+  const [flotandoResumen, setFlotandoResumen] = useState(false);
 
   useEffect(() => {
     let activo = true;
@@ -43,7 +120,8 @@ export default function FacturacionHomePage() {
         setTotalFacturas(rows.length);
         const suma = rows.reduce((acc, item) => {
           const raw = item.total ?? item.importe ?? item.monto ?? 0;
-          const num = typeof raw === "number" ? raw : Number(String(raw).replace(",", "."));
+          const num =
+            typeof raw === "number" ? raw : Number(String(raw).replace(",", "."));
           return acc + (Number.isFinite(num) ? num : 0);
         }, 0);
         setImporteFacturado(suma);
@@ -74,30 +152,51 @@ export default function FacturacionHomePage() {
     };
   }, []);
 
-  const apartados = [
+  const apartados: ApartadoConfig[] = [
     {
       titulo: "Facturas",
-      descripcion: "Emisión, control de cobros, importes y estados de facturas.",
+      descripcion:
+        "Emisión, control de cobros, importes y estados de facturas.",
       href: "/facturacion/facturas",
       contador: cargando ? "—" : `${totalFacturas} registros`,
       icono: FileText,
-      badgeClass: "bg-amber-100/80 text-amber-900 border-amber-300/80",
+      badgeClass: "bg-indigo-100 text-indigo-700",
+      cardGradiente: "from-indigo-50/90 via-white to-white",
+      sombraReposo:
+        "0 24px 48px -12px rgba(79, 70, 229, 0.28), 0 10px 22px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      sombraHover:
+        "0 34px 64px -10px rgba(79, 70, 229, 0.42), 0 18px 32px -6px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      enlaceClass: "text-indigo-700",
     },
     {
       titulo: "Presupuestos",
-      descripcion: "Ofertas, valoraciones de obra o transporte y seguimiento comercial.",
+      descripcion:
+        "Ofertas, valoraciones de obra o transporte y seguimiento comercial.",
       href: "/facturacion/presupuestos",
       contador: cargando ? "—" : `${totalPresupuestos} registros`,
       icono: FileSpreadsheet,
-      badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
+      badgeClass: "bg-sky-100 text-sky-700",
+      cardGradiente: "from-sky-50/90 via-white to-white",
+      sombraReposo:
+        "0 24px 48px -12px rgba(2, 132, 199, 0.28), 0 10px 22px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      sombraHover:
+        "0 34px 64px -10px rgba(2, 132, 199, 0.42), 0 18px 32px -6px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      enlaceClass: "text-sky-700",
     },
     {
       titulo: "Albaranes",
-      descripcion: "Justificantes de entrega, viajes, materiales y pesajes vinculados.",
+      descripcion:
+        "Justificantes de entrega, viajes, materiales y pesajes vinculados.",
       href: "/facturacion/albaranes",
       contador: cargando ? "—" : `${totalAlbaranes} registros`,
       icono: ClipboardCheck,
-      badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+      badgeClass: "bg-emerald-100 text-emerald-700",
+      cardGradiente: "from-emerald-50/90 via-white to-white",
+      sombraReposo:
+        "0 24px 48px -12px rgba(5, 150, 105, 0.26), 0 10px 22px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      sombraHover:
+        "0 34px 64px -10px rgba(5, 150, 105, 0.40), 0 18px 32px -6px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 1)",
+      enlaceClass: "text-emerald-700",
     },
   ];
 
@@ -107,27 +206,56 @@ export default function FacturacionHomePage() {
       descripcion="Gestión centralizada de facturas, presupuestos y albaranes de facturación."
       soloOperarioPermitido={false}
     >
-      <div className="space-y-6">
-        <div className="bg-white/95 border border-stone-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-stone-200 flex items-center justify-center text-[#6E5612] shrink-0">
+      <div
+        className={`${plusJakarta.className} font-normal space-y-6 overflow-x-hidden`}
+      >
+        <div
+          onMouseEnter={() => setFlotandoResumen(true)}
+          onMouseLeave={() => setFlotandoResumen(false)}
+          style={{
+            boxShadow: flotandoResumen
+              ? "0 34px 64px -10px rgba(225, 29, 72, 0.32), 0 18px 32px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1)"
+              : "0 24px 48px -12px rgba(225, 29, 72, 0.22), 0 10px 22px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+          }}
+          className={`bg-gradient-to-br from-rose-50/85 via-white to-indigo-50/60 rounded-[36px] p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-200 ${
+            flotandoResumen
+              ? "-translate-y-1 scale-[1.01]"
+              : "translate-y-0 scale-100"
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <span
+              style={{
+                boxShadow:
+                  "0 8px 18px -6px rgba(225, 29, 72, 0.34), inset 0 1px 0 rgba(255,255,255,0.85)",
+              }}
+              className={`w-11 h-11 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                flotandoResumen ? "scale-110" : "scale-100"
+              }`}
+            >
               <Euro className="w-5 h-5" />
-            </div>
+            </span>
             <div>
-              <h3 className="text-base font-semibold text-[#292524]">
+              <h3 className="text-sm font-medium text-slate-800 tracking-[-0.01em]">
                 Volumen facturado registrado
               </h3>
-              <p className="text-xs text-[#6E6242] mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Accede a cada apartado para consultar o gestionar sus documentos.
               </p>
             </div>
           </div>
 
-          <div className="px-4 py-2 rounded-xl bg-stone-50 border border-[#EBD282] text-right">
-            <span className="block text-xs uppercase tracking-wider text-[#786E54] font-semibold">
+          <div
+            style={{
+              boxShadow:
+                "0 12px 26px -10px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255,255,255,0.95)",
+            }}
+            className="px-5 py-3 rounded-[28px] bg-white/95 text-right shrink-0"
+          >
+            <span className="block text-[11px] uppercase tracking-wider text-slate-400 font-medium">
               Total acumulado
             </span>
-            <span className="text-base font-bold text-[#292524]">
+            <span className="text-base font-medium text-slate-800 tabular-nums">
               {cargando
                 ? "—"
                 : `${importeFacturado.toLocaleString("es-ES", {
@@ -139,46 +267,11 @@ export default function FacturacionHomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {apartados.map((item) => {
-            const Icono = item.icono;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="bg-white border border-stone-200 hover:border-[#E3BE49] rounded-2xl p-6 flex flex-col justify-between gap-4 transition shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`p-2.5 rounded-xl border ${item.badgeClass}`}
-                    >
-                      <Icono className="w-4 h-4" />
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-stone-200 text-[#5C533D]">
-                      {item.contador}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h4 className="text-sm font-semibold text-[#292524]">
-                      {item.titulo}
-                    </h4>
-                    <p className="text-xs text-[#6E6242] mt-1">
-                      {item.descripcion}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-[#F8F0D4] flex items-center justify-between text-xs font-semibold text-[#6E5612]">
-                  <span>Abrir apartado</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </div>
-              </Link>
-            );
-          })}
+          {apartados.map((item) => (
+            <TarjetaApartadoFlotante key={item.href} item={item} />
+          ))}
         </div>
       </div>
     </ModuloShell>
   );
 }
-

@@ -566,11 +566,11 @@ export default function ObrasPage() {
 
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border ${
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold uppercase tracking-wider border ${
                     obraSeleccionada.estado === "activa"
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : obraSeleccionada.estado === "pausada"
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      ? "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]"
                       : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200"
                   }`}
                 >
@@ -591,7 +591,7 @@ export default function ObrasPage() {
             </div>
 
             {/* Cabecera resumen de la obra */}
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-5">
+            <div className="bg-white p-6 rounded-xl border border-stone-200 space-y-5">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-mono font-bold text-[#7A7A82]">
@@ -656,7 +656,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 1: Datos generales y edición total (admin) */}
             {pestanaDetalle === "resumen" && (
-              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-5">
+              <div className="bg-white p-6 rounded-xl border border-stone-200 space-y-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-[#27272A] uppercase tracking-wider">
                     Parámetros de la obra
@@ -853,7 +853,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 2: Albaranes y partes vinculados */}
             {pestanaDetalle === "albaranes" && (
-              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
+              <div className="bg-white p-6 rounded-xl border border-stone-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-bold text-[#27272A]">
@@ -906,7 +906,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 3: Horas e imputaciones */}
             {pestanaDetalle === "horas" && (
-              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
+              <div className="bg-white p-6 rounded-xl border border-stone-200 space-y-4">
                 <h3 className="text-sm font-bold text-[#27272A]">
                   Horas e imputaciones de la obra
                 </h3>
@@ -943,7 +943,7 @@ export default function ObrasPage() {
               const totalGastos = gastosObra.reduce((acc, g) => acc + g.importe, 0);
               const margenEstimado = obraSeleccionada.presupuesto - totalGastos;
               return (
-                <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
+                <div className="bg-white p-6 rounded-xl border border-stone-200 space-y-4">
                   <h3 className="text-sm font-bold text-[#27272A]">
                     Facturación, costes y margen
                   </h3>
@@ -1032,7 +1032,7 @@ export default function ObrasPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
+              <div className="bg-white p-5 rounded-xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Activas
@@ -1046,7 +1046,7 @@ export default function ObrasPage() {
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
+              <div className="bg-white p-5 rounded-xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Finalizadas
@@ -1060,7 +1060,7 @@ export default function ObrasPage() {
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
+              <div className="bg-white p-5 rounded-xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Presupuesto activo
@@ -1079,7 +1079,7 @@ export default function ObrasPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-stone-200">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-stone-200">
               <div className="flex flex-wrap items-center gap-2">
                 {(["todas", "activa", "pausada", "finalizada"] as const).map(
                   (estado) => (
@@ -1112,12 +1112,12 @@ export default function ObrasPage() {
             </div>
 
             {cargando ? (
-              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-xs text-[#686870]">
+              <div className="bg-white rounded-xl border border-stone-200 p-10 text-center text-xs text-[#686870]">
                 Cargando obras...
               </div>
             ) : obrasFiltradas.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center mx-auto text-[#7D6A2A]">
+              <div className="bg-white rounded-xl border border-stone-200 p-12 text-center space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center mx-auto text-[#7D6A2A]">
                   <Building2 className="w-6 h-6" />
                 </div>
                 <div className="space-y-1">
@@ -1148,14 +1148,14 @@ export default function ObrasPage() {
                     obra.estado === "activa"
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : obra.estado === "pausada"
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      ? "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]"
                       : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200";
 
                   return (
                     <div
                       key={obra.id}
                       onClick={() => abrirDetalleObra(obra, "resumen")}
-                      className="bg-white rounded-2xl border border-stone-200 p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
+                      className="bg-white rounded-xl border border-stone-200 p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
@@ -1169,7 +1169,7 @@ export default function ObrasPage() {
                           </div>
 
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${badgeClases}`}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${badgeClases}`}
                           >
                             {obra.estado}
                           </span>
@@ -1230,7 +1230,7 @@ export default function ObrasPage() {
         {/* Modal para registrar nueva obra */}
         {modalAbierto && puedeEditarTodo && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-stone-200">
+            <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-5 shadow-xs border border-stone-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-[#27272A]">
                   Registrar nueva obra
@@ -1385,3 +1385,6 @@ export default function ObrasPage() {
     </ModuloShell>
   );
 }
+
+
+

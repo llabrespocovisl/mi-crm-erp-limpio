@@ -24,7 +24,7 @@ interface Gasto {
 function estiloCategoriaGasto(categoria: string | null | undefined) {
   const texto = (categoria || "").toLowerCase();
   if (texto.includes("mantenimiento") || texto.includes("taller") || texto.includes("reparación") || texto.includes("reparacion")) {
-    return "bg-amber-100/80 text-amber-900 border-amber-300/80";
+    return "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]";
   }
   if (texto.includes("neumático") || texto.includes("neumatico") || texto.includes("recambio") || texto.includes("pieza")) {
     return "bg-sky-50/90 text-sky-800 border-sky-200/80";
@@ -130,7 +130,7 @@ export default function GastosPage() {
       soloOperarioPermitido={false}
     >
       <div className="space-y-5">
-        <div className="bg-white/95 border border-stone-200 rounded-2xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white/95 border border-stone-200 rounded-xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-[#6E6242]">
               <Euro className="w-4 h-4 text-[#8C6D1F]" />
@@ -139,7 +139,7 @@ export default function GastosPage() {
 
             <button
               type="button"
-              className="inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 bg-[#F9F8F5] hover:bg-[#F9F8F5] text-[#292524] border border-[#E5E3DC] px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Nuevo gasto
@@ -153,12 +153,12 @@ export default function GastosPage() {
               placeholder="Buscar por concepto, categoría o importe..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
+              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#E5E3DC]"
             />
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white border border-stone-200 rounded-xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
           {cargando ? (
             <div className="p-10 text-center text-xs text-[#786E54]">
               Cargando gastos desde Supabase...
@@ -197,7 +197,7 @@ export default function GastosPage() {
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E6242]">
                         {g.categoria && (
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium ${estiloCategoriaGasto(
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-medium ${estiloCategoriaGasto(
                               g.categoria
                             )}`}
                           >
@@ -231,4 +231,7 @@ export default function GastosPage() {
     </ModuloShell>
   );
 }
+
+
+
 

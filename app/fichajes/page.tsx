@@ -570,9 +570,9 @@ export default function FichajesPage() {
       soloOperarioPermitido={true}
     >
       <div className="space-y-5">
-        <div className="bg-white border border-stone-200 rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col lg:flex-row items-center justify-between gap-6">
+        <div className="bg-white border border-stone-200 rounded-xl p-6 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col lg:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center lg:text-left w-full lg:w-auto">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E] text-xs font-medium">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E] text-xs font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Registro de jornada · Art. 34.9 Estatuto de los Trabajadores</span>
             </div>
@@ -628,7 +628,7 @@ export default function FichajesPage() {
                   onClick={handlePausarReanudar}
                   className={`inline-flex items-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer disabled:opacity-60 ${
                     estadoJornada === "pausa"
-                      ? "bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border-amber-200"
+                      ? "bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border-[#E5E3DC]"
                       : "bg-[#FCF9EE] hover:bg-[#F7F1DC] text-[#5C4D1E] border-[#E5D6A3]"
                   }`}
                 >
@@ -659,7 +659,7 @@ export default function FichajesPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200 rounded-2xl shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] overflow-hidden">
+        <div className="bg-white border border-stone-200 rounded-xl shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] overflow-hidden">
           <div className="p-5 border-b border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-[#27272A]">
@@ -762,7 +762,7 @@ export default function FichajesPage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-medium border ${
                               estadoTexto === "En jornada"
                                 ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/80"
                                 : estadoTexto === "En pausa"
@@ -790,3 +790,6 @@ export default function FichajesPage() {
     </ModuloShell>
   );
 }
+
+
+

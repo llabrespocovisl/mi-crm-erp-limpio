@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import ModuloShell from "../../components/ModuloShell";
@@ -18,6 +19,12 @@ import {
   Pencil,
   Save,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+});
 
 type EstadoPresupuesto = "Pendiente" | "Aceptado" | "Rechazado";
 
@@ -53,6 +60,41 @@ const supabase =
     : null;
 
 const STORAGE_FACTURAS_KEY = "llabres_facturas_locales_v2";
+
+const INPUT_REDONDEADO =
+  "w-full text-[13px] font-normal px-4 py-3 rounded-full bg-slate-50 hover:bg-white focus:bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_5px_rgba(15,23,42,0.06),0_12px_24px_-12px_rgba(79,70,229,0.22)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all";
+
+const TEMAS_FILA = [
+  {
+    brillo: "from-indigo-50/90 via-white to-white",
+    reposo:
+      "0 18px 36px -12px rgba(79, 70, 229, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    hover:
+      "0 28px 50px -10px rgba(79, 70, 229, 0.34), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+  },
+  {
+    brillo: "from-sky-50/90 via-white to-white",
+    reposo:
+      "0 18px 36px -12px rgba(2, 132, 199, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    hover:
+      "0 28px 50px -10px rgba(2, 132, 199, 0.34), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+  },
+  {
+    brillo: "from-emerald-50/90 via-white to-white",
+    reposo:
+      "0 18px 36px -12px rgba(5, 150, 105, 0.20), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    hover:
+      "0 28px 50px -10px rgba(5, 150, 105, 0.32), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+  },
+];
+
+function obtenerTemaFila(id: string) {
+  let suma = 0;
+  for (let i = 0; i < id.length; i++) {
+    suma += id.charCodeAt(i);
+  }
+  return TEMAS_FILA[suma % TEMAS_FILA.length];
+}
 
 function fechaActualClienteISO(): string {
   if (typeof window === "undefined") return "";
@@ -161,6 +203,113 @@ async function generarPdfPresupuesto(p: PresupuestoItem) {
   doc.text(`Total: ${fmtEuro(p.total)}`, 192, y + 13, { align: "right" });
 
   doc.save(`${p.numero.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`);
+}
+
+function FilaPresupuestoFlotante({
+  p,
+  onEditar,
+  onPdf,
+  onConvertir,
+  onEliminar,
+}: {
+  p: PresupuestoItem;
+  onEditar: () => void;
+  onPdf: () => void;
+  onConvertir: () => void;
+  onEliminar: () => void;
+}) {
+  const [flotando, setFlotando] = useState(false);
+  const tema = obtenerTemaFila(p.id);
+
+  const estadoClass =
+    p.estado === "Aceptado"
+      ? "bg-emerald-100 text-emerald-700"
+      : p.estado === "Rechazado"
+      ? "bg-rose-100 text-rose-700"
+      : "bg-amber-100 text-amber-800";
+
+  return (
+    <tr
+      onMouseEnter={() => setFlotando(true)}
+      onMouseLeave={() => setFlotando(false)}
+      style={{
+        boxShadow: flotando ? tema.hover : tema.reposo,
+      }}
+      className={`bg-gradient-to-r ${tema.brillo} transition-all duration-200 ${
+        flotando ? "-translate-y-1 scale-[1.005]" : "translate-y-0 scale-100"
+      }`}
+    >
+      <td className="py-3.5 pl-4 pr-3 rounded-l-full font-medium text-slate-800 whitespace-nowrap">
+        {p.numero}
+      </td>
+      <td className="py-3.5 px-3 text-slate-600 whitespace-nowrap">{p.fecha}</td>
+      <td className="py-3.5 px-3 font-medium text-slate-800">{p.cliente}</td>
+      <td className="py-3.5 px-3 text-slate-600">{p.obra || "—"}</td>
+      <td className="py-3.5 px-3 whitespace-nowrap">
+        <span
+          className={`px-3 py-1 rounded-full text-[11px] font-medium ${estadoClass}`}
+        >
+          {p.estado}
+        </span>
+      </td>
+      <td className="py-3.5 px-3 text-right text-slate-600 whitespace-nowrap">
+        {fmtEuro(p.base)}
+      </td>
+      <td className="py-3.5 px-3 text-right font-medium text-slate-800 whitespace-nowrap">
+        {fmtEuro(p.total)}
+      </td>
+      <td className="py-3.5 pl-2 pr-4 rounded-r-full text-right whitespace-nowrap space-x-1.5">
+        <button
+          type="button"
+          onClick={onEditar}
+          style={{
+            boxShadow:
+              "0 6px 14px -6px rgba(217, 119, 6, 0.30), inset 0 1px 0 rgba(255,255,255,0.85)",
+          }}
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200/80 hover:-translate-y-0.5 text-[11px] font-medium transition-all cursor-pointer"
+        >
+          <Pencil className="w-3 h-3" />
+          <span>Editar</span>
+        </button>
+        <button
+          type="button"
+          onClick={onPdf}
+          style={{
+            boxShadow:
+              "0 6px 14px -6px rgba(79, 70, 229, 0.30), inset 0 1px 0 rgba(255,255,255,0.85)",
+          }}
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-[11px] font-medium transition-all cursor-pointer"
+        >
+          <Download className="w-3 h-3" />
+          <span>PDF</span>
+        </button>
+        <button
+          type="button"
+          onClick={onConvertir}
+          style={{
+            boxShadow:
+              "0 6px 14px -6px rgba(5, 150, 105, 0.30), inset 0 1px 0 rgba(255,255,255,0.85)",
+          }}
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 hover:-translate-y-0.5 text-[11px] font-medium transition-all cursor-pointer"
+        >
+          <ArrowRightCircle className="w-3 h-3" />
+          <span>A factura</span>
+        </button>
+        <button
+          type="button"
+          onClick={onEliminar}
+          style={{
+            boxShadow:
+              "0 6px 14px -6px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+          }}
+          className="w-7 h-7 rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200/80 hover:-translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center"
+          title="Borrar"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </td>
+    </tr>
+  );
 }
 
 export default function PresupuestosPage() {
@@ -485,13 +634,21 @@ export default function PresupuestosPage() {
       titulo="Presupuestos"
       descripcion="Crea y edita presupuestos con precios, IVA y totales, expórtalos en PDF con LOGO.png y conviértelos a factura."
     >
-      <div className="space-y-6">
+      <div
+        className={`${plusJakarta.className} font-normal space-y-6 overflow-x-hidden`}
+      >
         {aviso && (
           <div
-            className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs border ${
+            style={{
+              boxShadow:
+                aviso.tipo === "ok"
+                  ? "0 14px 28px -10px rgba(5, 150, 105, 0.26)"
+                  : "0 14px 28px -10px rgba(225, 29, 72, 0.26)",
+            }}
+            className={`flex items-center gap-2 px-5 py-3.5 rounded-full text-xs font-medium ${
               aviso.tipo === "ok"
-                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                : "bg-rose-50 text-rose-700 border-rose-200"
+                ? "bg-emerald-50 text-emerald-800"
+                : "bg-rose-50 text-rose-700"
             }`}
           >
             {aviso.tipo === "ok" ? (
@@ -505,21 +662,32 @@ export default function PresupuestosPage() {
 
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
+            <div
+              style={{
+                boxShadow:
+                  "0 22px 46px -12px rgba(79, 70, 229, 0.22), 0 8px 20px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+              }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75 p-4 rounded-[36px]"
+            >
               <button
                 type="button"
                 onClick={() => {
                   setVistaActiva("listado");
                   setEditandoId(null);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-stone-200 text-xs font-semibold text-[#27272A] cursor-pointer"
+                style={{
+                  boxShadow: "0 8px 18px -6px rgba(15, 23, 42, 0.14)",
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 hover:-translate-y-0.5 text-xs font-medium text-slate-700 transition-all cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado</span>
               </button>
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-[#7D6A2A]" />
-                <span className="text-xs font-bold text-[#27272A]">
+              <div className="flex items-center gap-2.5 pr-2">
+                <span className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </span>
+                <span className="text-xs font-medium text-slate-800">
                   {editandoId
                     ? `Editando presupuesto ${numero}`
                     : "Nuevo presupuesto"}
@@ -531,69 +699,83 @@ export default function PresupuestosPage() {
               onSubmit={(e) => {
                 void handleGuardarPresupuesto(e);
               }}
-              className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4"
+              style={{
+                boxShadow:
+                  "0 26px 54px -14px rgba(79, 70, 229, 0.24), 0 12px 24px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
+              }}
+              className="bg-gradient-to-br from-white via-white to-indigo-50/50 rounded-[36px] p-6 sm:p-8 space-y-5"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-indigo-700 pl-3">
                     Nº Presupuesto
                   </label>
                   <input
                     type="text"
                     value={numero}
                     onChange={(e) => setNumero(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={INPUT_REDONDEADO}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Cliente *</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                    Cliente *
+                  </label>
                   <input
                     type="text"
                     required
                     list="lista-clientes-pre"
                     value={cliente}
                     onChange={(e) => setCliente(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={INPUT_REDONDEADO}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Obra</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-sky-700 pl-3">
+                    Obra
+                  </label>
                   <input
                     type="text"
                     value={obra}
                     onChange={(e) => setObra(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={INPUT_REDONDEADO}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Fecha</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                    Fecha
+                  </label>
                   <input
                     type="date"
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={INPUT_REDONDEADO}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Validez</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-emerald-700 pl-3">
+                    Validez
+                  </label>
                   <input
                     type="text"
                     value={validez}
                     onChange={(e) => setValidez(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={INPUT_REDONDEADO}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Estado</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-amber-800 pl-3">
+                    Estado
+                  </label>
                   <select
                     value={estado}
                     onChange={(e) =>
                       setEstado(e.target.value as EstadoPresupuesto)
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                    className={`${INPUT_REDONDEADO} cursor-pointer`}
                   >
                     <option value="Pendiente">Pendiente</option>
                     <option value="Aceptado">Aceptado</option>
@@ -602,9 +784,11 @@ export default function PresupuestosPage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">Líneas</span>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-medium text-slate-800">
+                    Líneas
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -620,7 +804,11 @@ export default function PresupuestosPage() {
                         },
                       ])
                     }
-                    className="text-xs font-semibold underline cursor-pointer"
+                    style={{
+                      boxShadow:
+                        "0 8px 18px -6px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-xs font-medium text-indigo-700 transition-all cursor-pointer"
                   >
                     + Añadir línea
                   </button>
@@ -628,7 +816,7 @@ export default function PresupuestosPage() {
                 {lineas.map((l) => (
                   <div
                     key={l.id}
-                    className="grid grid-cols-12 gap-2 items-center"
+                    className="grid grid-cols-12 gap-2.5 items-center"
                   >
                     <input
                       type="text"
@@ -643,7 +831,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-12 sm:col-span-5 px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                      className={`col-span-12 sm:col-span-5 ${INPUT_REDONDEADO}`}
                     />
                     <input
                       type="number"
@@ -661,7 +849,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                      className={`col-span-3 sm:col-span-2 ${INPUT_REDONDEADO}`}
                     />
                     <input
                       type="number"
@@ -676,7 +864,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-4 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                      className={`col-span-4 sm:col-span-2 ${INPUT_REDONDEADO}`}
                     />
                     <input
                       type="number"
@@ -693,7 +881,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                      className={`col-span-3 sm:col-span-2 ${INPUT_REDONDEADO}`}
                     />
                     <div className="col-span-2 sm:col-span-1 text-right">
                       <button
@@ -706,7 +894,11 @@ export default function PresupuestosPage() {
                           )
                         }
                         title="Borrar línea"
-                        className="p-1 text-[#7A7A82] hover:text-rose-700 cursor-pointer"
+                        style={{
+                          boxShadow:
+                            "0 6px 14px -6px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+                        }}
+                        className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200/80 hover:-translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -715,31 +907,40 @@ export default function PresupuestosPage() {
                 ))}
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Notas</label>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-700 pl-3">
+                  Notas
+                </label>
                 <input
                   type="text"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                  className={INPUT_REDONDEADO}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#EFECE4]">
+              <div className="flex justify-end gap-2.5 pt-3">
                 <button
                   type="button"
                   onClick={() => {
                     setVistaActiva("listado");
                     setEditandoId(null);
                   }}
-                  className="px-4 py-2 text-xs font-semibold bg-[#F8F7F4] rounded-xl cursor-pointer"
+                  style={{
+                    boxShadow: "0 8px 18px -8px rgba(15, 23, 42, 0.16)",
+                  }}
+                  className="px-4 py-2.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 hover:-translate-y-0.5 text-slate-700 rounded-full transition-all cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#27272A] text-white rounded-xl cursor-pointer"
+                  style={{
+                    boxShadow:
+                      "0 12px 26px -8px rgba(79, 70, 229, 0.38), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 disabled:opacity-60 text-indigo-700 rounded-full transition-all cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   <span>
@@ -751,15 +952,21 @@ export default function PresupuestosPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
+            <div
+              style={{
+                boxShadow:
+                  "0 24px 48px -14px rgba(79, 70, 229, 0.22), 0 8px 20px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+              }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75 p-4 rounded-[36px]"
+            >
               <div className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500" />
                 <input
                   type="text"
                   placeholder="Buscar presupuesto, cliente u obra..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
+                  className="w-full pl-9 pr-4 py-2.5 text-xs bg-white rounded-full text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
                 />
               </div>
 
@@ -769,7 +976,11 @@ export default function PresupuestosPage() {
                   onClick={() => {
                     void cargarDatos();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FCFBF8] border border-stone-200 text-xs font-medium cursor-pointer"
+                  style={{
+                    boxShadow:
+                      "0 10px 22px -8px rgba(2, 132, 199, 0.32), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-100 hover:bg-sky-200/80 hover:-translate-y-0.5 text-sky-700 text-xs font-medium transition-all cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -779,7 +990,11 @@ export default function PresupuestosPage() {
                 <button
                   type="button"
                   onClick={() => abrirFormulario()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#27272A] text-white text-xs font-semibold cursor-pointer"
+                  style={{
+                    boxShadow:
+                      "0 12px 26px -8px rgba(225, 29, 72, 0.38), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-100 hover:bg-rose-200/80 hover:-translate-y-0.5 text-rose-700 text-xs font-medium transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Nuevo presupuesto</span>
@@ -787,88 +1002,52 @@ export default function PresupuestosPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto overflow-y-visible min-h-[260px]">
-              <table className="w-full text-xs text-left border-collapse tabular-nums">
+            <div className="overflow-x-auto px-1 pb-2 min-h-[260px]">
+              <table className="w-full text-xs text-left border-separate border-spacing-y-2.5 tabular-nums font-normal">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
-                    <th className="py-3 px-4">Número</th>
-                    <th className="py-3 px-4">Fecha</th>
-                    <th className="py-3 px-4">Cliente</th>
-                    <th className="py-3 px-4">Obra</th>
-                    <th className="py-3 px-4">Estado</th>
-                    <th className="py-3 px-4 text-right">Base</th>
-                    <th className="py-3 px-4 text-right">Total</th>
-                    <th className="py-3 px-4 text-right">Acciones</th>
+                  <tr className="text-slate-500 uppercase text-[10px]">
+                    <th className="py-2 pl-4 pr-3 font-medium">Número</th>
+                    <th className="py-2 px-3 font-medium">Fecha</th>
+                    <th className="py-2 px-3 font-medium">Cliente</th>
+                    <th className="py-2 px-3 font-medium">Obra</th>
+                    <th className="py-2 px-3 font-medium">Estado</th>
+                    <th className="py-2 px-3 text-right font-medium">Base</th>
+                    <th className="py-2 px-3 text-right font-medium">Total</th>
+                    <th className="py-2 pl-2 pr-4 text-right font-medium">
+                      Acciones
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1EFE9]">
+                <tbody>
                   {filtrados.length === 0 ? (
                     <tr>
                       <td
                         colSpan={8}
-                        className="py-8 px-4 text-center text-[#686870]"
+                        style={{
+                          boxShadow:
+                            "0 24px 46px -14px rgba(79, 70, 229, 0.22)",
+                        }}
+                        className="py-10 px-4 text-center text-slate-400 bg-white rounded-[36px]"
                       >
                         No hay presupuestos todavía.
                       </td>
                     </tr>
                   ) : (
                     filtrados.map((p) => (
-                      <tr key={p.id} className="hover:bg-[#FCFBF8]">
-                        <td className="py-3 px-4 font-semibold text-[#27272A]">
-                          {p.numero}
-                        </td>
-                        <td className="py-3 px-4 text-[#5A5A62]">{p.fecha}</td>
-                        <td className="py-3 px-4 font-medium text-[#27272A]">
-                          {p.cliente}
-                        </td>
-                        <td className="py-3 px-4 text-[#5A5A62]">
-                          {p.obra || "—"}
-                        </td>
-                        <td className="py-3 px-4 font-semibold">{p.estado}</td>
-                        <td className="py-3 px-4 text-right">{fmtEuro(p.base)}</td>
-                        <td className="py-3 px-4 text-right font-bold text-[#27272A]">
-                          {fmtEuro(p.total)}
-                        </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() => abrirFormulario(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            <span>Editar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void generarPdfPresupuesto(p);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold cursor-pointer"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>PDF</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleConvertirAFactura(p);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-[11px] font-semibold text-[#5C4D1E] cursor-pointer"
-                          >
-                            <ArrowRightCircle className="w-3 h-3" />
-                            <span>A factura</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleEliminar(p.id);
-                            }}
-                            className="p-1 text-[#7A7A82] hover:text-rose-700 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
+                      <FilaPresupuestoFlotante
+                        key={p.id}
+                        p={p}
+                        onEditar={() => abrirFormulario(p)}
+                        onPdf={() => {
+                          void generarPdfPresupuesto(p);
+                        }}
+                        onConvertir={() => {
+                          void handleConvertirAFactura(p);
+                        }}
+                        onEliminar={() => {
+                          void handleEliminar(p.id);
+                        }}
+                      />
                     ))
                   )}
                 </tbody>

@@ -127,7 +127,7 @@ export default function PaginaNotasJefe() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <form
           onSubmit={agregarNota}
-          className="lg:col-span-5 bg-white border border-stone-200 rounded-2xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] space-y-4 h-fit"
+          className="lg:col-span-5 bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] space-y-4 h-fit"
         >
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] text-[#6E5B23]">
@@ -147,7 +147,7 @@ export default function PaginaNotasJefe() {
               value={tituloNota}
               onChange={(e) => setTituloNota(e.target.value)}
               placeholder="Ej. Revisar presupuesto obra norte"
-              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-amber-200"
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-[#E5E3DC]"
             />
           </div>
 
@@ -160,7 +160,7 @@ export default function PaginaNotasJefe() {
               value={contenidoNota}
               onChange={(e) => setContenidoNota(e.target.value)}
               placeholder="Escribe aquí tus recordatorios o apuntes personales..."
-              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-amber-200"
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-[#E5E3DC]"
             />
           </div>
 
@@ -175,7 +175,7 @@ export default function PaginaNotasJefe() {
 
         <div className="lg:col-span-7 space-y-3">
           {notas.length === 0 ? (
-            <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-1">
+            <div className="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-1">
               <p className="text-sm font-semibold text-[#27272A]">
                 Aún no tienes anotaciones guardadas
               </p>
@@ -187,7 +187,7 @@ export default function PaginaNotasJefe() {
             notas.map((nota) => (
               <div
                 key={nota.id}
-                className="bg-white border border-stone-200 rounded-2xl p-4 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex items-start justify-between gap-3"
+                className="bg-white border border-stone-200 rounded-xl p-4 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex items-start justify-between gap-3"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <button
@@ -246,3 +246,5 @@ export default function PaginaNotasJefe() {
     </ModuloShell>
   );
 }
+
+

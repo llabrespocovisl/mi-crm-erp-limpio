@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -25,6 +26,12 @@ import {
   LogOut,
   CalendarDays,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+});
 
 const NOMBRE_EMPRESA = "Llabrés Pocoví";
 
@@ -55,12 +62,42 @@ const supabase =
 const NAVEGACION_EMPRESA: ItemNavegacion[] = [
   { etiqueta: "Resumen", href: "/", icono: LayoutDashboard },
   { etiqueta: "Obras", href: "/obras", icono: Shovel },
-  { etiqueta: "Portal del empleado", href: "/portal-empleado", icono: UserCheck, soloOperario: true },
-  { etiqueta: "Notas personales", href: "/notas-jefe", icono: NotebookPen, soloGestion: true },
-  { etiqueta: "Informes diarios", href: "/informes-diarios", icono: FileCheck2, soloOperario: true },
-  { etiqueta: "Partes de horas", href: "/partes", icono: Clock, soloOperario: true },
-  { etiqueta: "Fichajes", href: "/fichajes", icono: Clock, soloOperario: true },
-  { etiqueta: "Vacaciones", href: "/vacaciones", icono: CalendarDays, soloOperario: true },
+  {
+    etiqueta: "Portal del empleado",
+    href: "/portal-empleado",
+    icono: UserCheck,
+    soloOperario: true,
+  },
+  {
+    etiqueta: "Notas personales",
+    href: "/notas-jefe",
+    icono: NotebookPen,
+    soloGestion: true,
+  },
+  {
+    etiqueta: "Informes diarios",
+    href: "/informes-diarios",
+    icono: FileCheck2,
+    soloOperario: true,
+  },
+  {
+    etiqueta: "Partes de horas",
+    href: "/partes",
+    icono: Clock,
+    soloOperario: true,
+  },
+  {
+    etiqueta: "Fichajes",
+    href: "/fichajes",
+    icono: Clock,
+    soloOperario: true,
+  },
+  {
+    etiqueta: "Vacaciones",
+    href: "/vacaciones",
+    icono: CalendarDays,
+    soloOperario: true,
+  },
   { etiqueta: "Facturación", href: "/facturacion", icono: Euro },
   { etiqueta: "Clientes", href: "/clientes", icono: Building2 },
   { etiqueta: "Vehículos", href: "/vehiculos", icono: Truck },
@@ -216,23 +253,34 @@ export default function ModuloShell({
     : etiquetaRol(rolActual);
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#F4F3EF] text-[#1C1917] flex">
+    <div
+      className={`${plusJakarta.className} font-normal min-h-dvh overflow-x-hidden bg-gradient-to-br from-slate-100 via-[#F4F3EF] to-indigo-50/50 text-slate-800 flex`}
+    >
       {/* Barra lateral escritorio */}
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-white border-r border-stone-200">
-        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80">
-          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+      <aside
+        style={{
+          boxShadow:
+            "0 26px 56px -14px rgba(79, 70, 229, 0.22), 0 12px 24px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+        }}
+        className="hidden lg:flex w-72 shrink-0 flex-col bg-gradient-to-b from-white via-white to-indigo-50/45 my-3 ml-3 rounded-[36px] overflow-hidden"
+      >
+        <div className="h-20 px-5 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3 min-w-0 group">
             <img
               src="/LOGO.png"
               alt={NOMBRE_EMPRESA}
-              className="w-8 h-8 rounded-md object-contain bg-stone-50 border border-stone-200 p-0.5 shrink-0"
+              style={{
+                boxShadow: "0 10px 20px -6px rgba(79, 70, 229, 0.28)",
+              }}
+              className="w-10 h-10 rounded-full object-contain bg-indigo-50/70 p-1.5 shrink-0 group-hover:scale-105 transition-transform"
             />
-            <span className="text-sm font-semibold tracking-[-0.015em] text-stone-900 truncate">
+            <span className="text-sm font-medium tracking-[-0.015em] text-slate-800 truncate">
               {NOMBRE_EMPRESA}
             </span>
           </Link>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-2 space-y-1.5 overflow-y-auto">
           {itemsVisibles.map((item) => {
             const Icono = item.icono;
             const activo = estaActivo(item.href);
@@ -242,15 +290,23 @@ export default function ModuloShell({
                 key={item.href}
                 href={item.href}
                 prefetch={true}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-[11px] uppercase tracking-[0.04em] transition-colors ${
+                style={
                   activo
-                    ? "bg-amber-50/90 text-stone-900 font-semibold border border-amber-200/90"
-                    : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium border border-transparent"
+                    ? {
+                        boxShadow:
+                          "0 12px 24px -8px rgba(79, 70, 229, 0.30), inset 0 1px 0 rgba(255,255,255,0.9)",
+                      }
+                    : undefined
+                }
+                className={`flex items-center gap-2.5 px-4 py-2.5 rounded-full text-[11px] uppercase tracking-[0.04em] transition-all ${
+                  activo
+                    ? "bg-gradient-to-r from-indigo-100 to-sky-100/80 text-indigo-800 font-medium translate-x-0.5"
+                    : "text-slate-600 hover:bg-white hover:text-slate-900 hover:translate-x-0.5 hover:shadow-[0_10px_20px_-10px_rgba(79,70,229,0.22)] font-normal"
                 }`}
               >
                 <Icono
                   className={`w-4 h-4 shrink-0 ${
-                    activo ? "text-amber-800" : "text-stone-400"
+                    activo ? "text-indigo-700" : "text-slate-400"
                   }`}
                 />
                 <span className="truncate">{item.etiqueta}</span>
@@ -259,9 +315,15 @@ export default function ModuloShell({
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-stone-200/80 bg-stone-50/50 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs text-stone-600">
-            <ShieldCheck className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+        <div className="p-4 bg-white/70 space-y-2.5">
+          <div
+            style={{
+              boxShadow:
+                "0 8px 18px -8px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255,255,255,0.95)",
+            }}
+            className="flex items-center gap-2 px-4 py-2 rounded-full bg-slate-50 text-xs text-slate-600"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span className="truncate">Rol activo: {textoRolVisible}</span>
           </div>
 
@@ -269,7 +331,11 @@ export default function ModuloShell({
             type="button"
             disabled={cerrandoSesion}
             onClick={handleCerrarSesion}
-            className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+            style={{
+              boxShadow:
+                "0 10px 22px -8px rgba(225, 29, 72, 0.26), inset 0 1px 0 rgba(255,255,255,0.85)",
+            }}
+            className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-rose-100/80 hover:bg-rose-200/80 hover:-translate-y-0.5 text-rose-700 transition-all cursor-pointer disabled:opacity-60"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
@@ -281,25 +347,34 @@ export default function ModuloShell({
       {menuMovilAbierto && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-stone-950/35"
+            className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMenuMovilAbierto(false)}
           />
-          <aside className="relative w-72 max-w-[82vw] bg-white border-r border-stone-200 flex flex-col z-10 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-            <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80">
-              <span className="text-sm font-semibold tracking-[-0.015em] text-stone-900 truncate">
+          <aside
+            style={{
+              boxShadow:
+                "0 30px 64px -14px rgba(79, 70, 229, 0.30), 0 12px 24px -6px rgba(15, 23, 42, 0.16)",
+            }}
+            className="relative w-76 max-w-[84vw] bg-gradient-to-b from-white via-white to-indigo-50/50 rounded-r-[36px] flex flex-col z-10 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] overflow-hidden"
+          >
+            <div className="h-16 px-5 flex items-center justify-between">
+              <span className="text-sm font-medium tracking-[-0.015em] text-slate-800 truncate">
                 {NOMBRE_EMPRESA}
               </span>
               <button
                 type="button"
                 onClick={() => setMenuMovilAbierto(false)}
-                className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-stone-600 hover:bg-stone-100"
+                style={{
+                  boxShadow: "0 8px 16px -6px rgba(15, 23, 42, 0.14)",
+                }}
+                className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 hover:-translate-y-0.5 transition-all cursor-pointer"
                 aria-label="Cerrar menú"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+            <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
               {itemsVisibles.map((item) => {
                 const Icono = item.icono;
                 const activo = estaActivo(item.href);
@@ -309,15 +384,23 @@ export default function ModuloShell({
                     href={item.href}
                     prefetch={true}
                     onClick={() => setMenuMovilAbierto(false)}
-                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[11px] uppercase tracking-[0.04em] transition-colors ${
+                    style={
                       activo
-                        ? "bg-amber-50/90 text-stone-900 font-semibold border border-amber-200/90"
-                        : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium border border-transparent"
+                        ? {
+                            boxShadow:
+                              "0 10px 22px -8px rgba(79, 70, 229, 0.30), inset 0 1px 0 rgba(255,255,255,0.9)",
+                          }
+                        : undefined
+                    }
+                    className={`flex items-center gap-2.5 px-4 py-2.5 rounded-full text-[11px] uppercase tracking-[0.04em] transition-all ${
+                      activo
+                        ? "bg-gradient-to-r from-indigo-100 to-sky-100/80 text-indigo-800 font-medium"
+                        : "text-slate-600 hover:bg-white hover:text-slate-900 font-normal"
                     }`}
                   >
                     <Icono
                       className={`w-4 h-4 shrink-0 ${
-                        activo ? "text-amber-800" : "text-stone-400"
+                        activo ? "text-indigo-700" : "text-slate-400"
                       }`}
                     />
                     <span className="truncate">{item.etiqueta}</span>
@@ -326,12 +409,16 @@ export default function ModuloShell({
               })}
             </nav>
 
-            <div className="p-3.5 border-t border-stone-200/80 bg-stone-50/50">
+            <div className="p-4 bg-white/75">
               <button
                 type="button"
                 disabled={cerrandoSesion}
                 onClick={handleCerrarSesion}
-                className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+                style={{
+                  boxShadow:
+                    "0 10px 22px -8px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+                }}
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-rose-100 hover:bg-rose-200/80 text-rose-700 transition-all cursor-pointer disabled:opacity-60"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
@@ -343,70 +430,115 @@ export default function ModuloShell({
 
       {/* Columna principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-16 bg-white border-b border-stone-200 px-4 sm:px-8 pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMenuMovilAbierto(true)}
-              className="lg:hidden p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md border border-stone-200 text-stone-700 hover:bg-stone-50"
-              aria-label="Abrir menú"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-[17px] font-semibold tracking-[-0.015em] text-stone-900 truncate">
-                {titulo}
-              </h1>
+        <header className="min-h-20 px-4 sm:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] flex items-center">
+          <div
+            style={{
+              boxShadow:
+                "0 20px 44px -12px rgba(79, 70, 229, 0.20), 0 8px 20px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
+            }}
+            className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 rounded-[36px] bg-gradient-to-br from-white via-white to-indigo-50/55 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMenuMovilAbierto(true)}
+                style={{
+                  boxShadow: "0 8px 16px -6px rgba(79, 70, 229, 0.22)",
+                }}
+                className="lg:hidden p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:-translate-y-0.5 transition-all cursor-pointer"
+                aria-label="Abrir menú"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-[17px] font-medium tracking-[-0.015em] text-slate-800 truncate">
+                  {titulo}
+                </h1>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700">
-              <ShieldCheck className="w-3.5 h-3.5 text-stone-500" />
-              <span>{textoRolVisible}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                style={{
+                  boxShadow:
+                    "0 8px 18px -8px rgba(79, 70, 229, 0.18), inset 0 1px 0 rgba(255,255,255,0.95)",
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50/80 text-xs font-medium text-indigo-700"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{textoRolVisible}</span>
+              </div>
+
+              <button
+                type="button"
+                disabled={cerrandoSesion}
+                onClick={handleCerrarSesion}
+                title="Cerrar sesión"
+                style={{
+                  boxShadow:
+                    "0 8px 18px -8px rgba(225, 29, 72, 0.25), inset 0 1px 0 rgba(255,255,255,0.85)",
+                }}
+                className="min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-rose-100/80 hover:bg-rose-200/80 hover:-translate-y-0.5 text-rose-700 text-xs font-medium transition-all cursor-pointer disabled:opacity-60"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {cerrandoSesion ? "Saliendo..." : "Salir"}
+                </span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              disabled={cerrandoSesion}
-              onClick={handleCerrarSesion}
-              title="Cerrar sesión"
-              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {cerrandoSesion ? "Saliendo..." : "Salir"}
-              </span>
-            </button>
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-8 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
+        <main className="flex-1 px-4 sm:px-8 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
           <div className="max-w-6xl mx-auto space-y-5">
             {descripcion && (
-              <div className="bg-white border border-stone-200/90 rounded-lg px-4 py-3">
-                <p className="text-[13px] leading-relaxed text-stone-600">
+              <div
+                style={{
+                  boxShadow:
+                    "0 16px 34px -12px rgba(2, 132, 199, 0.16), 0 6px 14px -6px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1)",
+                }}
+                className="bg-gradient-to-r from-white via-white to-sky-50/60 rounded-[28px] px-5 py-3.5"
+              >
+                <p className="text-[13px] leading-relaxed text-slate-600">
                   {descripcion}
                 </p>
               </div>
             )}
 
             {cerrandoSesion ? (
-              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center text-[13px] text-stone-500">
+              <div
+                style={{
+                  boxShadow:
+                    "0 22px 46px -12px rgba(79, 70, 229, 0.20), inset 0 1px 0 rgba(255,255,255,1)",
+                }}
+                className="bg-white rounded-[36px] p-8 text-center text-[13px] text-slate-500"
+              >
                 Cerrando sesión...
               </div>
             ) : cargandoRol ? (
-              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center text-[13px] text-stone-500">
+              <div
+                style={{
+                  boxShadow:
+                    "0 22px 46px -12px rgba(79, 70, 229, 0.20), inset 0 1px 0 rgba(255,255,255,1)",
+                }}
+                className="bg-white rounded-[36px] p-8 text-center text-[13px] text-slate-500"
+              >
                 Comprobando permisos de sesión...
               </div>
             ) : tieneAcceso ? (
               children
             ) : (
-              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center space-y-1.5">
-                <p className="text-sm font-semibold text-stone-900">
+              <div
+                style={{
+                  boxShadow:
+                    "0 24px 48px -12px rgba(225, 29, 72, 0.18), 0 10px 22px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
+                }}
+                className="bg-gradient-to-br from-white via-white to-rose-50/50 rounded-[36px] p-8 text-center space-y-1.5"
+              >
+                <p className="text-sm font-medium text-slate-800">
                   Acceso restringido para el rol Operario
                 </p>
-                <p className="text-[13px] text-stone-500">
+                <p className="text-[13px] text-slate-500">
                   Este módulo está disponible para los roles Jefe y Admin.
                 </p>
               </div>

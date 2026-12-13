@@ -634,7 +634,7 @@ export default function VacacionesPage() {
 
         {/* Tarjetas totales generales */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 tabular-nums">
-          <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <div className="bg-white p-4 rounded-xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Empleados registrados
             </p>
@@ -642,7 +642,7 @@ export default function VacacionesPage() {
               {totalesGenerales.empleadosCount}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <div className="bg-white p-4 rounded-xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Días generados (total)
             </p>
@@ -650,7 +650,7 @@ export default function VacacionesPage() {
               {formatearNumero(totalesGenerales.generados)}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <div className="bg-white p-4 rounded-xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Días disfrutados (total)
             </p>
@@ -658,7 +658,7 @@ export default function VacacionesPage() {
               {formatearNumero(totalesGenerales.disfrutados)}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <div className="bg-white p-4 rounded-xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Vacaciones anticipadas
             </p>
@@ -666,7 +666,7 @@ export default function VacacionesPage() {
               {formatearNumero(totalesGenerales.anticipadas)}
             </p>
           </div>
-          <div className="bg-[#FCF9EE] p-4 rounded-2xl border border-[#E5D6A3] col-span-2 lg:col-span-1">
+          <div className="bg-[#FCF9EE] p-4 rounded-xl border border-[#E5D6A3] col-span-2 lg:col-span-1">
             <p className="text-[10px] font-semibold uppercase text-[#5C4D1E]">
               Saldo disponible total
             </p>
@@ -678,7 +678,7 @@ export default function VacacionesPage() {
 
         {/* Buscador */}
         {vista !== "ficha" && (
-          <div className="bg-white p-4 rounded-2xl border border-stone-200 flex items-center justify-between gap-4">
+          <div className="bg-white p-4 rounded-xl border border-stone-200 flex items-center justify-between gap-4">
             <div className="relative w-full sm:w-96">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
               <input
@@ -697,7 +697,7 @@ export default function VacacionesPage() {
 
         {/* VISTA 1: RESUMEN DE VACACIONES */}
         {vista === "resumen" && (
-          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
@@ -756,7 +756,7 @@ export default function VacacionesPage() {
 
         {/* VISTA 2: REGISTRO DE AUSENCIAS Y SOLAPAMIENTOS */}
         {vista === "registro" && (
-          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
@@ -796,7 +796,7 @@ export default function VacacionesPage() {
                       </td>
                       <td className="py-3 px-4 font-medium">
                         {reg.cruces > 0 ? (
-                          <span className="text-amber-800">
+                          <span className="text-[#4A4842]">
                             ⚠️ COINCIDE CON {reg.cruces} MÁS
                           </span>
                         ) : (
@@ -826,7 +826,7 @@ export default function VacacionesPage() {
         {/* VISTA 3: FICHA INDIVIDUAL DE EMPLEADO */}
         {vista === "ficha" && fichaSeleccionada && (
           <div className="space-y-5">
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white p-5 rounded-xl border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center text-[#7D6A2A]">
                   <UserCheck className="w-5 h-5" />
@@ -858,7 +858,7 @@ export default function VacacionesPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-              <div className="bg-white p-4 rounded-2xl border border-stone-200">
+              <div className="bg-white p-4 rounded-xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Fecha de ingreso
                 </p>
@@ -866,7 +866,7 @@ export default function VacacionesPage() {
                   {fichaSeleccionada.fechaIngreso || "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-stone-200">
+              <div className="bg-white p-4 rounded-xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Meses trabajados
                 </p>
@@ -876,7 +876,7 @@ export default function VacacionesPage() {
                     : "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-stone-200">
+              <div className="bg-white p-4 rounded-xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Días generados
                 </p>
@@ -886,7 +886,7 @@ export default function VacacionesPage() {
                     : "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-stone-200">
+              <div className="bg-white p-4 rounded-xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Días disfrutados
                 </p>
@@ -894,7 +894,7 @@ export default function VacacionesPage() {
                   {formatearNumero(fichaSeleccionada.diasDisfrutados)}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-stone-200">
+              <div className="bg-white p-4 rounded-xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Vac. anticipadas
                 </p>
@@ -902,7 +902,7 @@ export default function VacacionesPage() {
                   {formatearNumero(fichaSeleccionada.vacacionesAnticipadas)}
                 </p>
               </div>
-              <div className="bg-[#FCF9EE] p-4 rounded-2xl border border-[#E5D6A3]">
+              <div className="bg-[#FCF9EE] p-4 rounded-xl border border-[#E5D6A3]">
                 <p className="text-[10px] font-semibold uppercase text-[#5C4D1E]">
                   Saldo disponible
                 </p>
@@ -914,7 +914,7 @@ export default function VacacionesPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#EFECE4] flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-[#7D6A2A]" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#27272A]">
@@ -973,7 +973,7 @@ export default function VacacionesPage() {
         {/* MODAL NUEVA AUSENCIA */}
         {modalAbierto && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4 shadow-xs border border-stone-200">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-bold text-[#27272A]">
@@ -1112,3 +1112,5 @@ export default function VacacionesPage() {
     </ModuloShell>
   );
 }
+
+

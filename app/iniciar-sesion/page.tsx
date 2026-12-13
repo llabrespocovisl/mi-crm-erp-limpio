@@ -199,7 +199,7 @@ export default function IniciarSesionPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_-6px_rgba(39,39,42,0.08)] space-y-6">
+      <div className="w-full max-w-md bg-white border border-stone-200 rounded-xl p-6 sm:p-8 shadow-[0_4px_20px_-6px_rgba(39,39,42,0.08)] space-y-6">
         <div className="flex flex-col items-center text-center space-y-1.5">
           <img
             src="/LOGO.png"
@@ -370,3 +370,4 @@ export default function IniciarSesionPage() {
     </div>
   );
 }
+

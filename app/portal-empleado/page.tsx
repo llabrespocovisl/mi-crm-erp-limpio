@@ -62,14 +62,14 @@ export default function PaginaSeccion() {
               <Link
                 key={item.titulo}
                 href={item.href || "/portal-empleado"}
-                className="group bg-white border border-stone-200 hover:border-amber-200 rounded-2xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] transition-colors flex flex-col justify-between gap-4"
+                className="group bg-white border border-stone-200 hover:border-[#E5E3DC] rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] transition-colors flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] text-[#6E5B23]">
                       <Icono className="w-4 h-4" />
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-0.5 rounded-lg">
                       <CheckCircle2 className="w-3 h-3" />
                       {item.estadoNota}
                     </span>
@@ -93,7 +93,7 @@ export default function PaginaSeccion() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white border border-stone-200 rounded-2xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
+          <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A]">
                 <CalendarDays className="w-4 h-4 text-[#7D6A2A]" />
@@ -118,7 +118,7 @@ export default function PaginaSeccion() {
             </div>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-2xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
+          <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A]">
                 <Camera className="w-4 h-4 text-[#7D6A2A]" />
@@ -153,3 +153,6 @@ export default function PaginaSeccion() {
     </ModuloShell>
   );
 }
+
+
+

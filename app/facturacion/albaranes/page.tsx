@@ -627,7 +627,7 @@ export default function AlbaranesPage() {
 
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-stone-200">
               <button
                 type="button"
                 onClick={() => {
@@ -650,7 +650,7 @@ export default function AlbaranesPage() {
               onSubmit={(e) => {
                 void handleGuardarAlbaran(e);
               }}
-              className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4"
+              className="bg-white rounded-xl border border-stone-200 p-6 space-y-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -857,7 +857,7 @@ export default function AlbaranesPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E5D6A3] p-6 space-y-4">
+            <div className="bg-white rounded-xl border border-[#E5D6A3] p-6 space-y-4">
               <div className="flex items-center gap-3 border-b border-[#EFECE4] pb-4">
                 <img
                   src="/LOGO.png"
@@ -966,7 +966,7 @@ export default function AlbaranesPage() {
                 return (
                   <div
                     key={alb.id}
-                    className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3"
+                    className="bg-white rounded-xl border border-stone-200 p-5 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2">
@@ -998,7 +998,7 @@ export default function AlbaranesPage() {
                           </h3>
                         </div>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E]">
+                      <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-semibold uppercase bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E]">
                         {alb.estado}
                       </span>
                     </div>
@@ -1058,3 +1058,5 @@ export default function AlbaranesPage() {
     </ModuloShell>
   );
 }
+
+
