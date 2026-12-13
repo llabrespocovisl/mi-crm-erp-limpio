@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { createClient } from "@supabase/supabase-js";
@@ -30,10 +30,12 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
 
 interface Cliente {
   id: string;
@@ -546,18 +548,27 @@ export default function ClientesPage() {
   const [form, setForm] = useState<FormCliente>(FORM_VACIO);
   const [guardando, setGuardando] = useState(false);
 
-  async function copiarDato(texto: string, etiqueta: string) {
+  const copiarDato = useCallback(async (texto: string, etiqueta: string) => {
     try {
       await navigator.clipboard.writeText(texto);
       setAviso(`${etiqueta} copiado al portapapeles (${texto}).`);
     } catch {
       setAviso(`No se pudo copiar ${etiqueta}.`);
     }
-  }
+  }, []);
 
-  async function cargarClientes() {
+  const cargarClientes = useCallback(async () => {
     setCargando(true);
     setErrorCarga(null);
+
+    if (!supabase) {
+      setErrorCarga(
+        "Faltan las variables de entorno de Supabase para cargar los clientes."
+      );
+      setClientes([]);
+      setCargando(false);
+      return;
+    }
 
     const { data, error } = await supabase
       .from("clientes")
@@ -578,11 +589,23 @@ export default function ClientesPage() {
       setClientes([]);
     }
     setCargando(false);
-  }
+  }, []);
 
   useEffect(() => {
-    cargarClientes();
-  }, []);
+    void cargarClientes();
+  }, [cargarClientes]);
+
+  useEffect(() => {
+    if (!fichaCliente && !modalAbierto) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFichaCliente(null);
+        setModalAbierto(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fichaCliente, modalAbierto]);
 
   const metricas = useMemo(() => {
     const total = clientes.length;
@@ -737,9 +760,15 @@ export default function ClientesPage() {
 
   async function guardarCliente(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.razon_social.trim()) return;
+    if (!form.razon_social.trim() || guardando) return;
     setGuardando(true);
     setAviso(null);
+
+    if (!supabase) {
+      setAviso("No hay conexión configurada con Supabase.");
+      setGuardando(false);
+      return;
+    }
 
     const payload = {
       codigo: form.codigo.trim() || null,
@@ -789,6 +818,7 @@ export default function ClientesPage() {
   }
 
   async function borrarCliente(id: string) {
+    if (!supabase) return;
     if (!window.confirm("¿Seguro que quieres eliminar este cliente?")) return;
     const { error } = await supabase.from("clientes").delete().eq("id", id);
     if (error) {
@@ -802,7 +832,7 @@ export default function ClientesPage() {
   }
 
   async function borrarSeleccionados() {
-    if (seleccionados.length === 0) return;
+    if (!supabase || seleccionados.length === 0) return;
     if (
       !window.confirm(
         `¿Seguro que quieres eliminar los ${seleccionados.length} clientes seleccionados?`
@@ -827,7 +857,7 @@ export default function ClientesPage() {
   }
 
   async function cambiarEstadoSeleccionados(nuevoActivo: boolean) {
-    if (seleccionados.length === 0) return;
+    if (!supabase || seleccionados.length === 0) return;
     const { error } = await supabase
       .from("clientes")
       .update({ activo: nuevoActivo, updated_at: new Date().toISOString() })
@@ -872,7 +902,9 @@ export default function ClientesPage() {
         .join(";")
     );
     const csv = [cabeceras.join(";"), ...filas].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -884,6 +916,11 @@ export default function ClientesPage() {
   async function importarJson(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!supabase) {
+      setAviso("No hay conexión configurada con Supabase.");
+      e.target.value = "";
+      return;
+    }
     try {
       const texto = await file.text();
       const datos = JSON.parse(texto);
@@ -989,7 +1026,9 @@ export default function ClientesPage() {
                 <input
                   type="file"
                   accept="application/json"
-                  onChange={importarJson}
+                  onChange={(e) => {
+                    void importarJson(e);
+                  }}
                   className="hidden"
                 />
               </label>
@@ -1210,21 +1249,27 @@ export default function ClientesPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => cambiarEstadoSeleccionados(true)}
+                onClick={() => {
+                  void cambiarEstadoSeleccionados(true);
+                }}
                 className="px-3.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-medium transition-all cursor-pointer"
               >
                 Activar
               </button>
               <button
                 type="button"
-                onClick={() => cambiarEstadoSeleccionados(false)}
+                onClick={() => {
+                  void cambiarEstadoSeleccionados(false);
+                }}
                 className="px-3.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium transition-all cursor-pointer"
               >
                 Desactivar
               </button>
               <button
                 type="button"
-                onClick={borrarSeleccionados}
+                onClick={() => {
+                  void borrarSeleccionados();
+                }}
                 className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium transition-all cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -1287,7 +1332,9 @@ export default function ClientesPage() {
                 onToggle={() => toggleFila(c.id)}
                 onAbrirFicha={(tab) => abrirFicha(c, tab)}
                 onAbrirEditar={() => abrirEditar(c)}
-                onBorrar={() => borrarCliente(c.id)}
+                onBorrar={() => {
+                  void borrarCliente(c.id);
+                }}
                 onCopiar={copiarDato}
               />
             ))}
@@ -1329,7 +1376,9 @@ export default function ClientesPage() {
                     onToggle={() => toggleFila(c.id)}
                     onAbrirFicha={(tab) => abrirFicha(c, tab)}
                     onAbrirEditar={() => abrirEditar(c)}
-                    onBorrar={() => borrarCliente(c.id)}
+                    onBorrar={() => {
+                      void borrarCliente(c.id);
+                    }}
                   />
                 ))}
               </tbody>
@@ -1581,7 +1630,9 @@ export default function ClientesPage() {
             </div>
 
             <form
-              onSubmit={guardarCliente}
+              onSubmit={(e) => {
+                void guardarCliente(e);
+              }}
               className="p-7 space-y-5 text-xs overflow-y-auto bg-white flex-1"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">

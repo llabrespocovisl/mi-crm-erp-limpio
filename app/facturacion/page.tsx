@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   ArrowUpRight,
   Euro,
+  RefreshCw,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -19,10 +20,12 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
 
 interface ApartadoConfig {
   titulo: string;
@@ -35,6 +38,19 @@ interface ApartadoConfig {
   sombraReposo: string;
   sombraHover: string;
   enlaceClass: string;
+}
+
+function parsearImporte(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  if (typeof raw !== "string") return 0;
+  const limpio = raw.replace(/[€\s]/g, "").trim();
+  if (!limpio) return 0;
+  const normalizado =
+    limpio.includes(",") && limpio.includes(".")
+      ? limpio.replace(/\./g, "").replace(",", ".")
+      : limpio.replace(",", ".");
+  const num = Number(normalizado);
+  return Number.isFinite(num) ? num : 0;
 }
 
 function TarjetaApartadoFlotante({ item }: { item: ApartadoConfig }) {
@@ -101,56 +117,55 @@ export default function FacturacionHomePage() {
   const [importeFacturado, setImporteFacturado] = useState<number>(0);
   const [flotandoResumen, setFlotandoResumen] = useState(false);
 
-  useEffect(() => {
-    let activo = true;
+  const cargarResumenFacturacion = useCallback(async () => {
+    setCargando(true);
 
-    async function cargarResumenFacturacion() {
-      setCargando(true);
-
-      const [facRes, presRes, albRes] = await Promise.allSettled([
-        supabase.from("facturacion").select("*").limit(200),
-        supabase.from("presupuestos").select("*").limit(200),
-        supabase.from("albaranes").select("id").limit(200),
-      ]);
-
-      if (!activo) return;
-
-      if (facRes.status === "fulfilled" && !facRes.value.error) {
-        const rows = (facRes.value.data ?? []) as Record<string, unknown>[];
-        setTotalFacturas(rows.length);
-        const suma = rows.reduce((acc, item) => {
-          const raw = item.total ?? item.importe ?? item.monto ?? 0;
-          const num =
-            typeof raw === "number" ? raw : Number(String(raw).replace(",", "."));
-          return acc + (Number.isFinite(num) ? num : 0);
-        }, 0);
-        setImporteFacturado(suma);
-      } else {
-        setTotalFacturas(0);
-        setImporteFacturado(0);
-      }
-
-      if (presRes.status === "fulfilled" && !presRes.value.error) {
-        setTotalPresupuestos((presRes.value.data ?? []).length);
-      } else {
-        setTotalPresupuestos(0);
-      }
-
-      if (albRes.status === "fulfilled" && !albRes.value.error) {
-        setTotalAlbaranes((albRes.value.data ?? []).length);
-      } else {
-        setTotalAlbaranes(0);
-      }
-
+    if (!supabase) {
+      setTotalFacturas(0);
+      setTotalPresupuestos(0);
+      setTotalAlbaranes(0);
+      setImporteFacturado(0);
       setCargando(false);
+      return;
     }
 
-    cargarResumenFacturacion();
+    const [facRes, presRes, albRes] = await Promise.allSettled([
+      supabase.from("facturacion").select("*").limit(200),
+      supabase.from("presupuestos").select("id").limit(200),
+      supabase.from("albaranes").select("id").limit(200),
+    ]);
 
-    return () => {
-      activo = false;
-    };
+    if (facRes.status === "fulfilled" && !facRes.value.error) {
+      const rows = (facRes.value.data ?? []) as Record<string, unknown>[];
+      setTotalFacturas(rows.length);
+      const suma = rows.reduce((acc, item) => {
+        const raw = item.total ?? item.importe ?? item.monto ?? 0;
+        return acc + parsearImporte(raw);
+      }, 0);
+      setImporteFacturado(suma);
+    } else {
+      setTotalFacturas(0);
+      setImporteFacturado(0);
+    }
+
+    if (presRes.status === "fulfilled" && !presRes.value.error) {
+      setTotalPresupuestos((presRes.value.data ?? []).length);
+    } else {
+      setTotalPresupuestos(0);
+    }
+
+    if (albRes.status === "fulfilled" && !albRes.value.error) {
+      setTotalAlbaranes((albRes.value.data ?? []).length);
+    } else {
+      setTotalAlbaranes(0);
+    }
+
+    setCargando(false);
   }, []);
+
+  useEffect(() => {
+    void cargarResumenFacturacion();
+  }, [cargarResumenFacturacion]);
 
   const apartados: ApartadoConfig[] = [
     {
@@ -245,24 +260,45 @@ export default function FacturacionHomePage() {
             </div>
           </div>
 
-          <div
-            style={{
-              boxShadow:
-                "0 12px 26px -10px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255,255,255,0.95)",
-            }}
-            className="px-5 py-3 rounded-[28px] bg-white/95 text-right shrink-0"
-          >
-            <span className="block text-[11px] uppercase tracking-wider text-slate-400 font-medium">
-              Total acumulado
-            </span>
-            <span className="text-base font-medium text-slate-800 tabular-nums">
-              {cargando
-                ? "—"
-                : `${importeFacturado.toLocaleString("es-ES", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })} €`}
-            </span>
+          <div className="flex items-center gap-3 self-end sm:self-auto">
+            <button
+              type="button"
+              disabled={cargando}
+              onClick={() => {
+                void cargarResumenFacturacion();
+              }}
+              style={{
+                boxShadow:
+                  "0 8px 18px -6px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255,255,255,0.9)",
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/90 hover:bg-white disabled:opacity-50 text-slate-700 text-xs font-medium transition-all duration-200 cursor-pointer"
+              title="Actualizar resumen"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
+              />
+              <span>Actualizar</span>
+            </button>
+
+            <div
+              style={{
+                boxShadow:
+                  "0 12px 26px -10px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255,255,255,0.95)",
+              }}
+              className="px-5 py-3 rounded-[28px] bg-white/95 text-right shrink-0"
+            >
+              <span className="block text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                Total acumulado
+              </span>
+              <span className="text-base font-medium text-slate-800 tabular-nums">
+                {cargando
+                  ? "—"
+                  : `${importeFacturado.toLocaleString("es-ES", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })} €`}
+              </span>
+            </div>
           </div>
         </div>
 

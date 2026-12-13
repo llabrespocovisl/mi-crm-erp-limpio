@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -12,7 +13,14 @@ import {
   ShieldCheck,
   Clock,
   CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+});
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -70,7 +78,10 @@ function formatearHorasEfectivas(segundosEfectivos: number): string {
   const minTotales = Math.max(0, Math.floor(segundosEfectivos / 60));
   const horas = Math.floor(minTotales / 60);
   const minutos = minTotales % 60;
-  return `${String(horas).padStart(2, "0")}h ${String(minutos).padStart(2, "0")}m`;
+  return `${String(horas).padStart(2, "0")}h ${String(minutos).padStart(
+    2,
+    "0"
+  )}m`;
 }
 
 function parsearHoraAFechaHoy(horaStr: string | null | undefined): Date | null {
@@ -82,7 +93,10 @@ function parsearHoraAFechaHoy(horaStr: string | null | undefined): Date | null {
   return hoy;
 }
 
-function calcularEfectivoTexto(reg: RegistroFichaje, ahora: Date | null): string {
+function calcularEfectivoTexto(
+  reg: RegistroFichaje,
+  ahora: Date | null
+): string {
   if (reg.total_efectivo) return reg.total_efectivo;
   if (!ahora) return "—";
   const inicio = parsearHoraAFechaHoy(reg.entrada);
@@ -99,18 +113,25 @@ function calcularEfectivoTexto(reg: RegistroFichaje, ahora: Date | null): string
           0,
           Math.floor(
             (ahora.getTime() -
-              (parsearHoraAFechaHoy(reg.pausa_inicio)?.getTime() || ahora.getTime())) /
+              (parsearHoraAFechaHoy(reg.pausa_inicio)?.getTime() ||
+                ahora.getTime())) /
               1000
           )
         )
       : 0;
 
   const pausaAcumulada = (reg.pausa_segundos || 0) + pausaActualSeg;
-  const brutoSeg = Math.max(0, Math.floor((fin.getTime() - inicio.getTime()) / 1000));
+  const brutoSeg = Math.max(
+    0,
+    Math.floor((fin.getTime() - inicio.getTime()) / 1000)
+  );
   return formatearHorasEfectivas(brutoSeg - pausaAcumulada);
 }
 
-function perteneceAlUsuario(reg: RegistroFichaje, usuario: UsuarioSesion | null): boolean {
+function perteneceAlUsuario(
+  reg: RegistroFichaje,
+  usuario: UsuarioSesion | null
+): boolean {
   if (!usuario) return false;
   if (usuario.rol === "admin" || usuario.rol === "jefe") return true;
 
@@ -139,7 +160,9 @@ export default function FichajesPage() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
 
-  const [usuarioSesion, setUsuarioSesion] = useState<UsuarioSesion | null>(null);
+  const [usuarioSesion, setUsuarioSesion] = useState<UsuarioSesion | null>(
+    null
+  );
   const [ahora, setAhora] = useState<Date | null>(null);
   const [estadoJornada, setEstadoJornada] = useState<
     "fuera" | "trabajando" | "pausa"
@@ -148,8 +171,12 @@ export default function FichajesPage() {
   const [horaEntrada, setHoraEntrada] = useState<string | null>(null);
   const [pausaInicio, setPausaInicio] = useState<string | null>(null);
   const [pausaAcumuladaSeg, setPausaAcumuladaSeg] = useState<number>(0);
-  const [ubicacionActual, setUbicacionActual] = useState<string>("Sin registrar");
+  const [ubicacionActual, setUbicacionActual] =
+    useState<string>("Sin registrar");
   const [nombreOperario, setNombreOperario] = useState<string>("");
+
+  const [flotandoReloj, setFlotandoReloj] = useState(false);
+  const [flotandoTabla, setFlotandoTabla] = useState(false);
 
   useEffect(() => {
     setAhora(new Date());
@@ -159,127 +186,119 @@ export default function FichajesPage() {
     return () => clearInterval(intervalo);
   }, []);
 
-  useEffect(() => {
-    let activo = true;
+  const cargarFichajes = useCallback(async () => {
+    setCargando(true);
+    setErrorCarga(null);
 
-    async function cargarFichajes() {
-      setCargando(true);
-      setErrorCarga(null);
+    if (!supabase) {
+      setErrorCarga("Faltan las variables de Supabase en el entorno.");
+      setCargando(false);
+      return;
+    }
 
-      if (!supabase) {
-        setErrorCarga("Faltan las variables de Supabase en el entorno.");
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+
+    let infoUsuario: UsuarioSesion | null = null;
+
+    if (user) {
+      const meta = (user.user_metadata || {}) as Record<string, unknown>;
+      const nombreMeta = String(meta.nombre || "").trim();
+      const codigoMeta = String(meta.codigo || "").trim();
+      const emailUser = user.email || "";
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      const p = (profile || {}) as Record<string, unknown>;
+      const nombrePerfil = String(p.nombre || "").trim();
+      const codigoPerfil = String(p.codigo || "").trim();
+      const rolNormalizado = normalizarRol(
+        String(p.rol || meta.rol || "operario")
+      );
+
+      const nombreFinal =
+        nombrePerfil ||
+        nombreMeta ||
+        (codigoPerfil || codigoMeta ? `${codigoPerfil || codigoMeta}` : "") ||
+        (emailUser ? emailUser.split("@")[0] : "Operario");
+
+      infoUsuario = {
+        id: user.id,
+        email: emailUser,
+        nombre: nombreFinal,
+        codigo: codigoPerfil || codigoMeta,
+        rol: rolNormalizado,
+      };
+
+      setUsuarioSesion(infoUsuario);
+      setNombreOperario((prev) => prev || nombreFinal);
+    }
+
+    const { data, error } = await supabase
+      .from("fichajes")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    let listaBase: RegistroFichaje[] = [];
+
+    if (!error) {
+      listaBase = (data ?? []) as RegistroFichaje[];
+    } else {
+      const fallback = await supabase.from("fichajes").select("*");
+      if (!fallback.error) {
+        listaBase = (fallback.data ?? []) as RegistroFichaje[];
+      } else {
+        setErrorCarga(fallback.error.message);
+        setRegistros([]);
         setCargando(false);
         return;
       }
-
-      const { data: sessionData } = await supabase.auth.getSession();
-      const user = sessionData.session?.user;
-
-      let infoUsuario: UsuarioSesion | null = null;
-
-      if (user) {
-        const meta = (user.user_metadata || {}) as Record<string, unknown>;
-        const nombreMeta = String(meta.nombre || "").trim();
-        const codigoMeta = String(meta.codigo || "").trim();
-        const emailUser = user.email || "";
-
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-
-        const p = (profile || {}) as Record<string, unknown>;
-        const nombrePerfil = String(p.nombre || "").trim();
-        const codigoPerfil = String(p.codigo || "").trim();
-        const rolNormalizado = normalizarRol(String(p.rol || meta.rol || "operario"));
-
-        const nombreFinal =
-          nombrePerfil ||
-          nombreMeta ||
-          (codigoPerfil || codigoMeta ? `${codigoPerfil || codigoMeta}` : "") ||
-          (emailUser ? emailUser.split("@")[0] : "Operario");
-
-        infoUsuario = {
-          id: user.id,
-          email: emailUser,
-          nombre: nombreFinal,
-          codigo: codigoPerfil || codigoMeta,
-          rol: rolNormalizado,
-        };
-
-        if (activo) {
-          setUsuarioSesion(infoUsuario);
-          setNombreOperario((prev) => prev || nombreFinal);
-        }
-      }
-
-      const { data, error } = await supabase
-        .from("fichajes")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (!activo) return;
-
-      let listaBase: RegistroFichaje[] = [];
-
-      if (!error) {
-        listaBase = (data ?? []) as RegistroFichaje[];
-      } else {
-        const fallback = await supabase.from("fichajes").select("*");
-        if (!activo) return;
-
-        if (!fallback.error) {
-          listaBase = (fallback.data ?? []) as RegistroFichaje[];
-        } else {
-          setErrorCarga(fallback.error.message);
-          setRegistros([]);
-          setCargando(false);
-          return;
-        }
-      }
-
-      const listaFiltrada = infoUsuario
-        ? listaBase.filter((reg) => perteneceAlUsuario(reg, infoUsuario))
-        : [];
-
-      setRegistros(listaFiltrada);
-
-      const abierto = listaFiltrada.find(
-        (item) => item.estado === "En jornada" || item.estado === "En pausa"
-      );
-
-      if (abierto) {
-        setRegistroActivoId(String(abierto.id));
-        setHoraEntrada(abierto.entrada || null);
-        setPausaInicio(abierto.pausa_inicio || null);
-        setPausaAcumuladaSeg(abierto.pausa_segundos || 0);
-        setUbicacionActual(abierto.ubicacion || "Sin registrar");
-        setEstadoJornada(abierto.estado === "En pausa" ? "pausa" : "trabajando");
-      } else {
-        setRegistroActivoId(null);
-        setHoraEntrada(null);
-        setPausaInicio(null);
-        setPausaAcumuladaSeg(0);
-        setEstadoJornada("fuera");
-      }
-
-      setCargando(false);
     }
 
-    cargarFichajes();
+    const listaFiltrada = infoUsuario
+      ? listaBase.filter((reg) => perteneceAlUsuario(reg, infoUsuario))
+      : [];
 
-    return () => {
-      activo = false;
-    };
+    setRegistros(listaFiltrada);
+
+    const abierto = listaFiltrada.find(
+      (item) => item.estado === "En jornada" || item.estado === "En pausa"
+    );
+
+    if (abierto) {
+      setRegistroActivoId(String(abierto.id));
+      setHoraEntrada(abierto.entrada || null);
+      setPausaInicio(abierto.pausa_inicio || null);
+      setPausaAcumuladaSeg(abierto.pausa_segundos || 0);
+      setUbicacionActual(abierto.ubicacion || "Sin registrar");
+      setEstadoJornada(abierto.estado === "En pausa" ? "pausa" : "trabajando");
+    } else {
+      setRegistroActivoId(null);
+      setHoraEntrada(null);
+      setPausaInicio(null);
+      setPausaAcumuladaSeg(0);
+      setEstadoJornada("fuera");
+    }
+
+    setCargando(false);
   }, []);
+
+  useEffect(() => {
+    void cargarFichajes();
+  }, [cargarFichajes]);
 
   const obtenerUbicacion = (): Promise<string> =>
     new Promise((resolve) => {
       if (typeof navigator !== "undefined" && "geolocation" in navigator) {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
-            const coords = `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+            const coords = `${pos.coords.latitude.toFixed(
+              4
+            )}, ${pos.coords.longitude.toFixed(4)}`;
             setUbicacionActual(coords);
             resolve(coords);
           },
@@ -350,7 +369,9 @@ export default function FichajesPage() {
     }
 
     if (respuesta.error) {
-      setErrorCarga(`No se pudo registrar la entrada: ${respuesta.error.message}`);
+      setErrorCarga(
+        `No se pudo registrar la entrada: ${respuesta.error.message}`
+      );
       setProcesando(false);
       return;
     }
@@ -534,7 +555,7 @@ export default function FichajesPage() {
       })
       .join("\n");
 
-    const blob = new Blob([cabecera + filas], {
+    const blob = new Blob(["\uFEFF" + cabecera + filas], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
@@ -569,18 +590,42 @@ export default function FichajesPage() {
       descripcion="Registro exclusivo de jornada laboral (entrada, pausas y salida), independiente de albaranes y partes de trabajo."
       soloOperarioPermitido={true}
     >
-      <div className="space-y-5">
-        <div className="bg-white border border-stone-200 rounded-xl p-6 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col lg:flex-row items-center justify-between gap-6">
+      <div
+        className={`${plusJakarta.className} font-normal space-y-6 overflow-x-hidden`}
+      >
+        <div
+          onMouseEnter={() => setFlotandoReloj(true)}
+          onMouseLeave={() => setFlotandoReloj(false)}
+          style={{
+            boxShadow: flotandoReloj
+              ? "0 34px 64px -10px rgba(79, 70, 229, 0.34), 0 18px 32px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1)"
+              : "0 24px 48px -12px rgba(79, 70, 229, 0.22), 0 10px 22px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+          }}
+          className={`bg-gradient-to-br from-indigo-50/85 via-white to-amber-50/60 rounded-[36px] p-6 sm:p-7 flex flex-col lg:flex-row items-center justify-between gap-6 transition-all duration-200 ${
+            flotandoReloj
+              ? "-translate-y-1 scale-[1.008]"
+              : "translate-y-0 scale-100"
+          }`}
+        >
           <div className="space-y-1.5 text-center lg:text-left w-full lg:w-auto">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E] text-xs font-medium">
+            <div
+              style={{
+                boxShadow: "0 6px 14px -6px rgba(217, 119, 6, 0.25)",
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-100/90 text-amber-900 text-xs font-medium"
+            >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Registro de jornada · Art. 34.9 Estatuto de los Trabajadores</span>
+              <span>
+                Registro de jornada · Art. 34.9 Estatuto de los Trabajadores
+              </span>
             </div>
 
-            <p className="text-4xl font-semibold tracking-tight text-[#27272A] tabular-nums pt-1">
+            <p className="text-4xl font-semibold tracking-tight text-slate-800 tabular-nums pt-1">
               {horaActualTexto}
             </p>
-            <p className="text-xs text-[#686870] capitalize">{fechaActualTexto}</p>
+            <p className="text-xs text-slate-500 capitalize">
+              {fechaActualTexto}
+            </p>
 
             {estadoJornada === "fuera" && (
               <div className="pt-2 max-w-xs mx-auto lg:mx-0">
@@ -589,18 +634,20 @@ export default function FichajesPage() {
                   value={nombreOperario}
                   onChange={(e) => setNombreOperario(e.target.value)}
                   placeholder="Nombre del operario o empleado"
-                  className="w-full text-xs px-3.5 py-2 rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full text-xs px-4 py-2.5 rounded-full bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_10px_20px_-10px_rgba(79,70,229,0.22)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
                 />
               </div>
             )}
 
             {horaEntrada && (
-              <p className="text-xs text-[#5A5A62] pt-1 tabular-nums">
+              <p className="text-xs text-slate-600 pt-1 tabular-nums">
                 Entrada registrada a las{" "}
-                <span className="font-semibold text-[#27272A]">{horaEntrada}</span>{" "}
+                <span className="font-semibold text-slate-800">
+                  {horaEntrada}
+                </span>{" "}
                 ·{" "}
-                <span className="inline-flex items-center gap-1 text-[#686870]">
-                  <MapPin className="w-3.5 h-3.5 text-[#7D6A2A]" />
+                <span className="inline-flex items-center gap-1 text-slate-500">
+                  <MapPin className="w-3.5 h-3.5 text-indigo-600" />
                   {ubicacionActual}
                 </span>
               </p>
@@ -612,8 +659,14 @@ export default function FichajesPage() {
               <button
                 type="button"
                 disabled={procesando}
-                onClick={handleIniciarJornada}
-                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-6 py-3.5 rounded-xl font-semibold text-xs transition-colors cursor-pointer"
+                onClick={() => {
+                  void handleIniciarJornada();
+                }}
+                style={{
+                  boxShadow:
+                    "0 12px 26px -8px rgba(5, 150, 105, 0.42), inset 0 1px 0 rgba(255,255,255,0.85)",
+                }}
+                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 hover:-translate-y-0.5 disabled:opacity-60 text-white px-6 py-3.5 rounded-full font-semibold text-xs transition-all cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Fichar entrada
@@ -625,11 +678,17 @@ export default function FichajesPage() {
                 <button
                   type="button"
                   disabled={procesando}
-                  onClick={handlePausarReanudar}
-                  className={`inline-flex items-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer disabled:opacity-60 ${
+                  onClick={() => {
+                    void handlePausarReanudar();
+                  }}
+                  style={{
+                    boxShadow:
+                      "0 10px 22px -8px rgba(217, 119, 6, 0.32), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3.5 rounded-full font-semibold text-xs hover:-translate-y-0.5 transition-all cursor-pointer disabled:opacity-60 ${
                     estadoJornada === "pausa"
-                      ? "bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border-[#E5E3DC]"
-                      : "bg-[#FCF9EE] hover:bg-[#F7F1DC] text-[#5C4D1E] border-[#E5D6A3]"
+                      ? "bg-amber-200 hover:bg-amber-300/80 text-amber-950"
+                      : "bg-amber-100 hover:bg-amber-200/80 text-amber-900"
                   }`}
                 >
                   {estadoJornada === "pausa" ? (
@@ -648,8 +707,14 @@ export default function FichajesPage() {
                 <button
                   type="button"
                   disabled={procesando}
-                  onClick={handleFinalizarJornada}
-                  className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white px-6 py-3.5 rounded-xl font-semibold text-xs transition-colors cursor-pointer"
+                  onClick={() => {
+                    void handleFinalizarJornada();
+                  }}
+                  style={{
+                    boxShadow:
+                      "0 12px 26px -8px rgba(225, 29, 72, 0.42), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 hover:-translate-y-0.5 disabled:opacity-60 text-white px-6 py-3.5 rounded-full font-semibold text-xs transition-all cursor-pointer"
                 >
                   <Square className="w-4 h-4 fill-current" />
                   Fichar salida
@@ -659,55 +724,89 @@ export default function FichajesPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200 rounded-xl shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] overflow-hidden">
-          <div className="p-5 border-b border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div
+          onMouseEnter={() => setFlotandoTabla(true)}
+          onMouseLeave={() => setFlotandoTabla(false)}
+          style={{
+            boxShadow: flotandoTabla
+              ? "0 32px 62px -12px rgba(2, 132, 199, 0.28), 0 16px 30px -8px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)"
+              : "0 24px 48px -14px rgba(2, 132, 199, 0.20), 0 10px 22px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
+          }}
+          className="bg-white rounded-[36px] overflow-hidden transition-all duration-200"
+        >
+          <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-[#27272A]">
+              <h2 className="text-sm font-medium text-slate-800">
                 Registro diario de jornada (Conservación obligatoria 4 años)
               </h2>
-              <p className="text-xs text-[#686870] mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {esGestion
                   ? "Registros sincronizados con Supabase, control de pausas y exportación CSV."
                   : "Tus fichajes registrados en Supabase y control de pausas."}
               </p>
             </div>
 
-            {esGestion && (
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={exportarCSV}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+                disabled={cargando || procesando}
+                onClick={() => {
+                  void cargarFichajes();
+                }}
+                style={{
+                  boxShadow:
+                    "0 8px 18px -6px rgba(2, 132, 199, 0.26), inset 0 1px 0 rgba(255,255,255,0.85)",
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-100 hover:bg-sky-200/80 hover:-translate-y-0.5 disabled:opacity-50 text-sky-800 text-xs font-medium rounded-full transition-all cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
-                Exportar CSV
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
+                />
+                <span>Actualizar</span>
               </button>
-            )}
+
+              {esGestion && (
+                <button
+                  type="button"
+                  onClick={exportarCSV}
+                  style={{
+                    boxShadow:
+                      "0 8px 18px -6px rgba(217, 119, 6, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-amber-100 hover:bg-amber-200/80 hover:-translate-y-0.5 text-amber-900 text-xs font-medium rounded-full transition-all cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Exportar CSV
+                </button>
+              )}
+            </div>
           </div>
 
           {errorCarga && (
-            <div className="px-5 py-3 text-xs text-rose-800 bg-rose-50/90 border-b border-rose-200/80">
+            <div className="px-6 py-3 text-xs text-rose-800 bg-rose-50/90 border-b border-rose-200/80">
               {errorCarga}
             </div>
           )}
 
           {cargando ? (
-            <div className="p-10 text-center text-xs text-[#686870]">
+            <div className="p-10 text-center text-xs text-slate-400">
               Cargando registros de fichaje desde Supabase...
             </div>
           ) : registros.length === 0 ? (
             <div className="p-12 text-center space-y-1">
-              <p className="text-xs font-semibold text-[#27272A]">
+              <p className="text-xs font-medium text-slate-800">
                 No hay fichajes registrados todavía para tu usuario
               </p>
-              <p className="text-xs text-[#686870]">
-                Pulsa &ldquo;Fichar entrada&rdquo; para guardar tu primer registro en Supabase.
+              <p className="text-xs text-slate-400">
+                Pulsa &ldquo;Fichar entrada&rdquo; para guardar tu primer
+                registro en Supabase.
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-xs font-semibold text-[#686870]">
+                  <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-medium text-slate-500">
                     <th className="py-3 px-4">ID</th>
                     <th className="py-3 px-4">Operario</th>
                     <th className="py-3 px-4">Fecha</th>
@@ -719,42 +818,43 @@ export default function FichajesPage() {
                     <th className="py-3 px-4">Estado</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1EFE9] text-xs">
+                <tbody className="divide-y divide-slate-100 text-xs">
                   {registros.map((reg) => {
                     const pausaTexto =
-                      reg.pausa_total || formatearDuracion(reg.pausa_segundos || 0);
+                      reg.pausa_total ||
+                      formatearDuracion(reg.pausa_segundos || 0);
                     const efectivoTexto = calcularEfectivoTexto(reg, ahora);
                     const estadoTexto = reg.estado || "Registrado";
 
                     return (
                       <tr
                         key={reg.id}
-                        className="hover:bg-[#FCF9EE]/60 transition-colors"
+                        className="hover:bg-indigo-50/40 transition-colors"
                       >
-                        <td className="py-3.5 px-4 text-xs text-[#686870]">
+                        <td className="py-3.5 px-4 text-xs text-slate-500">
                           {reg.id}
                         </td>
-                        <td className="py-3.5 px-4 font-semibold text-[#27272A]">
+                        <td className="py-3.5 px-4 font-medium text-slate-800">
                           {reg.operario || "—"}
                         </td>
-                        <td className="py-3.5 px-4 text-[#5A5A62]">
+                        <td className="py-3.5 px-4 text-slate-600">
                           {reg.fecha || "—"}
                         </td>
-                        <td className="py-3.5 px-4 text-[#27272A]">
+                        <td className="py-3.5 px-4 text-slate-800">
                           {reg.entrada || "—"}
                         </td>
-                        <td className="py-3.5 px-4 text-[#686870]">
+                        <td className="py-3.5 px-4 text-slate-500">
                           {pausaTexto}
                         </td>
-                        <td className="py-3.5 px-4 text-[#27272A]">
+                        <td className="py-3.5 px-4 text-slate-800">
                           {reg.salida || "—"}
                         </td>
-                        <td className="py-3.5 px-4 font-semibold text-[#27272A]">
+                        <td className="py-3.5 px-4 font-medium text-slate-800">
                           {efectivoTexto}
                         </td>
-                        <td className="py-3.5 px-4 text-[#686870]">
+                        <td className="py-3.5 px-4 text-slate-500">
                           <span className="inline-flex items-center gap-1 max-w-[200px] truncate">
-                            <MapPin className="w-3.5 h-3.5 text-[#7D6A2A] shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                             <span className="truncate">
                               {reg.ubicacion || "Sin registrar"}
                             </span>
@@ -762,12 +862,12 @@ export default function FichajesPage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-medium border ${
+                            className={`inline-flex items-center gap-1 px-3 py-0.5 rounded-full text-[11px] font-medium ${
                               estadoTexto === "En jornada"
-                                ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/80"
+                                ? "bg-emerald-100 text-emerald-700"
                                 : estadoTexto === "En pausa"
-                                ? "bg-[#F7F1DC] text-[#5C4D1E] border-[#E5D6A3]"
-                                : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-600"
                             }`}
                           >
                             {estadoTexto === "Finalizado" ? (
@@ -790,6 +890,3 @@ export default function FichajesPage() {
     </ModuloShell>
   );
 }
-
-
-

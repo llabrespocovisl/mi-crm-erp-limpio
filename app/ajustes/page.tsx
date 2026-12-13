@@ -1,10 +1,17 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { createClient } from "@supabase/supabase-js";
-import { Settings, Save, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  Settings,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  RotateCcw,
+  RefreshCw,
+} from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -12,10 +19,12 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
 
 interface AjustesEmpresa {
   id?: string;
@@ -25,6 +34,14 @@ interface AjustesEmpresa {
   telefono: string;
   email: string;
 }
+
+const VACIO_AJUSTES: Omit<AjustesEmpresa, "id"> = {
+  razon_social: "",
+  nif: "",
+  direccion: "",
+  telefono: "",
+  email: "",
+};
 
 const INPUT_INDIGO =
   "w-full text-[13.5px] font-normal px-5 py-3.5 rounded-full bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_14px_28px_-10px_rgba(79,70,229,0.34)] hover:shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_18px_34px_-8px_rgba(79,70,229,0.46)] hover:-translate-y-0.5 focus:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all duration-200";
@@ -43,6 +60,7 @@ const INPUT_AMBAR =
 
 export default function AjustesPage() {
   const [registroId, setRegistroId] = useState<string | null>(null);
+  const [inicial, setInicial] = useState<Omit<AjustesEmpresa, "id">>(VACIO_AJUSTES);
   const [razonSocial, setRazonSocial] = useState("");
   const [nif, setNif] = useState("");
   const [direccion, setDireccion] = useState("");
@@ -58,55 +76,91 @@ export default function AjustesPage() {
     texto: string;
   } | null>(null);
 
-  useEffect(() => {
-    let activo = true;
+  const cargarAjustes = useCallback(async () => {
+    setCargando(true);
+    setMensajeEstado(null);
 
-    async function cargarAjustes() {
-      setCargando(true);
-      setMensajeEstado(null);
-
-      const { data, error } = await supabase
-        .from("ajustes_empresa")
-        .select("*")
-        .limit(1);
-
-      if (!activo) return;
-
-      if (error) {
-        setMensajeEstado({
-          tipo: "error",
-          texto: `No se pudo cargar la configuración desde Supabase: ${error.message}`,
-        });
-        setCargando(false);
-        return;
-      }
-
-      const fila = (data?.[0] ?? null) as AjustesEmpresa | null;
-      if (fila) {
-        setRegistroId(fila.id ?? null);
-        setRazonSocial(fila.razon_social ?? "");
-        setNif(fila.nif ?? "");
-        setDireccion(fila.direccion ?? "");
-        setTelefono(fila.telefono ?? "");
-        setEmail(fila.email ?? "");
-      }
-
+    if (!supabase) {
+      setMensajeEstado({
+        tipo: "error",
+        texto: "Faltan las variables de entorno de Supabase para cargar la configuración.",
+      });
       setCargando(false);
+      return;
     }
 
-    cargarAjustes();
+    const { data, error } = await supabase
+      .from("ajustes_empresa")
+      .select("*")
+      .limit(1);
 
-    return () => {
-      activo = false;
+    if (error) {
+      setMensajeEstado({
+        tipo: "error",
+        texto: `No se pudo cargar la configuración desde Supabase: ${error.message}`,
+      });
+      setCargando(false);
+      return;
+    }
+
+    const fila = (data?.[0] ?? null) as AjustesEmpresa | null;
+    const base = {
+      razon_social: fila?.razon_social ?? "",
+      nif: fila?.nif ?? "",
+      direccion: fila?.direccion ?? "",
+      telefono: fila?.telefono ?? "",
+      email: fila?.email ?? "",
     };
+
+    setRegistroId(fila?.id ?? null);
+    setInicial(base);
+    setRazonSocial(base.razon_social);
+    setNif(base.nif);
+    setDireccion(base.direccion);
+    setTelefono(base.telefono);
+    setEmail(base.email);
+    setCargando(false);
   }, []);
+
+  useEffect(() => {
+    void cargarAjustes();
+  }, [cargarAjustes]);
+
+  const hayCambios = useMemo(() => {
+    return (
+      razonSocial.trim() !== inicial.razon_social ||
+      nif.trim() !== inicial.nif ||
+      direccion.trim() !== inicial.direccion ||
+      telefono.trim() !== inicial.telefono ||
+      email.trim() !== inicial.email
+    );
+  }, [razonSocial, nif, direccion, telefono, email, inicial]);
+
+  function restaurarCambios() {
+    setRazonSocial(inicial.razon_social);
+    setNif(inicial.nif);
+    setDireccion(inicial.direccion);
+    setTelefono(inicial.telefono);
+    setEmail(inicial.email);
+    setMensajeEstado(null);
+  }
 
   async function guardarCambios(e: React.FormEvent) {
     e.preventDefault();
+    if (guardando) return;
     setGuardando(true);
     setMensajeEstado(null);
 
-    const payload: AjustesEmpresa = {
+    if (!supabase) {
+      setMensajeEstado({
+        tipo: "error",
+        texto: "No hay conexión configurada con Supabase.",
+      });
+      setGuardando(false);
+      return;
+    }
+
+    const payload: Omit<AjustesEmpresa, "id"> = {
       razon_social: razonSocial.trim(),
       nif: nif.trim(),
       direccion: direccion.trim(),
@@ -126,6 +180,7 @@ export default function AjustesPage() {
           texto: `Error al guardar los cambios: ${error.message}`,
         });
       } else {
+        setInicial(payload);
         setMensajeEstado({
           tipo: "exito",
           texto: "Configuración guardada correctamente en Supabase.",
@@ -145,6 +200,7 @@ export default function AjustesPage() {
         });
       } else {
         if (data?.id) setRegistroId(String(data.id));
+        setInicial(payload);
         setMensajeEstado({
           tipo: "exito",
           texto: "Configuración creada y guardada correctamente en Supabase.",
@@ -172,35 +228,62 @@ export default function AjustesPage() {
               ? "0 34px 64px -10px rgba(79, 70, 229, 0.42), 0 18px 32px -6px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 1)"
               : "0 24px 48px -12px rgba(79, 70, 229, 0.28), 0 10px 22px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
           }}
-          className={`bg-white rounded-[36px] p-5 sm:p-6 flex items-center gap-4 transition-all duration-200 ${
+          className={`bg-white rounded-[36px] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 transition-all duration-200 ${
             flotandoCabecera
               ? "-translate-y-1.5 scale-[1.012]"
               : "translate-y-0 scale-100"
           }`}
         >
-          <span
+          <div className="flex items-center gap-4 min-w-0">
+            <span
+              style={{
+                boxShadow:
+                  "0 10px 22px -6px rgba(79, 70, 229, 0.38), inset 0 1px 0 rgba(255,255,255,0.9)",
+              }}
+              className={`w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                flotandoCabecera ? "scale-110 rotate-6" : "scale-100 rotate-0"
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-sm font-medium text-slate-800 tracking-[-0.01em]">
+                  Datos fiscales y generales
+                </h2>
+                {hayCambios && (
+                  <span className="px-3 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium">
+                    Cambios sin guardar
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Información corporativa sincronizada con la base de datos.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={cargando || guardando}
+            onClick={() => {
+              void cargarAjustes();
+            }}
             style={{
               boxShadow:
-                "0 10px 22px -6px rgba(79, 70, 229, 0.38), inset 0 1px 0 rgba(255,255,255,0.9)",
+                "0 8px 18px -6px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255,255,255,0.9)",
             }}
-            className={`w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 transition-transform duration-200 ${
-              flotandoCabecera ? "scale-110 rotate-6" : "scale-100 rotate-0"
-            }`}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-100 hover:bg-sky-200/80 disabled:opacity-50 text-sky-800 text-xs font-medium transition-all duration-200 cursor-pointer"
           >
-            <Settings className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-sm font-medium text-slate-800 tracking-[-0.01em]">
-              Datos fiscales y generales
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Información corporativa sincronizada con la base de datos.
-            </p>
-          </div>
+            <RefreshCw className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`} />
+            <span>Recargar</span>
+          </button>
         </div>
 
         <form
-          onSubmit={guardarCambios}
+          onSubmit={(e) => {
+            void guardarCambios(e);
+          }}
           onMouseEnter={() => setFlotandoFormulario(true)}
           onMouseLeave={() => setFlotandoFormulario(false)}
           style={{
@@ -310,7 +393,19 @@ export default function AjustesPage() {
                 </div>
               )}
 
-              <div className="pt-2 flex justify-end">
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5">
+                {hayCambios && (
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={restaurarCambios}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200/80 text-slate-700 px-5 py-3 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Deshacer</span>
+                  </button>
+                )}
+
                 <button
                   type="submit"
                   disabled={guardando}
