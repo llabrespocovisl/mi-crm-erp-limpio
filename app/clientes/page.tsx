@@ -17,6 +17,9 @@ import {
   Phone,
   Mail,
   MapPin,
+  Building2,
+  Receipt,
+  FileSpreadsheet,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -43,6 +46,7 @@ interface Cliente {
   poblacion?: string | null;
   provincia?: string | null;
   pais?: string | null;
+  web?: string | null;
   observaciones?: string | null;
   activo?: boolean | null;
   estado?: string | null;
@@ -61,6 +65,7 @@ interface FormCliente {
   poblacion: string;
   provincia: string;
   pais: string;
+  web: string;
   observaciones: string;
   activo: boolean;
 }
@@ -78,6 +83,7 @@ const FORM_VACIO: FormCliente = {
   poblacion: "",
   provincia: "",
   pais: "España",
+  web: "",
   observaciones: "",
   activo: true,
 };
@@ -130,6 +136,13 @@ export default function ClientesPage() {
 
   const [seleccionados, setSeleccionados] = useState<string[]>([]);
 
+  // Ficha detallada del cliente
+  const [fichaCliente, setFichaCliente] = useState<Cliente | null>(null);
+  const [tabFicha, setTabFicha] = useState<"empresa" | "ventas" | "gastos">(
+    "empresa"
+  );
+
+  // Modal crear / editar
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [form, setForm] = useState<FormCliente>(FORM_VACIO);
@@ -256,6 +269,11 @@ export default function ClientesPage() {
     );
   }
 
+  function abrirFicha(c: Cliente) {
+    setTabFicha("empresa");
+    setFichaCliente(c);
+  }
+
   function abrirNuevo() {
     const siguiente = clientes.length + 1;
     setEditandoId(null);
@@ -281,6 +299,7 @@ export default function ClientesPage() {
       poblacion: c.poblacion || "",
       provincia: c.provincia || "",
       pais: c.pais || "España",
+      web: c.web || "",
       observaciones: c.observaciones || "",
       activo: estaActivo(c),
     });
@@ -306,6 +325,7 @@ export default function ClientesPage() {
       poblacion: form.poblacion.trim() || null,
       provincia: form.provincia.trim() || null,
       pais: form.pais.trim() || "España",
+      web: form.web.trim() || null,
       observaciones: form.observaciones.trim() || null,
       activo: form.activo,
       updated_at: new Date().toISOString(),
@@ -322,6 +342,9 @@ export default function ClientesPage() {
         setAviso("Cliente actualizado correctamente.");
         setModalAbierto(false);
         await cargarClientes();
+        if (fichaCliente?.id === editandoId) {
+          setFichaCliente({ ...fichaCliente, ...payload });
+        }
       }
     } else {
       const { error } = await supabase.from("clientes").insert(payload);
@@ -343,6 +366,7 @@ export default function ClientesPage() {
       setAviso(`Error al borrar: ${error.message}`);
     } else {
       setSeleccionados((prev) => prev.filter((item) => item !== id));
+      if (fichaCliente?.id === id) setFichaCliente(null);
       setAviso("Cliente eliminado.");
       await cargarClientes();
     }
@@ -364,6 +388,9 @@ export default function ClientesPage() {
     if (error) {
       setAviso(`Error al borrar seleccionados: ${error.message}`);
     } else {
+      if (fichaCliente && seleccionados.includes(fichaCliente.id)) {
+        setFichaCliente(null);
+      }
       setAviso(`${seleccionados.length} clientes eliminados.`);
       setSeleccionados([]);
       await cargarClientes();
@@ -706,14 +733,17 @@ export default function ClientesPage() {
                         )}
                       </button>
 
-                      <div className="space-y-1">
+                      <div
+                        onClick={() => abrirFicha(c)}
+                        className="space-y-1 cursor-pointer group"
+                      >
                         <div className="flex flex-wrap items-center gap-2">
                           {c.codigo && (
                             <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-semibold">
                               {c.codigo}
                             </span>
                           )}
-                          <span className="font-semibold text-[#292524] text-sm">
+                          <span className="font-semibold text-[#292524] group-hover:text-[#8C6D1F] group-hover:underline text-sm">
                             {nombre}
                           </span>
                           {cif && (
@@ -786,6 +816,184 @@ export default function ClientesPage() {
         </div>
       </div>
 
+      {/* Ficha detallada del cliente */}
+      {fichaCliente && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl bg-white rounded-2xl border border-[#E8E4DA] overflow-hidden shadow-2xl">
+            {/* Cabecera de la ficha */}
+            <div className="px-6 py-4 bg-[#FFFDF7] border-b border-[#EFE0AC] flex items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {fichaCliente.codigo && (
+                    <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-semibold">
+                      {fichaCliente.codigo}
+                    </span>
+                  )}
+                  <h3 className="text-base font-bold text-[#292524]">
+                    {obtenerNombre(fichaCliente)}
+                  </h3>
+                  {obtenerCif(fichaCliente) && (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#FCF8E8] border border-[#F1DC93] text-[#4A3B12] font-semibold text-xs">
+                      {obtenerCif(fichaCliente)}
+                    </span>
+                  )}
+                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-[#F1DC93] text-[#8C6D1F] font-semibold text-xs">
+                    Cta: {fichaCliente.cuenta_contable_cliente || "—"}
+                  </span>
+                </div>
+                <p className="text-xs text-[#6E6242]">
+                  {[
+                    fichaCliente.direccion,
+                    fichaCliente.codigo_postal,
+                    fichaCliente.poblacion,
+                    fichaCliente.provincia,
+                    fichaCliente.pais,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "Sin dirección registrada"}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const actual = fichaCliente;
+                    setFichaCliente(null);
+                    abrirEditar(actual);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] text-xs font-semibold cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Editar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFichaCliente(null)}
+                  className="p-1.5 rounded-lg text-[#786E54] hover:text-[#292524] hover:bg-black/5 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Cuerpo con pestañas laterales */}
+            <div className="grid grid-cols-1 md:grid-cols-4 min-h-[300px]">
+              <div className="border-b md:border-b-0 md:border-r border-[#F8F0D4] bg-[#FFFDFB] p-3 flex md:flex-col gap-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setTabFicha("empresa")}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
+                    tabFicha === "empresa"
+                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
+                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5 text-[#8C6D1F]" />
+                  <span>Empresa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTabFicha("ventas")}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
+                    tabFicha === "ventas"
+                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
+                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                  }`}
+                >
+                  <Receipt className="w-3.5 h-3.5 text-[#8C6D1F]" />
+                  <span>Ventas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTabFicha("gastos")}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
+                    tabFicha === "gastos"
+                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
+                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                  }`}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#8C6D1F]" />
+                  <span>Gastos</span>
+                </button>
+              </div>
+
+              <div className="md:col-span-3 p-5 text-xs space-y-4">
+                {tabFicha === "empresa" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                      <span className="text-[11px] text-[#786E54]">
+                        CIF / NIF
+                      </span>
+                      <p className="font-semibold text-sm text-[#292524]">
+                        {obtenerCif(fichaCliente) || "No indicado"}
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                      <span className="text-[11px] text-[#786E54]">
+                        Cuenta contable
+                      </span>
+                      <p className="font-semibold text-sm text-[#292524]">
+                        {fichaCliente.cuenta_contable_cliente
+                          ? `Cta: ${fichaCliente.cuenta_contable_cliente}`
+                          : "No indicada"}
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                      <span className="text-[11px] text-[#786E54]">
+                        Teléfono
+                      </span>
+                      <p className="font-medium text-[#292524]">
+                        {obtenerTelefono(fichaCliente) || "—"}
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                      <span className="text-[11px] text-[#786E54]">Email</span>
+                      <p className="font-medium text-[#292524]">
+                        {fichaCliente.email || "—"}
+                      </p>
+                    </div>
+                    <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                      <span className="text-[11px] text-[#786E54]">
+                        Observaciones
+                      </span>
+                      <p className="text-[#292524]">
+                        {fichaCliente.observaciones || "Sin observaciones."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {tabFicha === "ventas" && (
+                  <div className="p-6 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-center space-y-1">
+                    <p className="font-semibold text-[#292524]">
+                      Historial de ventas del cliente
+                    </p>
+                    <p className="text-[#786E54]">
+                      Aquí podremos conectar las facturas, presupuestos o
+                      albaranes vinculados a {obtenerNombre(fichaCliente)}.
+                    </p>
+                  </div>
+                )}
+
+                {tabFicha === "gastos" && (
+                  <div className="p-6 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-center space-y-1">
+                    <p className="font-semibold text-[#292524]">
+                      Historial de gastos vinculados
+                    </p>
+                    <p className="text-[#786E54]">
+                      Aquí podremos mostrar los gastos o movimientos asociados a{" "}
+                      {obtenerNombre(fichaCliente)}.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Crear / Editar */}
       {modalAbierto && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="w-full max-w-xl bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-4 shadow-xl">
