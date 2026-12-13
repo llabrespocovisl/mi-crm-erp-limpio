@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
@@ -21,6 +22,18 @@ import {
   Save,
   Pencil,
   Wallet,
+  Euro,
+  Clock,
+  CheckCheck,
+  Layers,
+  RotateCcw,
+  FileText,
+  Calculator,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -35,6 +48,13 @@ type EstadoFactura =
   | "Vencida"
   | "Impago"
   | "Parcial";
+
+type CampoOrdenFactura =
+  | "numero"
+  | "fecha"
+  | "cliente"
+  | "total"
+  | "pendiente";
 
 interface LineaFactura {
   id: string;
@@ -105,33 +125,37 @@ const supabase =
 const STORAGE_FACTURAS_KEY = "llabres_facturas_locales_v2";
 const IBAN_LLABRES = "Transferencia IBAN: ES03 0049 3182 7222 14092101";
 
-const INPUT_REDONDEADO =
-  "w-full text-[13px] font-normal px-4 py-3 rounded-full bg-slate-50 hover:bg-white focus:bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_5px_rgba(15,23,42,0.06),0_12px_24px_-12px_rgba(79,70,229,0.22)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all";
+const TRANSICION_VIVA =
+  "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
 
-const INPUT_LINEA =
-  "w-full text-[12.5px] font-normal px-3.5 py-2.5 rounded-full bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_8px_18px_-10px_rgba(79,70,229,0.18)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all";
+const SOMBRA_TARJETA =
+  "0 14px 32px -12px rgba(79, 70, 229, 0.14), 0 4px 14px -4px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1)";
+
+const SOMBRA_TARJETA_HOVER =
+  "0 22px 44px -12px rgba(79, 70, 229, 0.24), 0 10px 22px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)";
+
+const SOMBRA_BOTON =
+  "0 6px 14px -6px rgba(79, 70, 229, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92)";
+
+const INPUT_REDONDEADO = `w-full text-[13px] font-normal px-4 py-2.5 rounded-full bg-slate-100/85 border border-slate-200/90 hover:bg-white hover:border-indigo-200 focus:bg-white focus:border-indigo-400 text-slate-900 placeholder:text-slate-500 shadow-[inset_0_1px_3px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-2 focus:ring-indigo-200 hover:-translate-y-0.5 ${TRANSICION_VIVA}`;
+
+const INPUT_LINEA = `w-full text-[12.5px] font-normal px-3.5 py-2 rounded-full bg-white border border-slate-200/80 text-slate-900 placeholder:text-slate-400 shadow-[inset_0_1px_3px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA}`;
 
 const TEMAS_FILA = [
   {
-    brillo: "from-indigo-50/90 via-white to-white",
-    reposo:
-      "0 18px 36px -12px rgba(79, 70, 229, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
-    hover:
-      "0 28px 50px -10px rgba(79, 70, 229, 0.34), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    brillo: "from-indigo-50/80 via-white to-white",
+    reposo: SOMBRA_TARJETA,
+    hover: SOMBRA_TARJETA_HOVER,
   },
   {
-    brillo: "from-sky-50/90 via-white to-white",
-    reposo:
-      "0 18px 36px -12px rgba(2, 132, 199, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
-    hover:
-      "0 28px 50px -10px rgba(2, 132, 199, 0.34), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    brillo: "from-sky-50/80 via-white to-white",
+    reposo: SOMBRA_TARJETA,
+    hover: SOMBRA_TARJETA_HOVER,
   },
   {
-    brillo: "from-emerald-50/90 via-white to-white",
-    reposo:
-      "0 18px 36px -12px rgba(5, 150, 105, 0.20), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
-    hover:
-      "0 28px 50px -10px rgba(5, 150, 105, 0.32), 0 14px 24px -6px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 1)",
+    brillo: "from-emerald-50/80 via-white to-white",
+    reposo: SOMBRA_TARJETA,
+    hover: SOMBRA_TARJETA_HOVER,
   },
 ];
 
@@ -384,8 +408,131 @@ async function generarPdfFactura(fac: FacturaRegistro) {
   doc.save(`${fac.numero.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`);
 }
 
+function exportarFacturasCsv(lista: FacturaRegistro[]) {
+  const encabezados = [
+    "Numero",
+    "Fecha",
+    "Vencimiento",
+    "Cliente",
+    "Obra",
+    "Categoria",
+    "Tipo",
+    "Estado",
+    "Base",
+    "IVA",
+    "Total",
+    "Cobrado",
+    "Pendiente",
+  ];
+  const filas = lista.map((f) =>
+    [
+      f.numero,
+      f.fecha,
+      f.fecha_vencimiento,
+      f.cliente,
+      f.obra,
+      f.categoria,
+      f.tipo_factura,
+      f.estado,
+      fmtNum(f.base_imponible),
+      fmtNum(f.impuestos_total),
+      fmtNum(f.total),
+      fmtNum(f.total_cobrado),
+      fmtNum(f.pendiente),
+    ]
+      .map((val) => `"${String(val ?? "").replace(/"/g, '""')}"`)
+      .join(";")
+  );
+
+  const csv = [encabezados.join(";"), ...filas].join("\n");
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `facturas_llabres_${fechaActualClienteISO() || "export"}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function TarjetaKpiFactura({
+  etiqueta,
+  valor,
+  icono: Icono,
+  tonalidad,
+  activa,
+  onClick,
+}: {
+  etiqueta: string;
+  valor: string | number;
+  icono: React.ComponentType<{ className?: string }>;
+  tonalidad: "indigo" | "amber" | "emerald" | "sky";
+  activa?: boolean;
+  onClick?: () => void;
+}) {
+  const estilo = {
+    indigo: {
+      badge: "bg-indigo-50 text-indigo-700",
+      valor: "text-slate-900",
+    },
+    amber: {
+      badge: "bg-amber-50 text-amber-800",
+      valor: "text-amber-900",
+    },
+    emerald: {
+      badge: "bg-emerald-50 text-emerald-700",
+      valor: "text-emerald-800",
+    },
+    sky: {
+      badge: "bg-sky-50 text-sky-700",
+      valor: "text-sky-800",
+    },
+  }[tonalidad];
+
+  return (
+    <div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (onClick && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      style={{
+        borderRadius: "28px",
+        boxShadow: activa ? SOMBRA_TARJETA_HOVER : SOMBRA_TARJETA,
+      }}
+      className={`bg-white px-5 py-4 flex items-center justify-between gap-3 hover:-translate-y-0.5 ${TRANSICION_VIVA} ${
+        activa ? "ring-2 ring-indigo-300" : ""
+      } ${onClick ? "cursor-pointer" : ""}`}
+    >
+      <div className="min-w-0">
+        <span className="text-[11px] uppercase tracking-[0.04em] text-slate-400 block">
+          {etiqueta}
+        </span>
+        <span
+          className={`text-base font-medium tabular-nums truncate block mt-0.5 ${estilo.valor}`}
+        >
+          {valor}
+        </span>
+      </div>
+
+      <span
+        className={`w-10 h-10 rounded-full ${estilo.badge} inline-flex items-center justify-center shrink-0`}
+      >
+        <Icono className="w-4 h-4" />
+      </span>
+    </div>
+  );
+}
+
 function FilaFacturaFlotante({
   fac,
+  seleccionada,
+  onToggleSeleccion,
   menuAbierto,
   onToggleMenu,
   onVerDetalle,
@@ -394,9 +541,12 @@ function FilaFacturaFlotante({
   onPdf,
   onClonar,
   onRectificativa,
+  onCopiarResumen,
   onEliminar,
 }: {
   fac: FacturaRegistro;
+  seleccionada: boolean;
+  onToggleSeleccion: () => void;
   menuAbierto: boolean;
   onToggleMenu: () => void;
   onVerDetalle: () => void;
@@ -405,11 +555,12 @@ function FilaFacturaFlotante({
   onPdf: () => void;
   onClonar: () => void;
   onRectificativa: () => void;
+  onCopiarResumen: () => void;
   onEliminar: () => void;
 }) {
   const [flotando, setFlotando] = useState(false);
   const tema = obtenerTemaFila(fac.id);
-  const elevado = flotando || menuAbierto;
+  const elevado = flotando || menuAbierto || seleccionada;
 
   const estadoClass =
     fac.estado === "Cobrada"
@@ -427,54 +578,73 @@ function FilaFacturaFlotante({
       style={{
         boxShadow: elevado ? tema.hover : tema.reposo,
       }}
-      className={`bg-gradient-to-r ${tema.brillo} transition-all duration-200 ${
-        elevado ? "-translate-y-1 scale-[1.005]" : "translate-y-0 scale-100"
-      }`}
+      className={`bg-gradient-to-r ${tema.brillo} ${TRANSICION_VIVA} ${
+        elevado ? "-translate-y-0.5 scale-[1.003]" : "translate-y-0 scale-100"
+      } ${seleccionada ? "ring-1 ring-indigo-300" : ""}`}
     >
+      <td className="py-3 pl-4 pr-1 rounded-l-full whitespace-nowrap">
+        <button
+          type="button"
+          onClick={onToggleSeleccion}
+          title="Seleccionar factura"
+          className="text-indigo-700 hover:scale-110 transition-transform cursor-pointer inline-flex items-center"
+        >
+          {seleccionada ? (
+            <CheckSquare className="w-4 h-4 text-indigo-700" />
+          ) : (
+            <Square className="w-4 h-4 text-slate-300 hover:text-indigo-500" />
+          )}
+        </button>
+      </td>
       <td
         onClick={onVerDetalle}
-        className="py-3.5 pl-4 pr-3 rounded-l-full font-medium text-slate-800 hover:text-indigo-700 cursor-pointer whitespace-nowrap"
+        className="py-3 px-3 font-medium text-slate-800 hover:text-indigo-700 cursor-pointer whitespace-nowrap"
       >
         {fac.numero}
       </td>
-      <td className="py-3.5 px-3 text-slate-600 whitespace-nowrap">
+      <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
         {fac.fecha}
       </td>
-      <td className="py-3.5 px-3 font-medium text-slate-800">
+      <td className="py-3 px-3 font-medium text-slate-800">
         {fac.cliente}
       </td>
-      <td className="py-3.5 px-3 text-slate-600">
+      <td className="py-3 px-3 text-slate-600">
         <span className="inline-block px-3 py-0.5 rounded-full bg-indigo-100/80 text-[10px] font-medium text-indigo-700">
           {fac.categoria || "TRANSPORTES"}
         </span>
         {fac.obra ? ` · ${fac.obra}` : ""}
       </td>
-      <td className="py-3.5 px-3 whitespace-nowrap">
+      <td className="py-3 px-3 whitespace-nowrap">
         <span
           className={`px-3 py-1 rounded-full text-[11px] font-medium ${estadoClass}`}
         >
           {fac.estado}
         </span>
       </td>
-      <td className="py-3.5 px-3 text-right text-slate-600 whitespace-nowrap">
+      <td className="py-3 px-3 text-right text-slate-600 whitespace-nowrap">
         {fmtEuro(fac.base_imponible)}
       </td>
-      <td className="py-3.5 px-3 text-right font-medium text-slate-800 whitespace-nowrap">
+      <td className="py-3 px-3 text-right font-medium text-slate-800 whitespace-nowrap">
         {fmtEuro(fac.total)}
       </td>
-      <td className="py-3.5 px-3 text-right text-slate-600 whitespace-nowrap">
+      <td className="py-3 px-3 text-right text-slate-600 whitespace-nowrap">
         {fmtEuro(fac.pendiente)}
       </td>
-      <td className="py-3.5 pl-2 pr-4 rounded-r-full text-right relative whitespace-nowrap">
+      <td className="py-3 pl-2 pr-4 rounded-r-full text-right relative whitespace-nowrap">
         <div className="inline-flex items-center gap-1.5">
           <button
             type="button"
+            onClick={onCopiarResumen}
+            title="Copiar resumen de factura"
+            className={`w-7 h-7 rounded-full bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 ${TRANSICION_VIVA} cursor-pointer inline-flex items-center justify-center`}
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={onAbrirCobro}
-            style={{
-              boxShadow:
-                "0 6px 14px -6px rgba(5, 150, 105, 0.30), inset 0 1px 0 rgba(255,255,255,0.85)",
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 hover:-translate-y-0.5 text-[11px] font-medium transition-all cursor-pointer"
+            style={{ boxShadow: SOMBRA_BOTON }}
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 hover:-translate-y-0.5 text-[11px] font-medium ${TRANSICION_VIVA} cursor-pointer`}
           >
             <Wallet className="w-3 h-3" />
             <span>Cobrar</span>
@@ -482,11 +652,8 @@ function FilaFacturaFlotante({
           <button
             type="button"
             onClick={onToggleMenu}
-            style={{
-              boxShadow:
-                "0 6px 14px -6px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
-            }}
-            className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-[11px] font-medium transition-all cursor-pointer"
+            style={{ boxShadow: SOMBRA_BOTON }}
+            className={`px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-[11px] font-medium ${TRANSICION_VIVA} cursor-pointer`}
           >
             Opciones ▾
           </button>
@@ -495,10 +662,10 @@ function FilaFacturaFlotante({
         {menuAbierto && (
           <div
             style={{
-              boxShadow:
-                "0 24px 48px -12px rgba(79, 70, 229, 0.32), 0 10px 22px -6px rgba(15, 23, 42, 0.14)",
+              borderRadius: "28px",
+              boxShadow: SOMBRA_TARJETA_HOVER,
             }}
-            className="absolute right-3 mt-2 w-56 bg-white rounded-[28px] p-2 z-30 text-left space-y-0.5"
+            className="absolute right-3 bottom-11 w-56 bg-white border border-slate-100 p-2 z-40 text-left space-y-0.5"
           >
             <button
               type="button"
@@ -575,6 +742,16 @@ export default function FacturacionPage() {
   const [guardando, setGuardando] = useState<boolean>(false);
   const [busqueda, setBusqueda] = useState<string>("");
   const [filtroEstado, setFiltroEstado] = useState<string>("todos");
+  const [filtroCategoria, setFiltroCategoria] = useState<string>("todas");
+  const [filtroTipo, setFiltroTipo] = useState<string>("todos");
+  const [filtroMes, setFiltroMes] = useState<string>("todos");
+
+  const [campoOrden, setCampoOrden] = useState<CampoOrdenFactura>("fecha");
+  const [ordenAsc, setOrdenAsc] = useState<boolean>(false);
+  const [paginaActual, setPaginaActual] = useState<number>(1);
+  const [tamPagina, setTamPagina] = useState<number>(20);
+  const [seleccionadas, setSeleccionadas] = useState<string[]>([]);
+
   const [menuAbiertoId, setMenuAbiertoId] = useState<string | null>(null);
   const [facturaDetalleId, setFacturaDetalleId] = useState<string | null>(null);
 
@@ -863,13 +1040,22 @@ export default function FacturacionPage() {
     void cargarTodo();
   }, [cargarTodo]);
 
-  const resumenTotales = useMemo(() => {
-    const base = facturas.reduce((acc, f) => acc + (f.base_imponible || 0), 0);
-    const total = facturas.reduce((acc, f) => acc + (f.total || 0), 0);
-    return {
-      base: Number(base.toFixed(2)),
-      total: Number(total.toFixed(2)),
-    };
+  const categoriasDisponibles = useMemo(() => {
+    const setCats = new Set<string>(["TRANSPORTES"]);
+    facturas.forEach((f) => {
+      if (f.categoria?.trim()) setCats.add(f.categoria.trim());
+    });
+    return Array.from(setCats).sort((a, b) => a.localeCompare(b, "es"));
+  }, [facturas]);
+
+  const mesesDisponibles = useMemo(() => {
+    const setMeses = new Set<string>();
+    facturas.forEach((f) => {
+      if (f.fecha && f.fecha.length >= 7) {
+        setMeses.add(f.fecha.slice(0, 7));
+      }
+    });
+    return Array.from(setMeses).sort((a, b) => b.localeCompare(a));
   }, [facturas]);
 
   const calculosFormulario = useMemo(
@@ -878,20 +1064,169 @@ export default function FacturacionPage() {
   );
 
   const facturasFiltradas = useMemo(() => {
-    return facturas.filter((f) => {
+    const baseLista = facturas.filter((f) => {
       const okEstado =
         filtroEstado === "todos" ||
         f.estado.toLowerCase() === filtroEstado.toLowerCase();
+      const okCat =
+        filtroCategoria === "todas" || f.categoria === filtroCategoria;
+      const okTipo = filtroTipo === "todos" || f.tipo_factura === filtroTipo;
+      const okMes = filtroMes === "todos" || f.fecha.startsWith(filtroMes);
       const q = busqueda.trim().toLowerCase();
       const okQ =
         !q ||
         f.numero.toLowerCase().includes(q) ||
         f.cliente.toLowerCase().includes(q) ||
         f.obra.toLowerCase().includes(q) ||
-        f.categoria.toLowerCase().includes(q);
-      return okEstado && okQ;
+        f.categoria.toLowerCase().includes(q) ||
+        f.etiquetas.toLowerCase().includes(q) ||
+        f.notas_cliente.toLowerCase().includes(q);
+      return okEstado && okCat && okTipo && okMes && okQ;
     });
-  }, [facturas, filtroEstado, busqueda]);
+
+    return [...baseLista].sort((a, b) => {
+      let cmp = 0;
+      if (campoOrden === "numero") {
+        cmp = a.numero.localeCompare(b.numero, "es", { numeric: true });
+      } else if (campoOrden === "fecha") {
+        cmp = a.fecha.localeCompare(b.fecha);
+      } else if (campoOrden === "cliente") {
+        cmp = a.cliente.localeCompare(b.cliente, "es");
+      } else if (campoOrden === "total") {
+        cmp = (a.total || 0) - (b.total || 0);
+      } else if (campoOrden === "pendiente") {
+        cmp = (a.pendiente || 0) - (b.pendiente || 0);
+      }
+      return ordenAsc ? cmp : -cmp;
+    });
+  }, [
+    facturas,
+    filtroEstado,
+    filtroCategoria,
+    filtroTipo,
+    filtroMes,
+    busqueda,
+    campoOrden,
+    ordenAsc,
+  ]);
+
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [filtroEstado, filtroCategoria, filtroTipo, filtroMes, busqueda, tamPagina]);
+
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(facturasFiltradas.length / tamPagina)
+  );
+  const paginaSegura = Math.min(paginaActual, totalPaginas);
+
+  const facturasPaginadas = useMemo(() => {
+    const inicio = (paginaSegura - 1) * tamPagina;
+    return facturasFiltradas.slice(inicio, inicio + tamPagina);
+  }, [facturasFiltradas, paginaSegura, tamPagina]);
+
+  const resumenTotales = useMemo(() => {
+    const base = facturasFiltradas.reduce(
+      (acc, f) => acc + (f.base_imponible || 0),
+      0
+    );
+    const total = facturasFiltradas.reduce((acc, f) => acc + (f.total || 0), 0);
+    const pendiente = facturasFiltradas.reduce(
+      (acc, f) => acc + (f.pendiente || 0),
+      0
+    );
+    const cobrado = facturasFiltradas.reduce(
+      (acc, f) => acc + (f.total_cobrado || 0),
+      0
+    );
+    return {
+      base: Number(base.toFixed(2)),
+      total: Number(total.toFixed(2)),
+      pendiente: Number(pendiente.toFixed(2)),
+      cobrado: Number(cobrado.toFixed(2)),
+    };
+  }, [facturasFiltradas]);
+
+  const hayFiltrosActivos =
+    filtroEstado !== "todos" ||
+    filtroCategoria !== "todas" ||
+    filtroTipo !== "todos" ||
+    filtroMes !== "todos" ||
+    busqueda.trim() !== "";
+
+  const limpiarFiltros = () => {
+    setFiltroEstado("todos");
+    setFiltroCategoria("todas");
+    setFiltroTipo("todos");
+    setFiltroMes("todos");
+    setBusqueda("");
+  };
+
+  const alternarOrden = (campo: CampoOrdenFactura) => {
+    if (campoOrden === campo) {
+      setOrdenAsc((prev) => !prev);
+    } else {
+      setCampoOrden(campo);
+      setOrdenAsc(campo === "cliente" || campo === "numero");
+    }
+  };
+
+  const todosPaginaMarcados =
+    facturasPaginadas.length > 0 &&
+    facturasPaginadas.every((f) => seleccionadas.includes(f.id));
+
+  const toggleSeleccionPagina = () => {
+    if (todosPaginaMarcados) {
+      const idsPagina = new Set(facturasPaginadas.map((f) => f.id));
+      setSeleccionadas((prev) => prev.filter((id) => !idsPagina.has(id)));
+    } else {
+      const union = new Set([
+        ...seleccionadas,
+        ...facturasPaginadas.map((f) => f.id),
+      ]);
+      setSeleccionadas(Array.from(union));
+    }
+  };
+
+  const handleMarcarSeleccionadasCobradas = async () => {
+    if (seleccionadas.length === 0 || guardando) return;
+    setGuardando(true);
+    setAviso(null);
+    try {
+      const objetivos = facturas.filter((f) => seleccionadas.includes(f.id));
+      if (supabase) {
+        for (const f of objetivos) {
+          await supabase
+            .from("facturas")
+            .update({
+              estado: "Cobrada",
+              total_cobrado: f.total,
+              pendiente: 0,
+            })
+            .eq("id", f.id);
+        }
+      }
+      setFacturas((prev) =>
+        prev.map((f) =>
+          seleccionadas.includes(f.id)
+            ? {
+                ...f,
+                estado: "Cobrada",
+                total_cobrado: f.total,
+                pendiente: 0,
+              }
+            : f
+        )
+      );
+      setAviso({
+        tipo: "ok",
+        texto: `Se marcaron ${objetivos.length} factura(s) como Cobrada.`,
+      });
+      setSeleccionadas([]);
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const facturaDetalle = useMemo(
     () => facturas.find((f) => f.id === facturaDetalleId) || null,
@@ -924,20 +1259,32 @@ export default function FacturacionPage() {
       setFechaVencimiento(modoEdicion ? fac.fecha_vencimiento : hoy);
       setTerminosPago(fac.terminos_pago || "Contado");
       setCategoriaIngreso(fac.categoria || "TRANSPORTES");
-      setTipoFactura(fac.tipo_factura);
-      setEtiquetasInput(fac.etiquetas);
-      setNotasInternas(fac.notas_internas);
-      setNotasCliente(fac.notas_cliente);
+      setTipoFactura(fac.tipo_factura || "NORMAL");
+      setEtiquetasInput(fac.etiquetas || "");
+      setNotasInternas(fac.notas_internas || "");
+      setNotasCliente(fac.notas_cliente || "");
       setFormaPago(fac.forma_pago || IBAN_LLABRES);
       setEstadoVenta(modoEdicion ? fac.estado : "Pendiente");
-      setRetencionIrpf(fac.retencion_irpf);
-      setRecargoEquivalencia(fac.recargo_equivalencia);
-      setInformesVinculados(fac.numeros_informes);
+      setRetencionIrpf(fac.retencion_irpf || 0);
+      setRecargoEquivalencia(Boolean(fac.recargo_equivalencia));
+      setInformesVinculados(fac.numeros_informes || []);
       setLineas(
-        fac.lineas.map((l, idx) => ({
-          ...l,
-          id: `line-${idx}-${Date.now()}`,
-        }))
+        fac.lineas.length > 0
+          ? fac.lineas.map((l, idx) => ({
+              ...l,
+              id: l.id || `l-${idx}-${Date.now()}`,
+            }))
+          : [
+              {
+                id: "l-1",
+                descripcion: "",
+                cantidad: 1,
+                unidad: "Horas",
+                precio: 0,
+                descuentoPct: 0,
+                impuestoPct: 21,
+              },
+            ]
       );
     } else {
       setFacturaEditandoId(null);
@@ -946,7 +1293,7 @@ export default function FacturacionPage() {
       setDireccionFacturacion("07198 PALMA (Baleares) - España");
       setDireccionEntrega("");
       setObraInput("");
-      setNumeroFactura(`${188 + facturas.length}-26`);
+      setNumeroFactura(`${prefijoNumero}${188 + facturas.length}-26`);
       setSerieInput("-26");
       setFechaEmision(hoy);
       setFechaVencimiento(hoy);
@@ -973,30 +1320,33 @@ export default function FacturacionPage() {
         },
       ]);
     }
+
     setVistaActiva("formulario");
   };
 
   const importarInformeEnLineas = (inf: InformePendienteRef) => {
-    const textoLower = inf.trabajo_realizado.toLowerCase();
-    const tarifaMatch = tarifasBD.find((t) =>
-      textoLower.includes(t.concepto.toLowerCase())
-    );
-    const desc = `${inf.trabajo_realizado || "Trabajo diario"} · ${
-      inf.fecha || ""
-    } INFORME DIARIO Nº ${inf.numero}`.trim();
-
-    setClienteInput((prev) => prev || inf.cliente);
-    setObraInput((prev) => prev || inf.obra);
+    if (!clienteInput.trim() && inf.cliente) setClienteInput(inf.cliente);
+    if (!obraInput.trim() && inf.obra) {
+      setObraInput(inf.obra);
+      setDireccionEntrega(inf.obra);
+    }
     setInformesVinculados((prev) =>
       prev.includes(inf.numero) ? prev : [...prev, inf.numero]
     );
+    const tarifaMatch = tarifasBD.find((t) =>
+      inf.trabajo_realizado.toLowerCase().includes(t.concepto.toLowerCase())
+    );
     setLineas((prev) => {
-      const sinVacios = prev.filter((l) => l.descripcion.trim() !== "");
+      const limpias = prev.filter(
+        (l) => l.descripcion.trim() !== "" || Number(l.precio) > 0
+      );
       return [
-        ...sinVacios,
+        ...limpias,
         {
-          id: `inf-${inf.id}-${sinVacios.length + 1}`,
-          descripcion: desc,
+          id: `inf-l-${inf.id}-${Date.now()}`,
+          descripcion: `${
+            inf.trabajo_realizado || "Trabajo en obra"
+          } · ${inf.fecha} INFORME Nº ${inf.numero}`,
           cantidad: inf.horas > 0 ? inf.horas : 1,
           unidad: tarifaMatch?.unidad || "Horas",
           precio: tarifaMatch?.precio ?? 0,
@@ -1240,6 +1590,7 @@ export default function FacturacionPage() {
         await supabase.from("facturas").delete().eq("id", id);
       }
       setFacturas((prev) => prev.filter((f) => f.id !== id));
+      setSeleccionadas((prev) => prev.filter((x) => x !== id));
       if (facturaDetalleId === id) setFacturaDetalleId(null);
       setMenuAbiertoId(null);
       setAviso({ tipo: "ok", texto: "Factura eliminada." });
@@ -1248,25 +1599,48 @@ export default function FacturacionPage() {
     }
   };
 
+  const handleCopiarResumen = async (fac: FacturaRegistro) => {
+    const texto = `Factura ${fac.numero} · ${fac.cliente}${
+      fac.obra ? ` · ${fac.obra}` : ""
+    } · Fecha ${fac.fecha} · Estado ${fac.estado} · Total ${fmtEuro(
+      fac.total
+    )} · Pendiente ${fmtEuro(fac.pendiente)}`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(texto);
+        setAviso({
+          tipo: "ok",
+          texto: `Resumen de factura ${fac.numero} copiado al portapapeles.`,
+        });
+      }
+    } catch {
+      setAviso({
+        tipo: "error",
+        texto: "No se pudo copiar el resumen al portapapeles.",
+      });
+    }
+  };
+
+  const listaParaExportar = useMemo(() => {
+    if (seleccionadas.length > 0) {
+      return facturasFiltradas.filter((f) => seleccionadas.includes(f.id));
+    }
+    return facturasFiltradas;
+  }, [facturasFiltradas, seleccionadas]);
+
   return (
     <ModuloShell
       titulo="Facturación"
       descripcion="Gestión de facturas estilo Billage, edición completa, cobros parciales/totales, informes diarios y PDF con LOGO.png."
     >
-      <div
-        className={`${plusJakarta.className} font-normal space-y-6 overflow-x-hidden`}
-      >
+      <div className={`${plusJakarta.className} font-normal space-y-5`}>
         {aviso && (
           <div
             style={{
-              boxShadow:
-                aviso.tipo === "ok"
-                  ? "0 14px 28px -10px rgba(5, 150, 105, 0.26)"
-                  : aviso.tipo === "info"
-                  ? "0 14px 28px -10px rgba(79, 70, 229, 0.22)"
-                  : "0 14px 28px -10px rgba(225, 29, 72, 0.26)",
+              borderRadius: "24px",
+              boxShadow: SOMBRA_TARJETA,
             }}
-            className={`flex items-center gap-2 px-5 py-3.5 rounded-full text-xs font-medium ${
+            className={`flex items-center gap-2 px-5 py-3.5 text-xs font-medium ${
               aviso.tipo === "ok"
                 ? "bg-emerald-50 text-emerald-800"
                 : aviso.tipo === "info"
@@ -1286,11 +1660,8 @@ export default function FacturacionPage() {
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
             <div
-              style={{
-                boxShadow:
-                  "0 22px 46px -12px rgba(79, 70, 229, 0.22), 0 8px 20px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75 p-4 rounded-[36px]"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-white p-4"
             >
               <button
                 type="button"
@@ -1298,10 +1669,8 @@ export default function FacturacionPage() {
                   setVistaActiva("listado");
                   setFacturaEditandoId(null);
                 }}
-                style={{
-                  boxShadow: "0 8px 18px -6px rgba(15, 23, 42, 0.14)",
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 hover:-translate-y-0.5 text-xs font-medium text-slate-700 transition-all cursor-pointer"
+                style={{ boxShadow: SOMBRA_BOTON }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-100 border border-slate-200/80 hover:bg-indigo-50 hover:text-indigo-800 hover:-translate-y-0.5 text-xs font-medium text-slate-800 ${TRANSICION_VIVA} cursor-pointer`}
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado de facturas</span>
@@ -1321,11 +1690,8 @@ export default function FacturacionPage() {
 
             {informesPendientes.length > 0 && (
               <div
-                style={{
-                  boxShadow:
-                    "0 18px 36px -12px rgba(2, 132, 199, 0.22), inset 0 1px 0 rgba(255,255,255,1)",
-                }}
-                className="bg-gradient-to-br from-sky-50/85 via-white to-indigo-50/65 rounded-[36px] p-5 space-y-2.5"
+                style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+                className="bg-white p-5 space-y-2.5"
               >
                 <p className="text-[11px] font-medium uppercase text-sky-800 pl-1">
                   Importar líneas desde Informes diarios
@@ -1336,10 +1702,8 @@ export default function FacturacionPage() {
                       key={inf.id}
                       type="button"
                       onClick={() => importarInformeEnLineas(inf)}
-                      style={{
-                        boxShadow: "0 8px 18px -6px rgba(2, 132, 199, 0.22)",
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-white text-xs font-medium text-slate-700 hover:bg-sky-100/70 hover:-translate-y-0.5 transition-all cursor-pointer"
+                      style={{ boxShadow: SOMBRA_BOTON }}
+                      className={`px-3.5 py-1.5 rounded-full bg-sky-50 border border-sky-200/70 text-xs font-medium text-slate-700 hover:bg-sky-100 hover:-translate-y-0.5 ${TRANSICION_VIVA} cursor-pointer`}
                     >
                       + {inf.numero} · {inf.cliente || "Sin cliente"} (
                       {inf.horas}h)
@@ -1353,15 +1717,12 @@ export default function FacturacionPage() {
               onSubmit={(e) => {
                 void handleGuardarFactura(e);
               }}
-              style={{
-                boxShadow:
-                  "0 26px 54px -14px rgba(79, 70, 229, 0.24), 0 12px 24px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="bg-gradient-to-br from-white via-white to-indigo-50/50 rounded-[36px] p-6 sm:p-8 space-y-6"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="bg-white p-6 sm:p-7 space-y-6"
             >
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="md:col-span-2 space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Cliente *
                   </label>
                   <input
@@ -1375,7 +1736,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-indigo-700 pl-3">
+                  <label className="block text-xs font-medium text-indigo-700 pl-2">
                     Nº Factura *
                   </label>
                   <input
@@ -1387,7 +1748,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-sky-700 pl-3">
+                  <label className="block text-xs font-medium text-sky-700 pl-2">
                     Serie
                   </label>
                   <input
@@ -1399,7 +1760,7 @@ export default function FacturacionPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Fecha *
                   </label>
                   <input
@@ -1411,7 +1772,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Fecha vencimiento
                   </label>
                   <input
@@ -1422,7 +1783,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-emerald-700 pl-3">
+                  <label className="block text-xs font-medium text-emerald-700 pl-2">
                     Términos de pago *
                   </label>
                   <select
@@ -1436,7 +1797,7 @@ export default function FacturacionPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-indigo-700 pl-3">
+                  <label className="block text-xs font-medium text-indigo-700 pl-2">
                     Cat. de ingresos
                   </label>
                   <input
@@ -1448,7 +1809,7 @@ export default function FacturacionPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Dirección de facturación
                   </label>
                   <input
@@ -1459,7 +1820,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Dirección de entrega / Obra
                   </label>
                   <input
@@ -1474,10 +1835,10 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Tipo de factura
                   </label>
-                  <div className="flex gap-1.5 bg-slate-100 p-1 rounded-full">
+                  <div className="flex gap-1.5 bg-slate-100 p-1 rounded-full border border-slate-200/80">
                     {(["NORMAL", "PROFORMA"] as const).map((t) => (
                       <button
                         key={t}
@@ -1485,16 +1846,13 @@ export default function FacturacionPage() {
                         onClick={() => setTipoFactura(t)}
                         style={
                           tipoFactura === t
-                            ? {
-                                boxShadow:
-                                  "0 6px 14px -6px rgba(79, 70, 229, 0.32)",
-                              }
+                            ? { boxShadow: SOMBRA_BOTON }
                             : undefined
                         }
-                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                        className={`flex-1 py-2 rounded-full text-xs font-medium ${TRANSICION_VIVA} cursor-pointer ${
                           tipoFactura === t
                             ? "bg-indigo-100 text-indigo-700"
-                            : "text-slate-500 hover:text-slate-800"
+                            : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
                         {t}
@@ -1503,7 +1861,7 @@ export default function FacturacionPage() {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-rose-700 pl-3">
+                  <label className="block text-xs font-medium text-rose-700 pl-2">
                     Etiquetas
                   </label>
                   <input
@@ -1537,11 +1895,8 @@ export default function FacturacionPage() {
                         },
                       ])
                     }
-                    style={{
-                      boxShadow:
-                        "0 8px 18px -6px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
-                    }}
-                    className="px-3.5 py-1.5 rounded-full bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-xs font-medium text-indigo-700 transition-all cursor-pointer"
+                    style={{ boxShadow: SOMBRA_BOTON }}
+                    className={`px-3.5 py-1.5 rounded-full bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-xs font-medium text-indigo-700 ${TRANSICION_VIVA} cursor-pointer`}
                   >
                     + Añadir otra línea
                   </button>
@@ -1557,11 +1912,8 @@ export default function FacturacionPage() {
                   return (
                     <div
                       key={l.id}
-                      style={{
-                        boxShadow:
-                          "0 12px 24px -10px rgba(79, 70, 229, 0.14), inset 0 1px 0 rgba(255,255,255,0.9)",
-                      }}
-                      className="grid grid-cols-12 gap-2 items-center bg-slate-50/90 p-3 rounded-[28px]"
+                      style={{ borderRadius: "24px", boxShadow: SOMBRA_TARJETA }}
+                      className="grid grid-cols-12 gap-2 items-center bg-slate-50/90 border border-slate-200/70 p-3"
                     >
                       <input
                         type="text"
@@ -1664,11 +2016,7 @@ export default function FacturacionPage() {
                             )
                           }
                           title="Borrar línea"
-                          style={{
-                            boxShadow:
-                              "0 6px 14px -6px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
-                          }}
-                          className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200/80 hover:-translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center"
+                          className={`w-8 h-8 rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200/80 hover:-translate-y-0.5 ${TRANSICION_VIVA} cursor-pointer inline-flex items-center justify-center`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1679,11 +2027,8 @@ export default function FacturacionPage() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 tabular-nums">
                   <div
-                    style={{
-                      boxShadow:
-                        "0 14px 28px -10px rgba(79, 70, 229, 0.16), inset 0 1px 0 rgba(255,255,255,1)",
-                    }}
-                    className="bg-gradient-to-br from-indigo-50/80 to-white p-4 rounded-[28px]"
+                    style={{ borderRadius: "24px", boxShadow: SOMBRA_TARJETA }}
+                    className="bg-white p-4"
                   >
                     <p className="text-[11px] text-slate-500">Base imponible</p>
                     <p className="text-sm font-medium text-slate-800 mt-0.5">
@@ -1691,11 +2036,8 @@ export default function FacturacionPage() {
                     </p>
                   </div>
                   <div
-                    style={{
-                      boxShadow:
-                        "0 14px 28px -10px rgba(2, 132, 199, 0.16), inset 0 1px 0 rgba(255,255,255,1)",
-                    }}
-                    className="bg-gradient-to-br from-sky-50/80 to-white p-4 rounded-[28px]"
+                    style={{ borderRadius: "24px", boxShadow: SOMBRA_TARJETA }}
+                    className="bg-white p-4"
                   >
                     <p className="text-[11px] text-slate-500">Impuestos</p>
                     <p className="text-sm font-medium text-slate-800 mt-0.5">
@@ -1703,11 +2045,8 @@ export default function FacturacionPage() {
                     </p>
                   </div>
                   <div
-                    style={{
-                      boxShadow:
-                        "0 14px 28px -10px rgba(217, 119, 6, 0.16), inset 0 1px 0 rgba(255,255,255,1)",
-                    }}
-                    className="bg-gradient-to-br from-amber-50/80 to-white p-4 rounded-[28px]"
+                    style={{ borderRadius: "24px", boxShadow: SOMBRA_TARJETA }}
+                    className="bg-white p-4"
                   >
                     <p className="text-[11px] text-slate-500">Retención</p>
                     <p className="text-sm font-medium text-slate-800 mt-0.5">
@@ -1715,11 +2054,8 @@ export default function FacturacionPage() {
                     </p>
                   </div>
                   <div
-                    style={{
-                      boxShadow:
-                        "0 16px 32px -10px rgba(5, 150, 105, 0.24), inset 0 1px 0 rgba(255,255,255,1)",
-                    }}
-                    className="bg-gradient-to-br from-emerald-100/80 to-emerald-50 p-4 rounded-[28px] text-emerald-950"
+                    style={{ borderRadius: "24px", boxShadow: SOMBRA_TARJETA }}
+                    className="bg-emerald-50/90 p-4 text-emerald-950"
                   >
                     <p className="text-[11px] text-emerald-700 font-medium">
                       Total
@@ -1733,7 +2069,7 @@ export default function FacturacionPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Notas internas
                   </label>
                   <textarea
@@ -1741,11 +2077,12 @@ export default function FacturacionPage() {
                     placeholder="Observaciones internas (no salen en el PDF)"
                     value={notasInternas}
                     onChange={(e) => setNotasInternas(e.target.value)}
-                    className="w-full text-[13px] font-normal px-5 py-3.5 rounded-[28px] bg-slate-50 hover:bg-white focus:bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_5px_rgba(15,23,42,0.06),0_12px_24px_-12px_rgba(79,70,229,0.20)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
+                    style={{ borderRadius: "24px" }}
+                    className={`w-full text-[13px] font-normal px-4 py-3 bg-slate-100/85 border border-slate-200/90 hover:bg-white focus:bg-white text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA}`}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Notas para el cliente / Observaciones
                   </label>
                   <textarea
@@ -1753,14 +2090,15 @@ export default function FacturacionPage() {
                     placeholder="Ej. OBRA: C/ FALGUERA 16"
                     value={notasCliente}
                     onChange={(e) => setNotasCliente(e.target.value)}
-                    className="w-full text-[13px] font-normal px-5 py-3.5 rounded-[28px] bg-slate-50 hover:bg-white focus:bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_5px_rgba(15,23,42,0.06),0_12px_24px_-12px_rgba(79,70,229,0.20)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
+                    style={{ borderRadius: "24px" }}
+                    className={`w-full text-[13px] font-normal px-4 py-3 bg-slate-100/85 border border-slate-200/90 hover:bg-white focus:bg-white text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA}`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-700 pl-3">
+                  <label className="block text-xs font-medium text-slate-800 pl-2">
                     Forma de pago *
                   </label>
                   <input
@@ -1771,7 +2109,7 @@ export default function FacturacionPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-indigo-700 pl-3">
+                  <label className="block text-xs font-medium text-indigo-700 pl-2">
                     Estado *
                   </label>
                   <select
@@ -1789,7 +2127,7 @@ export default function FacturacionPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-rose-700 pl-3">
+                  <label className="block text-xs font-medium text-rose-700 pl-2">
                     Retención IRPF (%)
                   </label>
                   <input
@@ -1822,21 +2160,15 @@ export default function FacturacionPage() {
                     setVistaActiva("listado");
                     setFacturaEditandoId(null);
                   }}
-                  style={{
-                    boxShadow: "0 8px 18px -8px rgba(15, 23, 42, 0.16)",
-                  }}
-                  className="px-4 py-2.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 hover:-translate-y-0.5 rounded-full transition-all cursor-pointer"
+                  className={`px-4 py-2.5 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-200/80 hover:bg-slate-200 hover:-translate-y-0.5 rounded-full ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  style={{
-                    boxShadow:
-                      "0 12px 26px -8px rgba(79, 70, 229, 0.38), inset 0 1px 0 rgba(255,255,255,0.85)",
-                  }}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-medium text-indigo-700 bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 disabled:opacity-60 rounded-full transition-all cursor-pointer"
+                  style={{ boxShadow: SOMBRA_BOTON }}
+                  className={`inline-flex items-center gap-2 px-6 py-2.5 text-xs font-medium text-indigo-900 bg-indigo-100 border border-indigo-200/80 hover:bg-indigo-200/90 hover:-translate-y-0.5 disabled:opacity-60 rounded-full ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   <Save className="w-4 h-4" />
                   <span>{guardando ? "Guardando..." : "Guardar datos"}</span>
@@ -1847,19 +2179,14 @@ export default function FacturacionPage() {
         ) : facturaDetalle ? (
           <div className="space-y-5">
             <div
-              style={{
-                boxShadow:
-                  "0 20px 42px -12px rgba(79, 70, 229, 0.20), 0 8px 20px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75 p-4 rounded-[36px]"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-white p-4"
             >
               <button
                 type="button"
                 onClick={() => setFacturaDetalleId(null)}
-                style={{
-                  boxShadow: "0 8px 18px -6px rgba(15, 23, 42, 0.14)",
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 hover:-translate-y-0.5 text-xs font-medium text-slate-700 transition-all cursor-pointer"
+                style={{ boxShadow: SOMBRA_BOTON }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-100 border border-slate-200/80 hover:bg-indigo-50 hover:text-indigo-800 hover:-translate-y-0.5 text-xs font-medium text-slate-800 ${TRANSICION_VIVA} cursor-pointer`}
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver a facturas</span>
@@ -1869,11 +2196,8 @@ export default function FacturacionPage() {
                 <button
                   type="button"
                   onClick={() => cargarEnFormulario(facturaDetalle, true)}
-                  style={{
-                    boxShadow:
-                      "0 8px 18px -6px rgba(217, 119, 6, 0.30), inset 0 1px 0 rgba(255,255,255,0.85)",
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 hover:bg-amber-200/80 hover:-translate-y-0.5 text-xs font-medium text-amber-800 transition-all cursor-pointer"
+                  style={{ boxShadow: SOMBRA_BOTON }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 hover:bg-amber-200/80 hover:-translate-y-0.5 text-xs font-medium text-amber-800 ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   <Pencil className="w-4 h-4" />
                   <span>Editar</span>
@@ -1883,11 +2207,8 @@ export default function FacturacionPage() {
                   onClick={() => {
                     void generarPdfFactura(facturaDetalle);
                   }}
-                  style={{
-                    boxShadow:
-                      "0 10px 22px -8px rgba(79, 70, 229, 0.36), inset 0 1px 0 rgba(255,255,255,0.85)",
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-indigo-700 text-xs font-medium transition-all cursor-pointer"
+                  style={{ boxShadow: SOMBRA_BOTON }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-100 hover:bg-indigo-200/80 hover:-translate-y-0.5 text-indigo-700 text-xs font-medium ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   <Download className="w-4 h-4" />
                   <span>Exportar a PDF</span>
@@ -1896,20 +2217,15 @@ export default function FacturacionPage() {
             </div>
 
             <div
-              style={{
-                boxShadow:
-                  "0 26px 54px -14px rgba(79, 70, 229, 0.24), 0 12px 24px -6px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="bg-gradient-to-br from-white via-white to-indigo-50/50 rounded-[36px] p-6 sm:p-8 space-y-6 tabular-nums"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="bg-white p-6 sm:p-7 space-y-6 tabular-nums"
             >
               <div className="flex flex-col sm:flex-row justify-between gap-4 pb-5">
                 <div className="flex items-start gap-3.5">
                   <img
                     src="/LOGO.png"
                     alt="Llabrés Pocoví"
-                    style={{
-                      boxShadow: "0 10px 20px -6px rgba(79, 70, 229, 0.24)",
-                    }}
+                    style={{ boxShadow: SOMBRA_BOTON }}
                     className="w-12 h-12 rounded-full object-contain bg-indigo-50/70 p-1.5"
                   />
                   <div>
@@ -1930,11 +2246,8 @@ export default function FacturacionPage() {
                 </div>
 
                 <div
-                  style={{
-                    boxShadow:
-                      "0 12px 26px -10px rgba(79, 70, 229, 0.20), inset 0 1px 0 rgba(255,255,255,0.95)",
-                  }}
-                  className="px-5 py-3 rounded-[28px] bg-white text-right shrink-0"
+                  style={{ borderRadius: "22px", boxShadow: SOMBRA_TARJETA }}
+                  className="px-5 py-3 bg-slate-50/80 text-right shrink-0"
                 >
                   <p className="text-[10px] uppercase tracking-wider text-slate-400 font-medium">
                     Total factura
@@ -1981,10 +2294,7 @@ export default function FacturacionPage() {
                       return (
                         <tr
                           key={l.id || idx}
-                          style={{
-                            boxShadow:
-                              "0 10px 22px -10px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255,255,255,1)",
-                          }}
+                          style={{ boxShadow: SOMBRA_TARJETA }}
                           className="bg-slate-50/90"
                         >
                           <td className="py-3 pl-4 pr-3 rounded-l-full">
@@ -2016,17 +2326,109 @@ export default function FacturacionPage() {
           </div>
         ) : (
           <>
+            {/* Barra superior de accesos rápidos y exportación */}
             <div
-              style={{
-                boxShadow:
-                  "0 24px 48px -14px rgba(79, 70, 229, 0.22), 0 8px 20px -6px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75 p-5 rounded-[36px]"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-white px-5 py-3"
+            >
+              <div className="flex flex-wrap items-center gap-2 pl-1">
+                <span className="text-xs font-medium text-slate-600">
+                  Documentos vinculados y exportación
+                </span>
+                {seleccionadas.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pl-2">
+                    <span className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-medium">
+                      {seleccionadas.length} seleccionada(s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleMarcarSeleccionadasCobradas();
+                      }}
+                      className={`px-3 py-1 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-medium ${TRANSICION_VIVA} cursor-pointer`}
+                    >
+                      Marcar cobradas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSeleccionadas([])}
+                      className={`px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs ${TRANSICION_VIVA} cursor-pointer`}
+                    >
+                      Quitar selección
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/facturacion/albaranes"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50/90 border border-indigo-200/80 text-indigo-800 hover:bg-indigo-100 text-xs font-medium ${TRANSICION_VIVA}`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Albaranes</span>
+                </Link>
+                <Link
+                  href="/presupuestos"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 text-xs font-medium ${TRANSICION_VIVA}`}
+                >
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>Presupuestos</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => exportarFacturasCsv(listaParaExportar)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 hover:bg-emerald-100 text-xs font-medium ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exportar CSV ({listaParaExportar.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Tarjetas KPI interactivas */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 tabular-nums">
+              <TarjetaKpiFactura
+                etiqueta="Total facturado"
+                valor={fmtEuro(resumenTotales.total)}
+                icono={Euro}
+                tonalidad="indigo"
+                activa={filtroEstado === "todos"}
+                onClick={() => setFiltroEstado("todos")}
+              />
+              <TarjetaKpiFactura
+                etiqueta="Pendiente de cobro"
+                valor={fmtEuro(resumenTotales.pendiente)}
+                icono={Clock}
+                tonalidad="amber"
+                activa={filtroEstado === "Pendiente"}
+                onClick={() => setFiltroEstado("Pendiente")}
+              />
+              <TarjetaKpiFactura
+                etiqueta="Cobrado"
+                valor={fmtEuro(resumenTotales.cobrado)}
+                icono={CheckCheck}
+                tonalidad="emerald"
+                activa={filtroEstado === "Cobrada"}
+                onClick={() => setFiltroEstado("Cobrada")}
+              />
+              <TarjetaKpiFactura
+                etiqueta="Base / Resultados"
+                valor={`${fmtEuro(resumenTotales.base)} · ${facturasFiltradas.length}`}
+                icono={Layers}
+                tonalidad="sky"
+              />
+            </div>
+
+            {/* Cabecera principal y acciones */}
+            <div
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5"
             >
               <div className="flex flex-wrap items-center gap-6 tabular-nums pl-1">
                 <div>
                   <p className="text-[10px] font-medium uppercase text-slate-400">
-                    Base imponible total
+                    Base imponible ({facturasFiltradas.length})
                   </p>
                   <p className="text-lg font-medium text-slate-800">
                     {fmtEuro(resumenTotales.base)}
@@ -2048,11 +2450,8 @@ export default function FacturacionPage() {
                   onClick={() => {
                     void cargarTodo();
                   }}
-                  style={{
-                    boxShadow:
-                      "0 10px 22px -8px rgba(2, 132, 199, 0.32), inset 0 1px 0 rgba(255,255,255,0.85)",
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-100 hover:bg-sky-200/80 hover:-translate-y-0.5 text-xs font-medium text-sky-700 transition-all cursor-pointer"
+                  style={{ boxShadow: SOMBRA_BOTON }}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-100 hover:bg-sky-200/80 hover:-translate-y-0.5 text-xs font-medium text-sky-700 ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -2062,11 +2461,8 @@ export default function FacturacionPage() {
                 <button
                   type="button"
                   onClick={() => cargarEnFormulario()}
-                  style={{
-                    boxShadow:
-                      "0 12px 26px -8px rgba(225, 29, 72, 0.38), inset 0 1px 0 rgba(255,255,255,0.85)",
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-100 hover:bg-rose-200/80 hover:-translate-y-0.5 text-rose-700 text-xs font-medium transition-all cursor-pointer"
+                  style={{ boxShadow: SOMBRA_BOTON }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-100 hover:bg-rose-200/80 hover:-translate-y-0.5 text-rose-700 text-xs font-medium ${TRANSICION_VIVA} cursor-pointer`}
                 >
                   <Plus className="w-4 h-4" />
                   <span>Crear factura</span>
@@ -2074,12 +2470,10 @@ export default function FacturacionPage() {
               </div>
             </div>
 
+            {/* Filtros por estado, mes, categoría, tipo y buscador */}
             <div
-              style={{
-                boxShadow:
-                  "0 20px 42px -12px rgba(2, 132, 199, 0.18), 0 8px 18px -6px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1)",
-              }}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-gradient-to-br from-white via-white to-indigo-50/50 p-4 rounded-[36px]"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-4"
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -2098,13 +2492,10 @@ export default function FacturacionPage() {
                     onClick={() => setFiltroEstado(st)}
                     style={
                       filtroEstado === st
-                        ? {
-                            boxShadow:
-                              "0 8px 18px -6px rgba(79, 70, 229, 0.30)",
-                          }
+                        ? { boxShadow: SOMBRA_BOTON }
                         : undefined
                     }
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${TRANSICION_VIVA} cursor-pointer ${
                       filtroEstado === st
                         ? "bg-indigo-100 text-indigo-700"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
@@ -2113,33 +2504,138 @@ export default function FacturacionPage() {
                     {st}
                   </button>
                 ))}
+
+                <select
+                  value={filtroMes}
+                  onChange={(e) => setFiltroMes(e.target.value)}
+                  className={`text-xs font-normal px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <option value="todos">Todos los meses</option>
+                  {mesesDisponibles.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={filtroCategoria}
+                  onChange={(e) => setFiltroCategoria(e.target.value)}
+                  className={`text-xs font-normal px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <option value="todas">Todas las categorías</option>
+                  {categoriasDisponibles.map((cat, idx) => (
+                    <option key={`${cat}-${idx}`} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={filtroTipo}
+                  onChange={(e) => setFiltroTipo(e.target.value)}
+                  className={`text-xs font-normal px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <option value="todos">Todos los tipos</option>
+                  <option value="NORMAL">NORMAL</option>
+                  <option value="PROFORMA">PROFORMA</option>
+                </select>
+
+                {hayFiltrosActivos && (
+                  <button
+                    type="button"
+                    onClick={limpiarFiltros}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium ${TRANSICION_VIVA} cursor-pointer`}
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Limpiar</span>
+                  </button>
+                )}
               </div>
 
-              <div className="relative w-full sm:w-80">
+              <div className="relative w-full lg:w-80 shrink-0">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Buscar número, cliente, obra o categoría..."
+                  placeholder="Buscar número, cliente, obra, etiqueta..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 text-xs bg-white rounded-full text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
+                  className={`w-full pl-9 pr-4 py-2.5 text-xs bg-slate-100/85 border border-slate-200/90 hover:bg-white focus:bg-white rounded-full text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${TRANSICION_VIVA}`}
                 />
               </div>
             </div>
 
+            {/* Tabla con ordenación por columna y paginación */}
             <div className="overflow-x-auto px-1 pb-2 min-h-[260px]">
               <table className="w-full text-xs text-left border-separate border-spacing-y-2.5 tabular-nums font-normal">
                 <thead>
                   <tr className="text-slate-500 uppercase text-[10px]">
-                    <th className="py-2 pl-4 pr-3 font-medium">Número</th>
-                    <th className="py-2 px-3 font-medium">Fecha</th>
-                    <th className="py-2 px-3 font-medium">Cliente</th>
+                    <th className="py-2 pl-4 pr-1 font-medium w-8">
+                      <button
+                        type="button"
+                        onClick={toggleSeleccionPagina}
+                        title="Seleccionar visibles"
+                        className="text-indigo-700 hover:scale-110 transition-transform cursor-pointer inline-flex items-center"
+                      >
+                        {todosPaginaMarcados ? (
+                          <CheckSquare className="w-4 h-4 text-indigo-700" />
+                        ) : (
+                          <Square className="w-4 h-4 text-slate-300 hover:text-indigo-500" />
+                        )}
+                      </button>
+                    </th>
+                    <th className="py-2 px-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => alternarOrden("numero")}
+                        className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase"
+                      >
+                        <span>Número</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </button>
+                    </th>
+                    <th className="py-2 px-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => alternarOrden("fecha")}
+                        className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase"
+                      >
+                        <span>Fecha</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </button>
+                    </th>
+                    <th className="py-2 px-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => alternarOrden("cliente")}
+                        className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase"
+                      >
+                        <span>Cliente</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </button>
+                    </th>
                     <th className="py-2 px-3 font-medium">Categoría / Obra</th>
                     <th className="py-2 px-3 font-medium">Estado</th>
                     <th className="py-2 px-3 text-right font-medium">Base</th>
-                    <th className="py-2 px-3 text-right font-medium">Total</th>
                     <th className="py-2 px-3 text-right font-medium">
-                      Pendiente
+                      <button
+                        type="button"
+                        onClick={() => alternarOrden("total")}
+                        className="inline-flex items-center justify-end gap-1 ml-auto hover:text-slate-800 cursor-pointer uppercase"
+                      >
+                        <span>Total</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </button>
+                    </th>
+                    <th className="py-2 px-3 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => alternarOrden("pendiente")}
+                        className="inline-flex items-center justify-end gap-1 ml-auto hover:text-slate-800 cursor-pointer uppercase"
+                      >
+                        <span>Pendiente</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </button>
                     </th>
                     <th className="py-2 pl-2 pr-4 text-right font-medium">
                       Acciones
@@ -2147,26 +2643,31 @@ export default function FacturacionPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {facturasFiltradas.length === 0 ? (
+                  {facturasPaginadas.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={9}
-                        style={{
-                          boxShadow:
-                            "0 24px 46px -14px rgba(79, 70, 229, 0.22)",
-                        }}
-                        className="py-10 px-4 text-center text-slate-400 bg-white rounded-[36px]"
+                        colSpan={10}
+                        style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+                        className="py-10 px-4 text-center text-slate-400 bg-white"
                       >
-                        No hay facturas registradas todavía. Pulsa{" "}
-                        <strong>Crear factura</strong> o envía informes desde
-                        Informes diarios.
+                        No hay facturas que coincidan con los filtros actuales.
+                        Pulsa <strong>Crear factura</strong> o{" "}
+                        <strong>Limpiar</strong>.
                       </td>
                     </tr>
                   ) : (
-                    facturasFiltradas.map((fac) => (
+                    facturasPaginadas.map((fac) => (
                       <FilaFacturaFlotante
                         key={fac.id}
                         fac={fac}
+                        seleccionada={seleccionadas.includes(fac.id)}
+                        onToggleSeleccion={() =>
+                          setSeleccionadas((prev) =>
+                            prev.includes(fac.id)
+                              ? prev.filter((x) => x !== fac.id)
+                              : [...prev, fac.id]
+                          )
+                        }
                         menuAbierto={menuAbiertoId === fac.id}
                         onToggleMenu={() =>
                           setMenuAbiertoId((prev) =>
@@ -2202,6 +2703,9 @@ export default function FacturacionPage() {
                             "R-"
                           )
                         }
+                        onCopiarResumen={() => {
+                          void handleCopiarResumen(fac);
+                        }}
                         onEliminar={() => {
                           void handleEliminarFactura(fac.id);
                         }}
@@ -2211,20 +2715,69 @@ export default function FacturacionPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Barra de paginación */}
+            <div
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA }}
+              className="flex flex-wrap items-center justify-between gap-3 bg-white px-5 py-3 text-xs text-slate-600 tabular-nums"
+            >
+              <div className="flex items-center gap-2">
+                <span>Mostrando</span>
+                <select
+                  value={tamPagina}
+                  onChange={(e) => setTamPagina(Number(e.target.value) || 20)}
+                  className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 cursor-pointer"
+                >
+                  {[15, 20, 50, 100].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+                <span>
+                  de <strong>{facturasFiltradas.length}</strong> factura(s)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={paginaSegura <= 1}
+                  onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-800 disabled:opacity-40 font-medium ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Anterior</span>
+                </button>
+
+                <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 font-medium">
+                  Página {paginaSegura} / {totalPaginas}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={paginaSegura >= totalPaginas}
+                  onClick={() =>
+                    setPaginaActual((p) => Math.min(totalPaginas, p + 1))
+                  }
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-800 disabled:opacity-40 font-medium ${TRANSICION_VIVA} cursor-pointer`}
+                >
+                  <span>Siguiente</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           </>
         )}
 
-        {/* Cobro rápido (X cantidad desde fuera) */}
+        {/* Cobro rápido */}
         {facturaCobro && (
           <div
             className={`${plusJakarta.className} font-normal fixed inset-0 bg-slate-900/45 flex items-center justify-center p-4 z-50`}
           >
             <div
-              style={{
-                boxShadow:
-                  "0 36px 80px -16px rgba(79, 70, 229, 0.35), 0 16px 32px -8px rgba(15, 23, 42, 0.20)",
-              }}
-              className="bg-white rounded-[36px] max-w-md w-full p-7 space-y-5"
+              style={{ borderRadius: "28px", boxShadow: SOMBRA_TARJETA_HOVER }}
+              className="bg-white max-w-md w-full p-7 space-y-5"
             >
               <div className="space-y-1">
                 <h3 className="text-base font-medium text-slate-800">
@@ -2249,9 +2802,22 @@ export default function FacturacionPage() {
                 className="space-y-4"
               >
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-emerald-700 pl-3">
-                    Importe a cobrar (€)
-                  </label>
+                  <div className="flex items-center justify-between px-2">
+                    <label className="text-xs font-medium text-emerald-700">
+                      Importe a cobrar (€)
+                    </label>
+                    {facturaCobro.pendiente > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setImporteCobroInput(String(facturaCobro.pendiente))
+                        }
+                        className="text-[11px] font-medium text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Cobrar total ({fmtEuro(facturaCobro.pendiente)})
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     step="0.01"
@@ -2267,21 +2833,15 @@ export default function FacturacionPage() {
                   <button
                     type="button"
                     onClick={() => setFacturaCobro(null)}
-                    style={{
-                      boxShadow: "0 8px 18px -8px rgba(15, 23, 42, 0.16)",
-                    }}
-                    className="px-4 py-2.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 hover:-translate-y-0.5 text-slate-700 rounded-full transition-all cursor-pointer"
+                    className={`px-4 py-2.5 text-xs font-medium bg-slate-100 border border-slate-200/80 hover:bg-slate-200 hover:-translate-y-0.5 text-slate-800 rounded-full ${TRANSICION_VIVA} cursor-pointer`}
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={guardando}
-                    style={{
-                      boxShadow:
-                        "0 10px 24px -8px rgba(5, 150, 105, 0.36), inset 0 1px 0 rgba(255,255,255,0.85)",
-                    }}
-                    className="px-5 py-2.5 text-xs font-medium bg-emerald-100 hover:bg-emerald-200/80 hover:-translate-y-0.5 disabled:opacity-60 text-emerald-800 rounded-full transition-all cursor-pointer"
+                    style={{ boxShadow: SOMBRA_BOTON }}
+                    className={`px-5 py-2.5 text-xs font-medium bg-emerald-100 border border-emerald-200/80 hover:bg-emerald-200/90 hover:-translate-y-0.5 disabled:opacity-60 text-emerald-900 rounded-full ${TRANSICION_VIVA} cursor-pointer`}
                   >
                     {guardando ? "Guardando..." : "Registrar cobro"}
                   </button>
@@ -2292,8 +2852,8 @@ export default function FacturacionPage() {
         )}
 
         <datalist id="lista-clientes-fac">
-          {clientesBD.map((c) => (
-            <option key={c} value={c} />
+          {clientesBD.map((c, idx) => (
+            <option key={`${c}-${idx}`} value={c} />
           ))}
         </datalist>
       </div>
