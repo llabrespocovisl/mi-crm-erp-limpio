@@ -485,7 +485,7 @@ export default function ClientesPage() {
       soloOperarioPermitido={false}
     >
       <div className="space-y-5">
-        <div className="bg-white/95 border border-[#E8E4DA] rounded-2xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white/95 border border-stone-200 rounded-2xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-[#6E6242]">
               <Users className="w-4 h-4 text-[#8C6D1F]" />
@@ -496,7 +496,7 @@ export default function ClientesPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FFFDF5] text-[#292524] border border-[#E8E4DA] px-3 py-2 rounded-xl text-xs font-medium cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50/70 text-[#292524] border border-stone-200 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer">
                 <Upload className="w-3.5 h-3.5 text-[#8C6D1F]" />
                 <span>Importar JSON</span>
                 <input
@@ -510,7 +510,7 @@ export default function ClientesPage() {
               <button
                 type="button"
                 onClick={exportarCsv}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FFFDF5] text-[#292524] border border-[#E8E4DA] px-3 py-2 rounded-xl text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50/70 text-[#292524] border border-stone-200 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-[#8C6D1F]" />
                 <span>Exportar CSV</span>
@@ -519,7 +519,7 @@ export default function ClientesPage() {
               <button
                 type="button"
                 onClick={abrirNuevo}
-                className="inline-flex items-center justify-center gap-2 bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nuevo cliente</span>
@@ -535,14 +535,14 @@ export default function ClientesPage() {
                 placeholder="Buscar por código, empresa, CIF, cuenta, teléfono o población..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
               />
             </div>
 
             <select
               value={filtroProvincia}
               onChange={(e) => setFiltroProvincia(e.target.value)}
-              className="text-xs px-3 py-2.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-[#292524]"
+              className="text-xs px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524]"
             >
               <option value="TODAS">Todas las provincias</option>
               {provincias.map((prov) => (
@@ -557,7 +557,7 @@ export default function ClientesPage() {
               onChange={(e) =>
                 setFiltroCif(e.target.value as "TODOS" | "CON_CIF" | "SIN_CIF")
               }
-              className="text-xs px-3 py-2.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-[#292524]"
+              className="text-xs px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524]"
             >
               <option value="TODOS">CIF: Todos</option>
               <option value="CON_CIF">Con CIF / NIF</option>
@@ -571,7 +571,7 @@ export default function ClientesPage() {
                   e.target.value as "TODOS" | "ACTIVOS" | "INACTIVOS"
                 )
               }
-              className="text-xs px-3 py-2.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-[#292524]"
+              className="text-xs px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524]"
             >
               <option value="TODOS">Estado: Todos</option>
               <option value="ACTIVOS">Solo activos</option>
@@ -581,7 +581,7 @@ export default function ClientesPage() {
         </div>
 
         {aviso && (
-          <div className="px-4 py-3 rounded-xl bg-[#FCF8E8] border border-[#F1DC93] text-xs text-[#292524] flex items-center justify-between">
+          <div className="px-4 py-3 rounded-xl bg-stone-50 border border-stone-200 text-xs text-[#292524] flex items-center justify-between">
             <span>{aviso}</span>
             <button
               type="button"
@@ -602,14 +602,14 @@ export default function ClientesPage() {
               <button
                 type="button"
                 onClick={() => cambiarEstadoSeleccionados(true)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-[#E8E4DA] hover:bg-[#FFFDF5] font-medium cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-50/70 font-medium cursor-pointer"
               >
                 Marcar activos
               </button>
               <button
                 type="button"
                 onClick={() => cambiarEstadoSeleccionados(false)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-[#E8E4DA] hover:bg-[#FFFDF5] font-medium cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-50/70 font-medium cursor-pointer"
               >
                 Marcar inactivos
               </button>
@@ -625,8 +625,8 @@ export default function ClientesPage() {
           </div>
         )}
 
-        <div className="bg-white border border-[#E8E4DA] rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
-          <div className="px-4 py-2.5 bg-[#FFFDF7] border-b border-[#EFE0AC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6242]">
+        <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
+          <div className="px-4 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6242]">
             <button
               type="button"
               onClick={toggleSeleccionarTodo}
@@ -651,7 +651,7 @@ export default function ClientesPage() {
                     setOrdenAsc(true);
                   }
                 }}
-                className="px-2 py-1 rounded-lg hover:bg-[#FCF8E8] font-medium cursor-pointer"
+                className="px-2 py-1 rounded-lg hover:bg-stone-50 font-medium cursor-pointer"
               >
                 Código {ordenCampo === "codigo" ? (ordenAsc ? "↑" : "↓") : ""}
               </button>
@@ -664,7 +664,7 @@ export default function ClientesPage() {
                     setOrdenAsc(true);
                   }
                 }}
-                className="px-2 py-1 rounded-lg hover:bg-[#FCF8E8] font-medium cursor-pointer"
+                className="px-2 py-1 rounded-lg hover:bg-stone-50 font-medium cursor-pointer"
               >
                 Nombre{" "}
                 {ordenCampo === "razon_social" ? (ordenAsc ? "↑" : "↓") : ""}
@@ -678,7 +678,7 @@ export default function ClientesPage() {
                     setOrdenAsc(true);
                   }
                 }}
-                className="px-2 py-1 rounded-lg hover:bg-[#FCF8E8] font-medium cursor-pointer"
+                className="px-2 py-1 rounded-lg hover:bg-stone-50 font-medium cursor-pointer"
               >
                 Provincia{" "}
                 {ordenCampo === "provincia" ? (ordenAsc ? "↑" : "↓") : ""}
@@ -715,7 +715,7 @@ export default function ClientesPage() {
                 return (
                   <div
                     key={c.id}
-                    className={`p-4 md:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs hover:bg-[#FFFDF5] transition-colors ${
+                    className={`p-4 md:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs hover:bg-stone-50/70 transition-colors ${
                       marcado ? "bg-amber-50/40" : ""
                     }`}
                   >
@@ -747,7 +747,7 @@ export default function ClientesPage() {
                             {nombre}
                           </span>
                           {cif && (
-                            <span className="px-2 py-0.5 rounded-lg bg-[#FCF8E8] border border-[#F1DC93] text-[#4A3B12] font-semibold text-xs">
+                            <span className="px-2 py-0.5 rounded-lg bg-stone-50 border border-stone-200 text-[#4A3B12] font-semibold text-xs">
                               {cif}
                             </span>
                           )}
@@ -794,7 +794,7 @@ export default function ClientesPage() {
                       <button
                         type="button"
                         onClick={() => abrirEditar(c)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FCF8E8] text-[#292524] border border-[#E8E4DA] font-medium cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-stone-50 text-[#292524] border border-stone-200 font-medium cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5 text-[#8C6D1F]" />
                         <span>Editar</span>
@@ -819,9 +819,9 @@ export default function ClientesPage() {
       {/* Ficha detallada del cliente */}
       {fichaCliente && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-3xl bg-white rounded-2xl border border-[#E8E4DA] overflow-hidden shadow-2xl">
+          <div className="w-full max-w-3xl bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xl">
             {/* Cabecera de la ficha */}
-            <div className="px-6 py-4 bg-[#FFFDF7] border-b border-[#EFE0AC] flex items-start justify-between gap-4">
+            <div className="px-6 py-4 bg-white border-b border-stone-200 flex items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   {fichaCliente.codigo && (
@@ -833,11 +833,11 @@ export default function ClientesPage() {
                     {obtenerNombre(fichaCliente)}
                   </h3>
                   {obtenerCif(fichaCliente) && (
-                    <span className="px-2.5 py-0.5 rounded-lg bg-[#FCF8E8] border border-[#F1DC93] text-[#4A3B12] font-semibold text-xs">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-stone-50 border border-stone-200 text-[#4A3B12] font-semibold text-xs">
                       {obtenerCif(fichaCliente)}
                     </span>
                   )}
-                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-[#F1DC93] text-[#8C6D1F] font-semibold text-xs">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-stone-200 text-[#8C6D1F] font-semibold text-xs">
                     Cta: {fichaCliente.cuenta_contable_cliente || "—"}
                   </span>
                 </div>
@@ -862,7 +862,7 @@ export default function ClientesPage() {
                     setFichaCliente(null);
                     abrirEditar(actual);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 text-xs font-semibold cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Editar</span>
@@ -885,8 +885,8 @@ export default function ClientesPage() {
                   onClick={() => setTabFicha("empresa")}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
                     tabFicha === "empresa"
-                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
-                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                      ? "bg-stone-50 text-[#292524] border border-stone-200"
+                      : "text-[#6E6242] hover:bg-stone-50/60"
                   }`}
                 >
                   <Building2 className="w-3.5 h-3.5 text-[#8C6D1F]" />
@@ -897,8 +897,8 @@ export default function ClientesPage() {
                   onClick={() => setTabFicha("ventas")}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
                     tabFicha === "ventas"
-                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
-                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                      ? "bg-stone-50 text-[#292524] border border-stone-200"
+                      : "text-[#6E6242] hover:bg-stone-50/60"
                   }`}
                 >
                   <Receipt className="w-3.5 h-3.5 text-[#8C6D1F]" />
@@ -909,8 +909,8 @@ export default function ClientesPage() {
                   onClick={() => setTabFicha("gastos")}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-left cursor-pointer ${
                     tabFicha === "gastos"
-                      ? "bg-[#FCF8E8] text-[#292524] border border-[#F1DC93]"
-                      : "text-[#6E6242] hover:bg-[#FCF8E8]/60"
+                      ? "bg-stone-50 text-[#292524] border border-stone-200"
+                      : "text-[#6E6242] hover:bg-stone-50/60"
                   }`}
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[#8C6D1F]" />
@@ -921,7 +921,7 @@ export default function ClientesPage() {
               <div className="md:col-span-3 p-5 text-xs space-y-4">
                 {tabFicha === "empresa" && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                       <span className="text-[11px] text-[#786E54]">
                         CIF / NIF
                       </span>
@@ -929,7 +929,7 @@ export default function ClientesPage() {
                         {obtenerCif(fichaCliente) || "No indicado"}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                       <span className="text-[11px] text-[#786E54]">
                         Cuenta contable
                       </span>
@@ -939,7 +939,7 @@ export default function ClientesPage() {
                           : "No indicada"}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                       <span className="text-[11px] text-[#786E54]">
                         Teléfono
                       </span>
@@ -947,13 +947,13 @@ export default function ClientesPage() {
                         {obtenerTelefono(fichaCliente) || "—"}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                       <span className="text-[11px] text-[#786E54]">Email</span>
                       <p className="font-medium text-[#292524]">
                         {fichaCliente.email || "—"}
                       </p>
                     </div>
-                    <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] space-y-1">
+                    <div className="sm:col-span-2 p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                       <span className="text-[11px] text-[#786E54]">
                         Observaciones
                       </span>
@@ -965,7 +965,7 @@ export default function ClientesPage() {
                 )}
 
                 {tabFicha === "ventas" && (
-                  <div className="p-6 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-center space-y-1">
+                  <div className="p-6 rounded-xl bg-white border border-stone-200 text-center space-y-1">
                     <p className="font-semibold text-[#292524]">
                       Historial de ventas del cliente
                     </p>
@@ -977,7 +977,7 @@ export default function ClientesPage() {
                 )}
 
                 {tabFicha === "gastos" && (
-                  <div className="p-6 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-center space-y-1">
+                  <div className="p-6 rounded-xl bg-white border border-stone-200 text-center space-y-1">
                     <p className="font-semibold text-[#292524]">
                       Historial de gastos vinculados
                     </p>
@@ -996,7 +996,7 @@ export default function ClientesPage() {
       {/* Modal Crear / Editar */}
       {modalAbierto && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-4 shadow-xl">
+          <div className="w-full max-w-xl bg-white rounded-2xl border border-stone-200 p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#292524]">
                 {editandoId ? "Editar cliente" : "Nuevo cliente"}
@@ -1018,7 +1018,7 @@ export default function ClientesPage() {
                     type="text"
                     value={form.codigo}
                     onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -1032,7 +1032,7 @@ export default function ClientesPage() {
                     onChange={(e) =>
                       setForm({ ...form, razon_social: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
               </div>
@@ -1044,7 +1044,7 @@ export default function ClientesPage() {
                     type="text"
                     value={form.cif}
                     onChange={(e) => setForm({ ...form, cif: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
                 <div>
@@ -1058,7 +1058,7 @@ export default function ClientesPage() {
                         cuenta_contable_cliente: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
                 <div>
@@ -1069,7 +1069,7 @@ export default function ClientesPage() {
                     onChange={(e) =>
                       setForm({ ...form, telefono: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
               </div>
@@ -1081,7 +1081,7 @@ export default function ClientesPage() {
                     type="text"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
                 <div>
@@ -1092,7 +1092,7 @@ export default function ClientesPage() {
                     onChange={(e) =>
                       setForm({ ...form, poblacion: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
                 <div>
@@ -1103,7 +1103,7 @@ export default function ClientesPage() {
                     onChange={(e) =>
                       setForm({ ...form, provincia: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC]"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200"
                   />
                 </div>
               </div>
@@ -1124,14 +1124,14 @@ export default function ClientesPage() {
                 <button
                   type="button"
                   onClick={() => setModalAbierto(false)}
-                  className="px-4 py-2 rounded-xl border border-[#E8E4DA] text-[#292524] cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-[#292524] cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="px-4 py-2 rounded-xl bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 font-semibold cursor-pointer"
                 >
                   {guardando ? "Guardando..." : "Guardar"}
                 </button>

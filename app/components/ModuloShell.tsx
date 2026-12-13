@@ -216,23 +216,23 @@ export default function ModuloShell({
     : etiquetaRol(rolActual);
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex">
-      {/* Barra lateral escritorio: reposada para jornadas largas */}
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#FCFBF8] border-r border-[#E8E4DA]">
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
-          <Link href="/" className="flex items-center gap-2.5">
+    <div className="min-h-dvh overflow-x-hidden bg-[#F4F3EF] text-[#1C1917] flex">
+      {/* Barra lateral escritorio */}
+      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-white border-r border-stone-200">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80">
+          <Link href="/" className="flex items-center gap-2.5 min-w-0">
             <img
               src="/LOGO.png"
               alt={NOMBRE_EMPRESA}
-              className="w-8 h-8 rounded-lg object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-0.5 shrink-0"
+              className="w-8 h-8 rounded-md object-contain bg-stone-50 border border-stone-200 p-0.5 shrink-0"
             />
-            <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+            <span className="text-sm font-semibold tracking-[-0.015em] text-stone-900 truncate">
               {NOMBRE_EMPRESA}
             </span>
           </Link>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {itemsVisibles.map((item) => {
             const Icono = item.icono;
             const activo = estaActivo(item.href);
@@ -242,15 +242,15 @@ export default function ModuloShell({
                 key={item.href}
                 href={item.href}
                 prefetch={true}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-[11px] uppercase tracking-[0.04em] transition-colors ${
                   activo
-                    ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
-                    : "text-[#5A5A62] hover:bg-[#F3F1EC] hover:text-[#27272A] border border-transparent"
+                    ? "bg-amber-50/90 text-stone-900 font-semibold border border-amber-200/90"
+                    : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium border border-transparent"
                 }`}
               >
                 <Icono
                   className={`w-4 h-4 shrink-0 ${
-                    activo ? "text-[#6E5B23]" : "text-[#8A8A93]"
+                    activo ? "text-amber-800" : "text-stone-400"
                   }`}
                 />
                 <span className="truncate">{item.etiqueta}</span>
@@ -259,17 +259,17 @@ export default function ModuloShell({
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-[#EFECE4] space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs text-[#7A7A82]">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#7D6A2A]" />
-            <span>Rol activo: {textoRolVisible}</span>
+        <div className="p-3.5 border-t border-stone-200/80 bg-stone-50/50 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-stone-600">
+            <ShieldCheck className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+            <span className="truncate">Rol activo: {textoRolVisible}</span>
           </div>
 
           <button
             type="button"
             disabled={cerrandoSesion}
             onClick={handleCerrarSesion}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
@@ -277,28 +277,29 @@ export default function ModuloShell({
         </div>
       </aside>
 
-      {/* Menú lateral móvil */}
+      {/* Menú lateral móvil (PWA) */}
       {menuMovilAbierto && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-zinc-900/20"
+            className="fixed inset-0 bg-stone-950/35"
             onClick={() => setMenuMovilAbierto(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] bg-[#FCFBF8] border-r border-[#E8E4DA] flex flex-col z-10">
-            <div className="h-16 px-5 flex items-center justify-between border-b border-[#EFECE4]">
-              <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+          <aside className="relative w-72 max-w-[82vw] bg-white border-r border-stone-200 flex flex-col z-10 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+            <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200/80">
+              <span className="text-sm font-semibold tracking-[-0.015em] text-stone-900 truncate">
                 {NOMBRE_EMPRESA}
               </span>
               <button
                 type="button"
                 onClick={() => setMenuMovilAbierto(false)}
-                className="p-1.5 rounded-lg text-[#686870] hover:bg-[#F3F1EC]"
+                className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-stone-600 hover:bg-stone-100"
                 aria-label="Cerrar menú"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+
+            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
               {itemsVisibles.map((item) => {
                 const Icono = item.icono;
                 const activo = estaActivo(item.href);
@@ -308,15 +309,15 @@ export default function ModuloShell({
                     href={item.href}
                     prefetch={true}
                     onClick={() => setMenuMovilAbierto(false)}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors ${
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[11px] uppercase tracking-[0.04em] transition-colors ${
                       activo
-                        ? "bg-[#F7F1DC] text-[#27272A] font-medium border border-[#E5D6A3]"
-                        : "text-[#5A5A62] hover:bg-[#F3F1EC] hover:text-[#27272A] border border-transparent"
+                        ? "bg-amber-50/90 text-stone-900 font-semibold border border-amber-200/90"
+                        : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium border border-transparent"
                     }`}
                   >
                     <Icono
                       className={`w-4 h-4 shrink-0 ${
-                        activo ? "text-[#6E5B23]" : "text-[#8A8A93]"
+                        activo ? "text-amber-800" : "text-stone-400"
                       }`}
                     />
                     <span className="truncate">{item.etiqueta}</span>
@@ -325,12 +326,12 @@ export default function ModuloShell({
               })}
             </nav>
 
-            <div className="p-3.5 border-t border-[#EFECE4]">
+            <div className="p-3.5 border-t border-stone-200/80 bg-stone-50/50">
               <button
                 type="button"
                 disabled={cerrandoSesion}
                 onClick={handleCerrarSesion}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-60"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{cerrandoSesion ? "Cerrando..." : "Cerrar sesión"}</span>
@@ -342,26 +343,26 @@ export default function ModuloShell({
 
       {/* Columna principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white border-b border-[#E8E4DA] px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="min-h-16 bg-white border-b border-stone-200 px-4 sm:px-8 pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMenuMovilAbierto(true)}
-              className="lg:hidden p-2 rounded-lg border border-[#E8E4DA] text-[#5A5A62] hover:bg-[#F8F7F4]"
+              className="lg:hidden p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md border border-stone-200 text-stone-700 hover:bg-stone-50"
               aria-label="Abrir menú"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[#27272A] truncate">
+              <h1 className="text-base sm:text-[17px] font-semibold tracking-[-0.015em] text-stone-900 truncate">
                 {titulo}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FCF9EE] border border-[#E5D6A3] text-xs font-medium text-[#5C4D1E]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#7D6A2A]" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700">
+              <ShieldCheck className="w-3.5 h-3.5 text-stone-500" />
               <span>{textoRolVisible}</span>
             </div>
 
@@ -370,7 +371,7 @@ export default function ModuloShell({
               disabled={cerrandoSesion}
               onClick={handleCerrarSesion}
               title="Cerrar sesión"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -380,32 +381,32 @@ export default function ModuloShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-8 py-6">
+        <main className="flex-1 px-4 sm:px-8 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
           <div className="max-w-6xl mx-auto space-y-5">
             {descripcion && (
-              <div className="bg-[#FCF9EE] border border-[#ECE4C6] rounded-xl px-4 py-3">
-                <p className="text-[13px] leading-relaxed text-[#5C594E]">
+              <div className="bg-white border border-stone-200/90 rounded-lg px-4 py-3">
+                <p className="text-[13px] leading-relaxed text-stone-600">
                   {descripcion}
                 </p>
               </div>
             )}
 
             {cerrandoSesion ? (
-              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center text-[13px] text-[#686870]">
+              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center text-[13px] text-stone-500">
                 Cerrando sesión...
               </div>
             ) : cargandoRol ? (
-              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center text-[13px] text-[#686870]">
+              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center text-[13px] text-stone-500">
                 Comprobando permisos de sesión...
               </div>
             ) : tieneAcceso ? (
               children
             ) : (
-              <div className="bg-white border border-[#E8E4DA] rounded-xl p-8 text-center space-y-1.5">
-                <p className="text-sm font-semibold text-[#27272A]">
+              <div className="bg-white border border-stone-200 rounded-lg p-8 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-stone-900">
                   Acceso restringido para el rol Operario
                 </p>
-                <p className="text-[13px] text-[#686870]">
+                <p className="text-[13px] text-stone-500">
                   Este módulo está disponible para los roles Jefe y Admin.
                 </p>
               </div>

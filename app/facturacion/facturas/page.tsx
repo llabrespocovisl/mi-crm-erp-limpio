@@ -1044,14 +1044,14 @@ export default function FacturacionPage() {
 
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
               <button
                 type="button"
                 onClick={() => {
                   setVistaActiva("listado");
                   setFacturaEditandoId(null);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F3F1EC] border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F3F1EC] border border-stone-200 text-xs font-semibold text-[#27272A] cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado de facturas</span>
@@ -1092,7 +1092,7 @@ export default function FacturacionPage() {
               onSubmit={(e) => {
                 void handleGuardarFactura(e);
               }}
-              className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-6"
+              className="bg-white rounded-2xl border border-stone-200 p-6 space-y-6"
             >
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div className="md:col-span-2 space-y-1">
@@ -1106,7 +1106,7 @@ export default function FacturacionPage() {
                     placeholder="Escribe o selecciona el cliente"
                     value={clienteInput}
                     onChange={(e) => setClienteInput(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1118,7 +1118,7 @@ export default function FacturacionPage() {
                     required
                     value={numeroFactura}
                     onChange={(e) => setNumeroFactura(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1129,7 +1129,7 @@ export default function FacturacionPage() {
                     type="text"
                     value={serieInput}
                     onChange={(e) => setSerieInput(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
 
@@ -1142,7 +1142,7 @@ export default function FacturacionPage() {
                     required
                     value={fechaEmision}
                     onChange={(e) => setFechaEmision(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1153,7 +1153,7 @@ export default function FacturacionPage() {
                     type="date"
                     value={fechaVencimiento}
                     onChange={(e) => setFechaVencimiento(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1163,7 +1163,7 @@ export default function FacturacionPage() {
                   <select
                     value={terminosPago}
                     onChange={(e) => setTerminosPago(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   >
                     <option value="Contado">Contado</option>
                     <option value="30 días">30 días</option>
@@ -1178,7 +1178,7 @@ export default function FacturacionPage() {
                     type="text"
                     value={categoriaIngreso}
                     onChange={(e) => setCategoriaIngreso(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
 
@@ -1190,7 +1190,7 @@ export default function FacturacionPage() {
                     type="text"
                     value={direccionFacturacion}
                     onChange={(e) => setDireccionFacturacion(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1205,7 +1205,7 @@ export default function FacturacionPage() {
                       setObraInput(e.target.value);
                       setDireccionEntrega(e.target.value);
                     }}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1238,7 +1238,7 @@ export default function FacturacionPage() {
                     placeholder="Ej. Obra, Camión..."
                     value={etiquetasInput}
                     onChange={(e) => setEtiquetasInput(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -1280,7 +1280,7 @@ export default function FacturacionPage() {
                   return (
                     <div
                       key={l.id}
-                      className="grid grid-cols-12 gap-2 items-center bg-[#FCFBF8] p-2.5 rounded-xl border border-[#E8E4DA]"
+                      className="grid grid-cols-12 gap-2 items-center bg-[#FCFBF8] p-2.5 rounded-xl border border-stone-200"
                     >
                       <input
                         type="text"
@@ -1295,7 +1295,7 @@ export default function FacturacionPage() {
                             )
                           )
                         }
-                        className="col-span-12 sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                        className="col-span-12 sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
                       />
                       <input
                         type="number"
@@ -1314,7 +1314,7 @@ export default function FacturacionPage() {
                             )
                           )
                         }
-                        className="col-span-3 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                        className="col-span-3 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
                       />
                       <input
                         type="text"
@@ -1329,7 +1329,7 @@ export default function FacturacionPage() {
                             )
                           )
                         }
-                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
                       />
                       <input
                         type="number"
@@ -1348,7 +1348,7 @@ export default function FacturacionPage() {
                             )
                           )
                         }
-                        className="col-span-5 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                        className="col-span-5 sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
                       />
                       <input
                         type="number"
@@ -1367,7 +1367,7 @@ export default function FacturacionPage() {
                             )
                           )
                         }
-                        className="col-span-4 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-[#E8E4DA] rounded-lg"
+                        className="col-span-4 sm:col-span-1 px-2 py-1.5 text-xs bg-white border border-stone-200 rounded-lg"
                       />
                       <div className="col-span-6 sm:col-span-1 text-right text-xs font-bold text-[#27272A] tabular-nums">
                         {fmtEuro(impLinea)}
@@ -1393,19 +1393,19 @@ export default function FacturacionPage() {
                 })}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 tabular-nums">
-                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-stone-200">
                     <p className="text-[10px] text-[#7A7A82]">Base imponible</p>
                     <p className="text-sm font-bold text-[#27272A]">
                       {fmtNum(calculosFormulario.base)}
                     </p>
                   </div>
-                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-stone-200">
                     <p className="text-[10px] text-[#7A7A82]">Impuestos</p>
                     <p className="text-sm font-bold text-[#27272A]">
                       {fmtNum(calculosFormulario.impuestos)}
                     </p>
                   </div>
-                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-[#E8E4DA]">
+                  <div className="bg-[#FCFBF8] p-3 rounded-xl border border-stone-200">
                     <p className="text-[10px] text-[#7A7A82]">Retención</p>
                     <p className="text-sm font-bold text-[#27272A]">
                       {fmtNum(calculosFormulario.retencion)}
@@ -1430,7 +1430,7 @@ export default function FacturacionPage() {
                     placeholder="Observaciones internas (no salen en el PDF)"
                     value={notasInternas}
                     onChange={(e) => setNotasInternas(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1442,7 +1442,7 @@ export default function FacturacionPage() {
                     placeholder="Ej. OBRA: C/ FALGUERA 16"
                     value={notasCliente}
                     onChange={(e) => setNotasCliente(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -1456,7 +1456,7 @@ export default function FacturacionPage() {
                     type="text"
                     value={formaPago}
                     onChange={(e) => setFormaPago(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1468,7 +1468,7 @@ export default function FacturacionPage() {
                     onChange={(e) =>
                       setEstadoVenta(e.target.value as EstadoFactura)
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   >
                     <option value="Pendiente">Pendiente</option>
                     <option value="Cobrada">Cobrada</option>
@@ -1488,7 +1488,7 @@ export default function FacturacionPage() {
                     onChange={(e) =>
                       setRetencionIrpf(Number(e.target.value) || 0)
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="flex items-end pb-2">
@@ -1531,7 +1531,7 @@ export default function FacturacionPage() {
               <button
                 type="button"
                 onClick={() => setFacturaDetalleId(null)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#27272A] cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver a facturas</span>
@@ -1541,7 +1541,7 @@ export default function FacturacionPage() {
                 <button
                   type="button"
                   onClick={() => cargarEnFormulario(facturaDetalle, true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-[#27272A] cursor-pointer"
                 >
                   <Pencil className="w-4 h-4" />
                   <span>Editar</span>
@@ -1559,7 +1559,7 @@ export default function FacturacionPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-5 tabular-nums">
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-5 tabular-nums">
               <div className="flex flex-col sm:flex-row justify-between gap-4 border-b border-[#EFECE4] pb-4">
                 <div className="flex items-start gap-3">
                   <img
@@ -1601,7 +1601,7 @@ export default function FacturacionPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                    <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                       <th className="py-2.5 px-3">Cant.</th>
                       <th className="py-2.5 px-3">Unidad</th>
                       <th className="py-2.5 px-3">Descripción</th>
@@ -1648,7 +1648,7 @@ export default function FacturacionPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-stone-200">
               <div className="flex flex-wrap items-center gap-6 tabular-nums">
                 <div>
                   <p className="text-[10px] font-bold uppercase text-[#7A7A82]">
@@ -1674,7 +1674,7 @@ export default function FacturacionPage() {
                   onClick={() => {
                     void cargarTodo();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E4DA] bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -1692,7 +1692,7 @@ export default function FacturacionPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
@@ -1726,15 +1726,15 @@ export default function FacturacionPage() {
                   placeholder="Buscar número, cliente, obra o categoría..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                 />
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-x-auto overflow-y-visible min-h-[260px]">
+            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto overflow-y-visible min-h-[260px]">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                     <th className="py-3 px-3">Número</th>
                     <th className="py-3 px-3">Fecha</th>
                     <th className="py-3 px-3">Cliente</th>
@@ -1809,14 +1809,14 @@ export default function FacturacionPage() {
                                   prev === fac.id ? null : fac.id
                                 )
                               }
-                              className="px-2.5 py-1 rounded-lg border border-[#E8E4DA] bg-white hover:bg-[#F3F1EC] text-[11px] font-semibold cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-[#F3F1EC] text-[11px] font-semibold cursor-pointer"
                             >
                               Opciones ▾
                             </button>
                           </div>
 
                           {menuAbiertoId === fac.id && (
-                            <div className="absolute right-3 mt-1 w-52 bg-white rounded-xl border border-[#E8E4DA] shadow-lg py-1 z-30 text-left">
+                            <div className="absolute right-3 mt-1 w-52 bg-white rounded-xl border border-stone-200 shadow-lg py-1 z-30 text-left">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1915,7 +1915,7 @@ export default function FacturacionPage() {
         {/* Cobro rápido (X cantidad desde fuera) */}
         {facturaCobro && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#E8E4DA] shadow-xl">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-stone-200 shadow-xl">
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-[#27272A]">
                   Añadir cobro · {facturaCobro.numero}
@@ -1943,7 +1943,7 @@ export default function FacturacionPage() {
                     required
                     value={importeCobroInput}
                     onChange={(e) => setImporteCobroInput(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
 

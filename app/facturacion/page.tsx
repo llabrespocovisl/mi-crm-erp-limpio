@@ -108,9 +108,9 @@ export default function FacturacionHomePage() {
       soloOperarioPermitido={false}
     >
       <div className="space-y-6">
-        <div className="bg-white/95 border border-[#E8E4DA] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white/95 border border-stone-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
           <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-[#F1DC93] flex items-center justify-center text-[#6E5612] shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-stone-200 flex items-center justify-center text-[#6E5612] shrink-0">
               <Euro className="w-5 h-5" />
             </div>
             <div>
@@ -123,7 +123,7 @@ export default function FacturacionHomePage() {
             </div>
           </div>
 
-          <div className="px-4 py-2 rounded-xl bg-[#FCF8E8] border border-[#EBD282] text-right">
+          <div className="px-4 py-2 rounded-xl bg-stone-50 border border-[#EBD282] text-right">
             <span className="block text-xs uppercase tracking-wider text-[#786E54] font-semibold">
               Total acumulado
             </span>
@@ -145,7 +145,7 @@ export default function FacturacionHomePage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="bg-white border border-[#E8E4DA] hover:border-[#E3BE49] rounded-2xl p-6 flex flex-col justify-between gap-4 transition shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]"
+                className="bg-white border border-stone-200 hover:border-[#E3BE49] rounded-2xl p-6 flex flex-col justify-between gap-4 transition shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -154,7 +154,7 @@ export default function FacturacionHomePage() {
                     >
                       <Icono className="w-4 h-4" />
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FFFDF7] border border-[#EFE0AC] text-[#5C533D]">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-stone-200 text-[#5C533D]">
                       {item.contador}
                     </span>
                   </div>
@@ -181,3 +181,4 @@ export default function FacturacionHomePage() {
     </ModuloShell>
   );
 }
+

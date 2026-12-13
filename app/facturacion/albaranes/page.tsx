@@ -627,14 +627,14 @@ export default function AlbaranesPage() {
 
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
               <button
                 type="button"
                 onClick={() => {
                   setVistaActiva("listado");
                   setEditandoId(null);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-stone-200 text-xs font-semibold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado</span>
@@ -650,7 +650,7 @@ export default function AlbaranesPage() {
               onSubmit={(e) => {
                 void handleGuardarAlbaran(e);
               }}
-              className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-4"
+              className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -658,7 +658,7 @@ export default function AlbaranesPage() {
                   <select
                     value={obra}
                     onChange={(e) => handleSeleccionObra(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   >
                     <option value="">Selecciona una obra</option>
                     {obras.map((o) => (
@@ -676,7 +676,7 @@ export default function AlbaranesPage() {
                     list="lista-clientes-alb"
                     value={cliente}
                     onChange={(e) => setCliente(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -688,7 +688,7 @@ export default function AlbaranesPage() {
                     type="text"
                     value={numero}
                     onChange={(e) => setNumero(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -697,7 +697,7 @@ export default function AlbaranesPage() {
                     type="date"
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -707,7 +707,7 @@ export default function AlbaranesPage() {
                     step="0.5"
                     value={horas}
                     onChange={(e) => setHoras(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -752,7 +752,7 @@ export default function AlbaranesPage() {
                           )
                         )
                       }
-                      className="col-span-8 sm:col-span-9 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-8 sm:col-span-9 px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <input
                       type="number"
@@ -770,7 +770,7 @@ export default function AlbaranesPage() {
                           )
                         )
                       }
-                      className="col-span-2 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-2 px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <div className="col-span-2 sm:col-span-1 text-right">
                       <button
@@ -798,7 +798,7 @@ export default function AlbaranesPage() {
                   type="text"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                 />
               </div>
 
@@ -830,7 +830,7 @@ export default function AlbaranesPage() {
               <button
                 type="button"
                 onClick={() => setDetalleId(null)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver a albaranes</span>
@@ -839,7 +839,7 @@ export default function AlbaranesPage() {
                 <button
                   type="button"
                   onClick={() => abrirFormularioAlbaran(albaranDetalle)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-semibold cursor-pointer"
                 >
                   <Pencil className="w-4 h-4" />
                   <span>Editar</span>
@@ -905,7 +905,7 @@ export default function AlbaranesPage() {
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize cursor-pointer ${
                       filtroEstado === st
                         ? "bg-[#F7F1DC] text-[#27272A] border border-[#E5D6A3]"
-                        : "bg-white text-[#5A5A62] border border-[#E8E4DA]"
+                        : "bg-white text-[#5A5A62] border border-stone-200"
                     }`}
                   >
                     {st}
@@ -931,7 +931,7 @@ export default function AlbaranesPage() {
                   onClick={() => {
                     void cargarDatos();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E8E4DA] text-xs font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-xs font-medium cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -956,7 +956,7 @@ export default function AlbaranesPage() {
                 placeholder="Buscar albarán, obra o cliente..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#E8E4DA] rounded-xl"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-stone-200 rounded-xl"
               />
             </div>
 
@@ -966,7 +966,7 @@ export default function AlbaranesPage() {
                 return (
                   <div
                     key={alb.id}
-                    className="bg-white rounded-2xl border border-[#E8E4DA] p-5 space-y-3"
+                    className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2">

@@ -558,7 +558,7 @@ export default function ObrasPage() {
               <button
                 type="button"
                 onClick={() => setObraSeleccionadaId(null)}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A] hover:bg-[#FCFBF8] bg-white px-4 py-2 rounded-xl border border-[#E8E4DA] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A] hover:bg-[#FCFBF8] bg-white px-4 py-2 rounded-xl border border-stone-200 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado de obras</span>
@@ -571,7 +571,7 @@ export default function ObrasPage() {
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : obraSeleccionada.estado === "pausada"
                       ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]"
+                      : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200"
                   }`}
                 >
                   {obraSeleccionada.estado}
@@ -581,7 +581,7 @@ export default function ObrasPage() {
                   <button
                     type="button"
                     onClick={() => handleEliminarObra(obraSeleccionada)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-[#E8E4DA] hover:border-rose-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white hover:bg-rose-50 text-[#5A5A62] hover:text-rose-700 border border-stone-200 hover:border-rose-200 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Eliminar obra</span>
@@ -591,7 +591,7 @@ export default function ObrasPage() {
             </div>
 
             {/* Cabecera resumen de la obra */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-5">
+            <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-5">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-mono font-bold text-[#7A7A82]">
@@ -656,7 +656,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 1: Datos generales y edición total (admin) */}
             {pestanaDetalle === "resumen" && (
-              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-5">
+              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-[#27272A] uppercase tracking-wider">
                     Parámetros de la obra
@@ -681,7 +681,7 @@ export default function ObrasPage() {
                         onChange={(e) =>
                           setBorradorObra({ ...borradorObra, codigo: e.target.value })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
 
@@ -698,7 +698,7 @@ export default function ObrasPage() {
                             estado: e.target.value as EstadoObra,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       >
                         <option value="activa">Activa</option>
                         <option value="pausada">Pausada</option>
@@ -720,7 +720,7 @@ export default function ObrasPage() {
                             fecha_inicio: e.target.value,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
                   </div>
@@ -738,7 +738,7 @@ export default function ObrasPage() {
                         onChange={(e) =>
                           setBorradorObra({ ...borradorObra, nombre: e.target.value })
                         }
-                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
 
@@ -754,7 +754,7 @@ export default function ObrasPage() {
                         onChange={(e) =>
                           setBorradorObra({ ...borradorObra, cliente: e.target.value })
                         }
-                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
                   </div>
@@ -774,7 +774,7 @@ export default function ObrasPage() {
                             ubicacion: e.target.value,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
 
@@ -793,7 +793,7 @@ export default function ObrasPage() {
                             presupuesto: e.target.value,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
 
@@ -812,7 +812,7 @@ export default function ObrasPage() {
                             horas_acumuladas: e.target.value,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
 
@@ -830,7 +830,7 @@ export default function ObrasPage() {
                             albaranes_count: e.target.value,
                           })
                         }
-                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] disabled:opacity-70"
+                        className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] disabled:opacity-70"
                       />
                     </div>
                   </div>
@@ -853,7 +853,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 2: Albaranes y partes vinculados */}
             {pestanaDetalle === "albaranes" && (
-              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-bold text-[#27272A]">
@@ -873,7 +873,7 @@ export default function ObrasPage() {
                     Consultando registros vinculados...
                   </p>
                 ) : albaranesObra.length === 0 ? (
-                  <div className="p-8 text-center bg-[#FCFBF8] rounded-xl border border-dashed border-[#E8E4DA] space-y-1.5">
+                  <div className="p-8 text-center bg-[#FCFBF8] rounded-xl border border-dashed border-stone-200 space-y-1.5">
                     <FileText className="w-7 h-7 text-[#8A8A93] mx-auto" />
                     <p className="text-xs font-semibold text-[#27272A]">
                       Sin registros detallados en tablas de partes/informes para esta obra
@@ -906,7 +906,7 @@ export default function ObrasPage() {
 
             {/* Pestaña 3: Horas e imputaciones */}
             {pestanaDetalle === "horas" && (
-              <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+              <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
                 <h3 className="text-sm font-bold text-[#27272A]">
                   Horas e imputaciones de la obra
                 </h3>
@@ -915,7 +915,7 @@ export default function ObrasPage() {
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
-                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-stone-200">
                     <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
                       Horas acumuladas en obra
                     </p>
@@ -923,7 +923,7 @@ export default function ObrasPage() {
                       {obraSeleccionada.horas_acumuladas} horas
                     </p>
                   </div>
-                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                  <div className="bg-[#FCFBF8] p-4 rounded-xl border border-stone-200">
                     <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
                       Coste laboral orientativo (22 €/h)
                     </p>
@@ -943,7 +943,7 @@ export default function ObrasPage() {
               const totalGastos = gastosObra.reduce((acc, g) => acc + g.importe, 0);
               const margenEstimado = obraSeleccionada.presupuesto - totalGastos;
               return (
-                <div className="bg-white p-6 rounded-2xl border border-[#E8E4DA] space-y-4">
+                <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
                   <h3 className="text-sm font-bold text-[#27272A]">
                     Facturación, costes y margen
                   </h3>
@@ -952,7 +952,7 @@ export default function ObrasPage() {
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
-                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-stone-200">
                       <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
                         Presupuesto
                       </p>
@@ -963,7 +963,7 @@ export default function ObrasPage() {
                         })}
                       </p>
                     </div>
-                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#E8E4DA]">
+                    <div className="bg-[#FCFBF8] p-4 rounded-xl border border-stone-200">
                       <p className="text-[11px] text-[#7A7A82] uppercase font-semibold">
                         Gastos registrados
                       </p>
@@ -1010,7 +1010,7 @@ export default function ObrasPage() {
                   type="button"
                   onClick={cargarDatos}
                   disabled={cargando || guardando}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E4DA] bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -1032,7 +1032,7 @@ export default function ObrasPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Activas
@@ -1046,7 +1046,7 @@ export default function ObrasPage() {
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Finalizadas
@@ -1060,7 +1060,7 @@ export default function ObrasPage() {
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex items-center justify-between">
+              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-[#7A7A82] uppercase">
                     Presupuesto activo
@@ -1079,7 +1079,7 @@ export default function ObrasPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-stone-200">
               <div className="flex flex-wrap items-center gap-2">
                 {(["todas", "activa", "pausada", "finalizada"] as const).map(
                   (estado) => (
@@ -1106,17 +1106,17 @@ export default function ObrasPage() {
                   placeholder="Buscar código, obra o cliente..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             </div>
 
             {cargando ? (
-              <div className="bg-white rounded-2xl border border-[#E8E4DA] p-10 text-center text-xs text-[#686870]">
+              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-xs text-[#686870]">
                 Cargando obras...
               </div>
             ) : obrasFiltradas.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#E8E4DA] p-12 text-center space-y-4">
+              <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-4">
                 <div className="w-12 h-12 rounded-2xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center mx-auto text-[#7D6A2A]">
                   <Building2 className="w-6 h-6" />
                 </div>
@@ -1149,13 +1149,13 @@ export default function ObrasPage() {
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : obra.estado === "pausada"
                       ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]";
+                      : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200";
 
                   return (
                     <div
                       key={obra.id}
                       onClick={() => abrirDetalleObra(obra, "resumen")}
-                      className="bg-white rounded-2xl border border-[#E8E4DA] p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
+                      className="bg-white rounded-2xl border border-stone-200 p-5 flex flex-col justify-between space-y-4 hover:border-[#C7BEAA] transition-colors cursor-pointer"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
@@ -1230,7 +1230,7 @@ export default function ObrasPage() {
         {/* Modal para registrar nueva obra */}
         {modalAbierto && puedeEditarTodo && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-[#E8E4DA]">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl border border-stone-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-[#27272A]">
                   Registrar nueva obra
@@ -1256,7 +1256,7 @@ export default function ObrasPage() {
                       onChange={(e) =>
                         setFormNueva({ ...formNueva, codigo: e.target.value })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -1272,7 +1272,7 @@ export default function ObrasPage() {
                           estado: e.target.value as EstadoObra,
                         })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     >
                       <option value="activa">Activa</option>
                       <option value="pausada">Pausada</option>
@@ -1293,7 +1293,7 @@ export default function ObrasPage() {
                     onChange={(e) =>
                       setFormNueva({ ...formNueva, nombre: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                   />
                 </div>
 
@@ -1309,7 +1309,7 @@ export default function ObrasPage() {
                     onChange={(e) =>
                       setFormNueva({ ...formNueva, cliente: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                   />
                 </div>
 
@@ -1324,7 +1324,7 @@ export default function ObrasPage() {
                       onChange={(e) =>
                         setFormNueva({ ...formNueva, ubicacion: e.target.value })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -1339,7 +1339,7 @@ export default function ObrasPage() {
                       onChange={(e) =>
                         setFormNueva({ ...formNueva, presupuesto: e.target.value })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -1356,7 +1356,7 @@ export default function ObrasPage() {
                           fecha_inicio: e.target.value,
                         })
                       }
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
                 </div>

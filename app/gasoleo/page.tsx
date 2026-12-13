@@ -269,7 +269,7 @@ export default function GasoleoPage() {
             return (
               <div
                 key={dep.id}
-                className="bg-white/95 border border-[#E8E4DA] rounded-2xl p-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)] space-y-2.5"
+                className="bg-white/95 border border-stone-200 rounded-2xl p-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)] space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -306,7 +306,7 @@ export default function GasoleoPage() {
         </div>
 
         {/* Barra de acciones y búsqueda */}
-        <div className="bg-white/95 border border-[#E8E4DA] rounded-2xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white/95 border border-stone-200 rounded-2xl p-5 space-y-4 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)]">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-[#6E6242]">
               <Fuel className="w-4 h-4 text-[#8C6D1F]" />
@@ -317,7 +317,7 @@ export default function GasoleoPage() {
               <button
                 type="button"
                 onClick={() => setPanelActivo(panelActivo === "carga" ? "ninguno" : "carga")}
-                className="inline-flex items-center justify-center gap-1.5 bg-[#FFFDF7] hover:bg-[#FCF6DF] text-[#292524] border border-[#DEC97B] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#FCF6DF] text-[#292524] border border-amber-200 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 <Droplets className="w-3.5 h-3.5 text-[#8C6D1F]" />
                 Cargar depósito
@@ -326,7 +326,7 @@ export default function GasoleoPage() {
               <button
                 type="button"
                 onClick={() => setPanelActivo(panelActivo === "repostaje" ? "ninguno" : "repostaje")}
-                className="inline-flex items-center justify-center gap-1.5 bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Registrar repostaje
@@ -344,7 +344,7 @@ export default function GasoleoPage() {
                 <select
                   value={cargaDepositoId}
                   onChange={(e) => setCargaDepositoId(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                 >
                   {depositos.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -359,7 +359,7 @@ export default function GasoleoPage() {
                   type="date"
                   value={cargaFecha}
                   onChange={(e) => setCargaFecha(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                   required
                 />
               </div>
@@ -370,7 +370,7 @@ export default function GasoleoPage() {
                   step="0.01"
                   value={cargaLitros}
                   onChange={(e) => setCargaLitros(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                   required
                 />
               </div>
@@ -381,7 +381,7 @@ export default function GasoleoPage() {
                   step="0.00001"
                   value={cargaPrecioLitro}
                   onChange={(e) => setCargaPrecioLitro(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                   required
                 />
               </div>
@@ -405,7 +405,7 @@ export default function GasoleoPage() {
                 <select
                   value={repDepositoId}
                   onChange={(e) => onCambiarDepositoRep(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                 >
                   {depositos.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -420,7 +420,7 @@ export default function GasoleoPage() {
                   type="date"
                   value={repFecha}
                   onChange={(e) => setRepFecha(e.target.value)}
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                   required
                 />
               </div>
@@ -432,7 +432,7 @@ export default function GasoleoPage() {
                   value={repMatricula}
                   onChange={(e) => setRepMatricula(e.target.value)}
                   placeholder="3955MVC / 9789JMP"
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524] uppercase"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524] uppercase"
                   required
                 />
                 <datalist id="equipos-gasoil">
@@ -451,7 +451,7 @@ export default function GasoleoPage() {
                   value={repLitros}
                   onChange={(e) => setRepLitros(e.target.value)}
                   placeholder="148"
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                   required
                 />
               </div>
@@ -462,13 +462,13 @@ export default function GasoleoPage() {
                   value={repObra}
                   onChange={(e) => setRepObra(e.target.value)}
                   placeholder="Vacío = prorratea"
-                  className="w-full rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] px-3 py-2 text-[#292524]"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-[#292524]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={guardando}
-                className="w-full rounded-xl bg-[#F5E7B2] hover:bg-[#EFE09E] text-[#292524] border border-[#DEC97B] font-semibold px-4 py-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full rounded-xl bg-amber-50 hover:bg-amber-100/80 text-[#292524] border border-amber-200 font-semibold px-4 py-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {guardando ? "Guardando..." : "Guardar repostaje"}
               </button>
@@ -482,13 +482,13 @@ export default function GasoleoPage() {
               placeholder="Buscar por matrícula, operario u obra..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-[#FFFDF7] border border-[#EFE0AC] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+              className="w-full text-xs pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
             />
           </div>
         </div>
 
         {/* Listado de repostajes */}
-        <div className="bg-white border border-[#E8E4DA] rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
+        <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)]">
           {cargando ? (
             <div className="p-10 text-center text-xs text-[#786E54]">
               Cargando repostajes desde Supabase...
@@ -516,7 +516,7 @@ export default function GasoleoPage() {
                 return (
                   <div
                     key={rep.id}
-                    className="p-4 md:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs hover:bg-[#FFFDF5] transition-colors"
+                    className="p-4 md:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs hover:bg-stone-50/70 transition-colors"
                   >
                     <div className="space-y-1">
                       <p className="font-semibold text-[#292524] text-sm">
@@ -548,7 +548,7 @@ export default function GasoleoPage() {
                     </div>
 
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5">
-                      <span className="px-2.5 py-1 rounded-full bg-[#FCF8E8] border border-[#F1DC93] font-semibold text-[#292524] text-xs">
+                      <span className="px-2.5 py-1 rounded-full bg-stone-50 border border-stone-200 font-semibold text-[#292524] text-xs">
                         {formatearLitros(rep.litros)}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/80 font-semibold text-xs">

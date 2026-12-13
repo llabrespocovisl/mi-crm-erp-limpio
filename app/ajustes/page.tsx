@@ -138,8 +138,8 @@ export default function AjustesPage() {
       soloOperarioPermitido={false}
     >
       <div className="max-w-4xl space-y-5">
-        <div className="bg-white/95 border border-[#E8E4DA] rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)] flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-[#F1DC93] flex items-center justify-center text-[#6E5612] shrink-0">
+        <div className="bg-white/95 border border-stone-200 rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(180,145,40,0.08)] flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-[#FEF3CC] border border-stone-200 flex items-center justify-center text-[#6E5612] shrink-0">
             <Settings className="w-5 h-5" />
           </div>
           <div>
@@ -154,7 +154,7 @@ export default function AjustesPage() {
 
         <form
           onSubmit={guardarCambios}
-          className="bg-white border border-[#E8E4DA] rounded-2xl p-6 shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)] space-y-4"
+          className="bg-white border border-stone-200 rounded-2xl p-6 shadow-[0_2px_12px_-4px_rgba(180,145,40,0.08)] space-y-4"
         >
           {cargando ? (
             <div className="py-8 text-center text-xs text-[#786E54]">
@@ -172,7 +172,7 @@ export default function AjustesPage() {
                     value={razonSocial}
                     onChange={(e) => setRazonSocial(e.target.value)}
                     placeholder="Introduce la razón social"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
                   />
                 </div>
 
@@ -185,7 +185,7 @@ export default function AjustesPage() {
                     value={nif}
                     onChange={(e) => setNif(e.target.value)}
                     placeholder="Introduce el NIF o CIF"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
                   />
                 </div>
 
@@ -198,7 +198,7 @@ export default function AjustesPage() {
                     value={telefono}
                     onChange={(e) => setTelefono(e.target.value)}
                     placeholder="Introduce el teléfono de contacto"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
                   />
                 </div>
 
@@ -211,7 +211,7 @@ export default function AjustesPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Introduce el correo corporativo"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
                   />
                 </div>
               </div>
@@ -225,7 +225,7 @@ export default function AjustesPage() {
                   value={direccion}
                   onChange={(e) => setDireccion(e.target.value)}
                   placeholder="Introduce la dirección fiscal"
-                  className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#EFE0AC] bg-[#FFFDF7] text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-[#DEC97B]"
+                  className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-[#292524] placeholder:text-[#A89B72] focus:outline-none focus:ring-2 focus:ring-[#F2D26B] focus:border-amber-200"
                 />
               </div>
 
@@ -250,7 +250,7 @@ export default function AjustesPage() {
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="inline-flex items-center gap-2 bg-[#F5E7B2] hover:bg-[#EFE09E] disabled:opacity-60 text-[#292524] border border-[#DEC97B] px-5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100/80 disabled:opacity-60 text-[#292524] border border-amber-200 px-5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   <span>{guardando ? "Guardando..." : "Guardar cambios"}</span>
@@ -263,3 +263,4 @@ export default function AjustesPage() {
     </ModuloShell>
   );
 }
+

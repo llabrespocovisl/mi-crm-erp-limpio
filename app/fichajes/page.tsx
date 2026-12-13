@@ -570,7 +570,7 @@ export default function FichajesPage() {
       soloOperarioPermitido={true}
     >
       <div className="space-y-5">
-        <div className="bg-white border border-[#E8E4DA] rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col lg:flex-row items-center justify-between gap-6">
+        <div className="bg-white border border-stone-200 rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col lg:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center lg:text-left w-full lg:w-auto">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FCF9EE] border border-[#E5D6A3] text-[#5C4D1E] text-xs font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -589,7 +589,7 @@ export default function FichajesPage() {
                   value={nombreOperario}
                   onChange={(e) => setNombreOperario(e.target.value)}
                   placeholder="Nombre del operario o empleado"
-                  className="w-full text-xs px-3.5 py-2 rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full text-xs px-3.5 py-2 rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             )}
@@ -628,7 +628,7 @@ export default function FichajesPage() {
                   onClick={handlePausarReanudar}
                   className={`inline-flex items-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer disabled:opacity-60 ${
                     estadoJornada === "pausa"
-                      ? "bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border-[#DEC97B]"
+                      ? "bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border-amber-200"
                       : "bg-[#FCF9EE] hover:bg-[#F7F1DC] text-[#5C4D1E] border-[#E5D6A3]"
                   }`}
                 >
@@ -659,7 +659,7 @@ export default function FichajesPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#E8E4DA] rounded-2xl shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] overflow-hidden">
+        <div className="bg-white border border-stone-200 rounded-2xl shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] overflow-hidden">
           <div className="p-5 border-b border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-[#27272A]">
@@ -707,7 +707,7 @@ export default function FichajesPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-xs font-semibold text-[#686870]">
+                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-xs font-semibold text-[#686870]">
                     <th className="py-3 px-4">ID</th>
                     <th className="py-3 px-4">Operario</th>
                     <th className="py-3 px-4">Fecha</th>
@@ -767,7 +767,7 @@ export default function FichajesPage() {
                                 ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/80"
                                 : estadoTexto === "En pausa"
                                 ? "bg-[#F7F1DC] text-[#5C4D1E] border-[#E5D6A3]"
-                                : "bg-[#F8F7F4] text-[#5A5A62] border-[#E8E4DA]"
+                                : "bg-[#F8F7F4] text-[#5A5A62] border-stone-200"
                             }`}
                           >
                             {estadoTexto === "Finalizado" ? (

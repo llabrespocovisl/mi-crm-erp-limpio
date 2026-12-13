@@ -1,16 +1,16 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 :root {
-  --nexus-bg: #F8F7F4;
+  --nexus-bg: #F4F3EF;
   --nexus-surface: #FFFFFF;
-  --nexus-butter-soft: #FCF9EE;
-  --nexus-butter-pill: #F7F1DC;
-  --nexus-border: #E8E4DA;
-  --nexus-border-subtle: #F1EFE9;
-  --nexus-ink: #27272A;
-  --nexus-muted: #686870;
-  --nexus-accent-ink: #5C4D1E;
-  --nexus-accent-border: #E5D6A3;
+  --nexus-butter-soft: #F7F5EE;
+  --nexus-butter-pill: #EFECE2;
+  --nexus-border: #E2E0D8;
+  --nexus-border-subtle: #ECEAE3;
+  --nexus-ink: #1C1917;
+  --nexus-muted: #57534E;
+  --nexus-accent-ink: #443814;
+  --nexus-accent-border: #D6C79C;
 }
 
 @layer base {
@@ -18,15 +18,28 @@
   body {
     background-color: var(--nexus-bg);
     color: var(--nexus-ink);
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-      "Segoe UI", Roboto, sans-serif;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
-  /* Facilita la lectura rápida en listados de importes, horas, litros y fechas */
+  /* Menú lateral más sobrio, recto y en mayúsculas sin tocar el layout */
+  aside a,
+  aside button,
+  nav a,
+  nav button {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-radius: 6px !important;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
   table,
   [data-tabular="true"],
   .tabular-nums {

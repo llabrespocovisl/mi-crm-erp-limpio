@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -84,12 +84,12 @@ export default function PaginaInicioSesion() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] px-4">
-      <div className="w-full max-w-md bg-white border border-[#E8E4DA] rounded-2xl shadow-xl p-8 space-y-6">
+      <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl shadow-xl p-8 space-y-6">
         <div className="flex flex-col items-center space-y-2 text-center">
           <img
             src="/LOGO.png"
             alt={NOMBRE_EMPRESA}
-            className="w-12 h-12 rounded-xl object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-1"
+            className="w-12 h-12 rounded-xl object-contain bg-[#FCF9EE] border border-stone-200 p-1"
           />
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             {NOMBRE_EMPRESA}

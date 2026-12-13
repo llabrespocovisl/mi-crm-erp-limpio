@@ -199,12 +199,12 @@ export default function IniciarSesionPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#27272A] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-[#E8E4DA] rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_-6px_rgba(39,39,42,0.08)] space-y-6">
+      <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_-6px_rgba(39,39,42,0.08)] space-y-6">
         <div className="flex flex-col items-center text-center space-y-1.5">
           <img
             src="/LOGO.png"
             alt={NOMBRE_EMPRESA}
-            className="w-12 h-12 rounded-xl object-contain bg-[#FCF9EE] border border-[#E8E4DA] p-1 mb-1"
+            className="w-12 h-12 rounded-xl object-contain bg-[#FCF9EE] border border-stone-200 p-1 mb-1"
           />
           <h1 className="text-xl font-semibold tracking-[-0.015em] text-[#27272A]">
             {NOMBRE_EMPRESA}
@@ -223,7 +223,7 @@ export default function IniciarSesionPage() {
             autoComplete="off"
           >
             {emailInvitado && (
-              <div className="px-3.5 py-2 rounded-xl text-xs bg-[#FCF9EE] border border-[#E8E4DA] text-[#27272A]">
+              <div className="px-3.5 py-2 rounded-xl text-xs bg-[#FCF9EE] border border-stone-200 text-[#27272A]">
                 Cuenta: <strong>{emailInvitado}</strong>
               </div>
             )}
@@ -246,7 +246,7 @@ export default function IniciarSesionPage() {
                   value={nuevaPassword}
                   onChange={(e) => setNuevaPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             </div>
@@ -269,7 +269,7 @@ export default function IniciarSesionPage() {
                   value={confirmarPassword}
                   onChange={(e) => setConfirmarPassword(e.target.value)}
                   placeholder="Repite tu contraseña"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             </div>
@@ -317,7 +317,7 @@ export default function IniciarSesionPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Introduce tu correo electrónico"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             </div>
@@ -340,7 +340,7 @@ export default function IniciarSesionPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Introduce tu contraseña"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl bg-[#F8F7F4] border border-stone-200 text-[#27272A] placeholder:text-[#8A8A93] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
                 />
               </div>
             </div>

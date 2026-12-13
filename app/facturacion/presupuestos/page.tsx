@@ -505,14 +505,14 @@ export default function PresupuestosPage() {
 
         {vistaActiva === "formulario" ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
               <button
                 type="button"
                 onClick={() => {
                   setVistaActiva("listado");
                   setEditandoId(null);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-[#E8E4DA] text-xs font-semibold text-[#27272A] cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F8F7F4] border border-stone-200 text-xs font-semibold text-[#27272A] cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver al listado</span>
@@ -531,7 +531,7 @@ export default function PresupuestosPage() {
               onSubmit={(e) => {
                 void handleGuardarPresupuesto(e);
               }}
-              className="bg-white rounded-2xl border border-[#E8E4DA] p-6 space-y-4"
+              className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
@@ -542,7 +542,7 @@ export default function PresupuestosPage() {
                     type="text"
                     value={numero}
                     onChange={(e) => setNumero(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -553,7 +553,7 @@ export default function PresupuestosPage() {
                     list="lista-clientes-pre"
                     value={cliente}
                     onChange={(e) => setCliente(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -562,7 +562,7 @@ export default function PresupuestosPage() {
                     type="text"
                     value={obra}
                     onChange={(e) => setObra(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -574,7 +574,7 @@ export default function PresupuestosPage() {
                     type="date"
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -583,7 +583,7 @@ export default function PresupuestosPage() {
                     type="text"
                     value={validez}
                     onChange={(e) => setValidez(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -593,7 +593,7 @@ export default function PresupuestosPage() {
                     onChange={(e) =>
                       setEstado(e.target.value as EstadoPresupuesto)
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                    className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                   >
                     <option value="Pendiente">Pendiente</option>
                     <option value="Aceptado">Aceptado</option>
@@ -643,7 +643,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-12 sm:col-span-5 px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-12 sm:col-span-5 px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <input
                       type="number"
@@ -661,7 +661,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <input
                       type="number"
@@ -676,7 +676,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-4 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-4 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <input
                       type="number"
@@ -693,7 +693,7 @@ export default function PresupuestosPage() {
                           )
                         )
                       }
-                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                     />
                     <div className="col-span-2 sm:col-span-1 text-right">
                       <button
@@ -721,7 +721,7 @@ export default function PresupuestosPage() {
                   type="text"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  className="w-full px-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                 />
               </div>
 
@@ -751,7 +751,7 @@ export default function PresupuestosPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200">
               <div className="relative w-full sm:w-80">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
                 <input
@@ -759,7 +759,7 @@ export default function PresupuestosPage() {
                   placeholder="Buscar presupuesto, cliente u obra..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl"
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl"
                 />
               </div>
 
@@ -769,7 +769,7 @@ export default function PresupuestosPage() {
                   onClick={() => {
                     void cargarDatos();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FCFBF8] border border-[#E8E4DA] text-xs font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FCFBF8] border border-stone-200 text-xs font-medium cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -787,10 +787,10 @@ export default function PresupuestosPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-x-auto overflow-y-visible min-h-[260px]">
+            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto overflow-y-visible min-h-[260px]">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                     <th className="py-3 px-4">Número</th>
                     <th className="py-3 px-4">Fecha</th>
                     <th className="py-3 px-4">Cliente</th>
@@ -833,7 +833,7 @@ export default function PresupuestosPage() {
                           <button
                             type="button"
                             onClick={() => abrirFormulario(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E8E4DA] bg-white text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Editar</span>
@@ -843,7 +843,7 @@ export default function PresupuestosPage() {
                             onClick={() => {
                               void generarPdfPresupuesto(p);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E8E4DA] bg-white text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold cursor-pointer"
                           >
                             <Download className="w-3 h-3" />
                             <span>PDF</span>

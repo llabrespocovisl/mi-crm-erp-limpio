@@ -590,7 +590,7 @@ export default function VacacionesPage() {
                 className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   vista === clave
                     ? "bg-[#27272A] text-white"
-                    : "bg-white text-[#5A5A62] border border-[#E8E4DA] hover:bg-[#FCFBF8]"
+                    : "bg-white text-[#5A5A62] border border-stone-200 hover:bg-[#FCFBF8]"
                 }`}
               >
                 {etiqueta}
@@ -599,7 +599,7 @@ export default function VacacionesPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-2 bg-white border border-[#E8E4DA] rounded-xl px-3 py-1.5 text-xs text-[#5A5A62]">
+            <label className="inline-flex items-center gap-2 bg-white border border-stone-200 rounded-xl px-3 py-1.5 text-xs text-[#5A5A62]">
               <span>Fecha cálculo:</span>
               <input
                 type="date"
@@ -613,7 +613,7 @@ export default function VacacionesPage() {
               type="button"
               onClick={cargarDatos}
               disabled={cargando || guardando}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E8E4DA] bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-[#FCFBF8] text-xs font-medium text-[#5A5A62] cursor-pointer"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
@@ -634,7 +634,7 @@ export default function VacacionesPage() {
 
         {/* Tarjetas totales generales */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 tabular-nums">
-          <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Empleados registrados
             </p>
@@ -642,7 +642,7 @@ export default function VacacionesPage() {
               {totalesGenerales.empleadosCount}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Días generados (total)
             </p>
@@ -650,7 +650,7 @@ export default function VacacionesPage() {
               {formatearNumero(totalesGenerales.generados)}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Días disfrutados (total)
             </p>
@@ -658,7 +658,7 @@ export default function VacacionesPage() {
               {formatearNumero(totalesGenerales.disfrutados)}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200">
             <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
               Vacaciones anticipadas
             </p>
@@ -678,7 +678,7 @@ export default function VacacionesPage() {
 
         {/* Buscador */}
         {vista !== "ficha" && (
-          <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA] flex items-center justify-between gap-4">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200 flex items-center justify-between gap-4">
             <div className="relative w-full sm:w-96">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8A93]" />
               <input
@@ -686,7 +686,7 @@ export default function VacacionesPage() {
                 placeholder="Buscar empleado, tipo de ausencia o nota..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
+                className="w-full pl-9 pr-4 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#E5D6A3]"
               />
             </div>
             <p className="hidden md:block text-[11px] text-[#686870]">
@@ -697,11 +697,11 @@ export default function VacacionesPage() {
 
         {/* VISTA 1: RESUMEN DE VACACIONES */}
         {vista === "resumen" && (
-          <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                     <th className="py-3 px-4">Empleado</th>
                     <th className="py-3 px-4">Fecha de ingreso</th>
                     <th className="py-3 px-4 text-right">Meses trabajados</th>
@@ -756,11 +756,11 @@ export default function VacacionesPage() {
 
         {/* VISTA 2: REGISTRO DE AUSENCIAS Y SOLAPAMIENTOS */}
         {vista === "registro" && (
-          <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                  <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                     <th className="py-3 px-4">Empleado</th>
                     <th className="py-3 px-4">Tipo de ausencia</th>
                     <th className="py-3 px-4">Fecha inicio</th>
@@ -826,7 +826,7 @@ export default function VacacionesPage() {
         {/* VISTA 3: FICHA INDIVIDUAL DE EMPLEADO */}
         {vista === "ficha" && fichaSeleccionada && (
           <div className="space-y-5">
-            <div className="bg-white p-5 rounded-2xl border border-[#E8E4DA] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] flex items-center justify-center text-[#7D6A2A]">
                   <UserCheck className="w-5 h-5" />
@@ -838,7 +838,7 @@ export default function VacacionesPage() {
                   <select
                     value={fichaSeleccionada.nombre}
                     onChange={(e) => setEmpleadoFicha(e.target.value)}
-                    className="mt-1 px-3 py-1.5 text-xs font-bold bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    className="mt-1 px-3 py-1.5 text-xs font-bold bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                   >
                     {EMPLEADOS_BASE.map((emp) => (
                       <option key={emp.nombre} value={emp.nombre}>
@@ -858,7 +858,7 @@ export default function VacacionesPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-              <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="bg-white p-4 rounded-2xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Fecha de ingreso
                 </p>
@@ -866,7 +866,7 @@ export default function VacacionesPage() {
                   {fichaSeleccionada.fechaIngreso || "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="bg-white p-4 rounded-2xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Meses trabajados
                 </p>
@@ -876,7 +876,7 @@ export default function VacacionesPage() {
                     : "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="bg-white p-4 rounded-2xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Días generados
                 </p>
@@ -886,7 +886,7 @@ export default function VacacionesPage() {
                     : "—"}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="bg-white p-4 rounded-2xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Días disfrutados
                 </p>
@@ -894,7 +894,7 @@ export default function VacacionesPage() {
                   {formatearNumero(fichaSeleccionada.diasDisfrutados)}
                 </p>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-[#E8E4DA]">
+              <div className="bg-white p-4 rounded-2xl border border-stone-200">
                 <p className="text-[10px] font-semibold uppercase text-[#7A7A82]">
                   Vac. anticipadas
                 </p>
@@ -914,7 +914,7 @@ export default function VacacionesPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8E4DA] overflow-hidden">
+            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#EFECE4] flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-[#7D6A2A]" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#27272A]">
@@ -924,7 +924,7 @@ export default function VacacionesPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse tabular-nums">
                   <thead>
-                    <tr className="bg-[#FCFBF8] border-b border-[#E8E4DA] text-[#7A7A82] uppercase text-[10px]">
+                    <tr className="bg-[#FCFBF8] border-b border-stone-200 text-[#7A7A82] uppercase text-[10px]">
                       <th className="py-2.5 px-4">Tipo de ausencia</th>
                       <th className="py-2.5 px-4">Fecha inicio</th>
                       <th className="py-2.5 px-4">Fecha fin</th>
@@ -973,7 +973,7 @@ export default function VacacionesPage() {
         {/* MODAL NUEVA AUSENCIA */}
         {modalAbierto && (
           <div className="fixed inset-0 bg-zinc-950/40 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-[#E8E4DA]">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-stone-200">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-bold text-[#27272A]">
@@ -1000,7 +1000,7 @@ export default function VacacionesPage() {
                   <select
                     value={formEmpleado}
                     onChange={(e) => setFormEmpleado(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                   >
                     {EMPLEADOS_BASE.map((emp) => (
                       <option key={emp.nombre} value={emp.nombre}>
@@ -1018,7 +1018,7 @@ export default function VacacionesPage() {
                     <select
                       value={formTipo}
                       onChange={(e) => setFormTipo(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     >
                       <option value="Libre">Libre</option>
                       <option value="Vacaciones">Vacaciones</option>
@@ -1037,7 +1037,7 @@ export default function VacacionesPage() {
                       min="0.5"
                       value={formDias}
                       onChange={(e) => setFormDias(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
                 </div>
@@ -1057,7 +1057,7 @@ export default function VacacionesPage() {
                           setFormFin(e.target.value);
                         }
                       }}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
 
@@ -1070,7 +1070,7 @@ export default function VacacionesPage() {
                       required
                       value={formFin}
                       onChange={(e) => setFormFin(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                      className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                     />
                   </div>
                 </div>
@@ -1084,7 +1084,7 @@ export default function VacacionesPage() {
                     placeholder="Observaciones opcionales"
                     value={formNotas}
                     onChange={(e) => setFormNotas(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-[#E8E4DA] rounded-xl text-[#27272A]"
+                    className="w-full px-3.5 py-2 text-xs bg-[#FCFBF8] border border-stone-200 rounded-xl text-[#27272A]"
                   />
                 </div>
 
