@@ -27,7 +27,7 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const STORAGE_KEY_V15 = "erp_control_financiero_v15";
+const STORAGE_KEY_V16 = "erp_control_financiero_v16";
 
 type VistaPrincipal =
   | "RESUMEN_MENSUAL"
@@ -132,13 +132,20 @@ function normalizarFecha(v: unknown, fallback = "2026-12-31"): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
 }
 
-function diasHasta(fechaStr: string): number {
-  const hoy = new Date();
-  const baseHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-  const partes = fechaStr.split("-").map(Number);
-  if (partes.length !== 3 || partes.some((x) => !Number.isFinite(x))) return 999;
-  const target = new Date(partes[0], partes[1] - 1, partes[2]);
-  return Math.round((target.getTime() - baseHoy.getTime()) / (1000 * 60 * 60 * 24));
+function calcularDiasDesdeReferencia(fechaStr: string, refStr: string): number {
+  const pTarget = fechaStr.split("-").map(Number);
+  const pRef = refStr.split("-").map(Number);
+  if (
+    pTarget.length !== 3 ||
+    pTarget.some((x) => !Number.isFinite(x)) ||
+    pRef.length !== 3 ||
+    pRef.some((x) => !Number.isFinite(x))
+  ) {
+    return 999;
+  }
+  const t1 = Date.UTC(pTarget[0], pTarget[1] - 1, pTarget[2]);
+  const t2 = Date.UTC(pRef[0], pRef[1] - 1, pRef[2]);
+  return Math.round((t1 - t2) / (1000 * 60 * 60 * 24));
 }
 
 function etiquetaAgenda(dias: number): string {
@@ -194,6 +201,7 @@ function mapFactura(row: Record<string, unknown>, i: number): CobroProgramado {
 export default function ControlFinancieroPage() {
   const [vista, setVista] = useState<VistaPrincipal>("RESUMEN_MENSUAL");
   const [mesDetalle, setMesDetalle] = useState<string>("2026-12");
+  const [fechaHoyIso, setFechaHoyIso] = useState<string | null>(null);
 
   const [filtroPagoMes, setFiltroPagoMes] = useState<FiltroPago>("TODOS");
   const [filtroCobroMes, setFiltroCobroMes] = useState<FiltroCobro>("TODOS");
@@ -208,7 +216,6 @@ export default function ControlFinancieroPage() {
   const [hidratado, setHidratado] = useState<boolean>(false);
   const [sincronizando, setSincronizando] = useState<boolean>(false);
 
-  // Alta / edición de pago o factura por pagar o confirming
   const [pgTipo, setPgTipo] = useState<TipoPagoMes>("FACTURA_PAGO");
   const [pgConcepto, setPgConcepto] = useState<string>("");
   const [pgRef, setPgRef] = useState<string>("");
@@ -223,7 +230,6 @@ export default function ControlFinancieroPage() {
   const [editPgImporte, setEditPgImporte] = useState<string>("");
   const [editPgEstado, setEditPgEstado] = useState<"PENDIENTE" | "PAGADO">("PENDIENTE");
 
-  // Alta / edición de fijo mensual
   const [fConcepto, setFConcepto] = useState<string>("");
   const [fImporte, setFImporte] = useState<string>("");
   const [fDia, setFDia] = useState<string>("25");
@@ -233,7 +239,6 @@ export default function ControlFinancieroPage() {
   const [editFImporte, setEditFImporte] = useState<string>("");
   const [editFDia, setEditFDia] = useState<string>("25");
 
-  // Alta / edición de cobro / pagaré / confirmación de pago
   const [cCliente, setCCliente] = useState<string>("");
   const [cFactura, setCFactura] = useState<string>("");
   const [cMedio, setCMedio] = useState<MedioCobro>("PAGARE");
@@ -275,8 +280,14 @@ export default function ControlFinancieroPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    setFechaHoyIso(`${yyyy}-${mm}-${dd}`);
+
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY_V15);
+      const raw = window.localStorage.getItem(STORAGE_KEY_V16);
       if (raw) {
         const p = JSON.parse(raw);
         if (typeof p.saldoBanco === "number") setSaldoBanco(p.saldoBanco);
@@ -303,7 +314,7 @@ export default function ControlFinancieroPage() {
     if (!hidratado || typeof window === "undefined") return;
     try {
       window.localStorage.setItem(
-        STORAGE_KEY_V15,
+        STORAGE_KEY_V16,
         JSON.stringify({ saldoBanco, fijos, ajustesFijos, pagos, cobros })
       );
     } catch {
@@ -312,6 +323,7 @@ export default function ControlFinancieroPage() {
   }, [hidratado, saldoBanco, fijos, ajustesFijos, pagos, cobros]);
 
   const agendaAvisos = useMemo(() => {
+    if (!fechaHoyIso) return [];
     const avisosPagos = pagos
       .filter((p) => p.estado !== "PAGADO")
       .map((p) => ({
@@ -319,7 +331,7 @@ export default function ControlFinancieroPage() {
         clase: "PAGO" as const,
         titulo: `${etiquetaTipoPago(p.tipo)}: ${p.concepto}`,
         fecha: p.fechaVencimiento,
-        dias: diasHasta(p.fechaVencimiento),
+        dias: calcularDiasDesdeReferencia(p.fechaVencimiento, fechaHoyIso),
         importe: p.importe,
         mes: p.fechaVencimiento.slice(0, 7),
       }))
@@ -332,14 +344,14 @@ export default function ControlFinancieroPage() {
         clase: "COBRO" as const,
         titulo: `${etiquetaMedioCobro(c.medio)} · ${c.cliente}`,
         fecha: c.fechaPrevista,
-        dias: diasHasta(c.fechaPrevista),
+        dias: calcularDiasDesdeReferencia(c.fechaPrevista, fechaHoyIso),
         importe: c.importe,
         mes: c.fechaPrevista.slice(0, 7),
       }))
       .filter((a) => a.dias <= 7);
 
     return [...avisosPagos, ...avisosCobros].sort((a, b) => a.dias - b.dias);
-  }, [pagos, cobros]);
+  }, [pagos, cobros, fechaHoyIso]);
 
   const mesesLista = useMemo(() => {
     const s = new Set<string>(MESES_BASE);
@@ -594,7 +606,7 @@ export default function ControlFinancieroPage() {
 
   function restaurar() {
     if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STORAGE_KEY_V15);
+      window.localStorage.removeItem(STORAGE_KEY_V16);
     }
     setSaldoBanco(26156.66);
     setFijos(FIJOS_BASE);
@@ -642,7 +654,6 @@ export default function ControlFinancieroPage() {
       <div
         className={`${plusJakarta.className} font-normal space-y-5 overflow-x-hidden tabular-nums`}
       >
-        {/* CABECERA CON NAVEGACIÓN Y SALDO EN BANCO */}
         <div className="bg-white/95 backdrop-blur rounded-[28px] p-4 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-full">
             <button
@@ -726,7 +737,6 @@ export default function ControlFinancieroPage() {
           </div>
         </div>
 
-        {/* MODO AGENDA: AVISOS PRÓXIMOS (7 DÍAS / VENCIDOS) */}
         <div className="bg-white rounded-[28px] p-4 sm:p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -778,7 +788,6 @@ export default function ControlFinancieroPage() {
           )}
         </div>
 
-        {/* VISTA 1: ESQUEMA VISUAL MENSUAL */}
         {vista === "RESUMEN_MENSUAL" && (
           <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -890,7 +899,6 @@ export default function ControlFinancieroPage() {
           </div>
         )}
 
-        {/* VISTA 2: ESQUEMA DETALLADO DE UN MES CON FILTROS */}
         {vista === "DETALLE_MES" && mesActualObj && (
           <div className="space-y-5 text-xs">
             <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
@@ -972,7 +980,6 @@ export default function ControlFinancieroPage() {
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-              {/* IZQUIERDA: PAGOS, FACTURAS POR PAGAR, CONFIRMINGS Y FIJOS */}
               <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -1229,7 +1236,6 @@ export default function ControlFinancieroPage() {
                 </div>
               </div>
 
-              {/* DERECHA: PAGARÉS, CONFIRMACIONES DE PAGO Y COBROS PREVISTOS */}
               <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -1429,7 +1435,6 @@ export default function ControlFinancieroPage() {
           </div>
         )}
 
-        {/* VISTA 3: GASTOS FIJOS RECURRENTES Y PAGOS PROGRAMADOS CON FILTROS */}
         {vista === "FIJOS" && (
           <div className="space-y-5 text-xs">
             <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
@@ -1565,7 +1570,6 @@ export default function ControlFinancieroPage() {
               </div>
             </div>
 
-            {/* TODOS LOS PAGOS / FACTURAS POR PAGAR / CONFIRMINGS CON FILTRO */}
             <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-slate-900">
@@ -1636,7 +1640,6 @@ export default function ControlFinancieroPage() {
           </div>
         )}
 
-        {/* VISTA 4: TODOS LOS COBROS, PAGARÉS Y CONFIRMACIONES CON FILTROS */}
         {vista === "COBROS_PAGARES" && (
           <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
