@@ -5,106 +5,140 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { supabase } from "../../lib/supabaseClient";
 import {
-  Plus,
-  Pencil,
-  Trash2,
+  AlertCircle,
+  Calendar as CalendarIcon,
   Check,
-  X,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Copy,
+  Database,
+  Download,
+  FileUp,
+  Layers,
+  Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
-  ChevronRight,
-  ArrowLeft,
-  BarChart3,
+  Search,
+  Trash2,
+  Users,
   Wallet,
-  CalendarClock,
-  Receipt,
-  BellRing,
+  X,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const STORAGE_KEY_V16 = "erp_control_financiero_v16";
+const STORAGE_KEY_FINANZAS_LIMPIO = "llabres_pocovi_finanzas_limpio_v2";
+const PLANTILLA_EMPLEADOS = 15;
 
-type VistaPrincipal =
-  | "RESUMEN_MENSUAL"
-  | "DETALLE_MES"
-  | "FIJOS"
-  | "COBROS_PAGARES";
-type TipoPagoMes = "FIJO" | "FACTURA_PAGO" | "CONFIRMING" | "PRESTAMO";
-type MedioCobro = "TRANSFERENCIA" | "PAGARE" | "CONFIRMACION_PAGO";
-type FiltroPago = "TODOS" | "PENDIENTE" | "PAGADO";
-type FiltroCobro = "TODOS" | "PENDIENTE" | "CONFIRMADO" | "COBRADO";
+type ModalidadSalida =
+  | "FACTURA_PROVEEDOR"
+  | "CONFIRMING"
+  | "PRESTAMO"
+  | "GASTO_VARIOS";
+type ModalidadEntrada =
+  | "TRANSFERENCIA"
+  | "PAGARE"
+  | "CONFIRMACION_PAGO";
+type EstadoSalida = "PENDIENTE" | "PARCIAL" | "PAGADO";
+type EstadoEntrada = "PENDIENTE" | "PARCIAL" | "CONFIRMADO" | "COBRADO";
+type PanelEmergente =
+  | "NINGUNO"
+  | "NUEVO_MOVIMIENTO"
+  | "PROYECCION_MESES"
+  | "LISTA_COMPLETA";
+
+interface AdjuntoDoc {
+  nombre: string;
+  tipoMime: string;
+  tamanoKb: number;
+  dataUrl: string;
+}
+
+interface ClienteBD {
+  id: string;
+  nombre: string;
+}
 
 interface FijoRecurrente {
   id: string;
   concepto: string;
-  importe: number;
+  importeBase: number;
   diaMes: number;
-  mesInicio: string;
+  desdeMes: string;
   activo: boolean;
 }
 
 interface AjusteFijoMes {
   [clave: string]: {
     importe?: number;
+    importePagado?: number;
     pagado?: boolean;
+    diaMes?: number;
   };
 }
 
-interface PagoProgramado {
+interface SalidaProgramada {
   id: string;
-  tipo: TipoPagoMes;
+  modalidad: ModalidadSalida;
   concepto: string;
   referencia: string;
-  fechaVencimiento: string;
+  fecha: string;
   importe: number;
-  estado: "PENDIENTE" | "PAGADO";
+  pagado: number;
+  estado: EstadoSalida;
+  adjunto?: AdjuntoDoc;
 }
 
-interface CobroProgramado {
+interface EntradaProgramada {
   id: string;
   cliente: string;
-  numFactura: string;
-  medio: MedioCobro;
-  fechaPrevista: string;
+  factura: string;
+  referencia?: string;
+  modalidad: ModalidadEntrada;
+  fecha: string;
   importe: number;
-  estado: "PENDIENTE" | "CONFIRMADO" | "COBRADO";
+  cobrado: number;
+  estado: EstadoEntrada;
+  adjunto?: AdjuntoDoc;
 }
 
-const MESES_BASE = ["2026-11", "2026-12", "2027-01", "2027-02"];
+interface ItemDia {
+  id: string;
+  tipo: "ENTRADA" | "SALIDA";
+  origen: "FIJO" | "PAGO" | "COBRO";
+  fecha: string;
+  titulo: string;
+  subtitulo: string;
+  etiqueta: string;
+  pendiente: number;
+  completado: boolean;
+  estadoTexto: string;
+  adjunto?: AdjuntoDoc;
+  fijoClave?: string;
+  fijoImporte?: number;
+  fijoDia?: number;
+  pago?: SalidaProgramada;
+  cobro?: EntradaProgramada;
+}
 
-const FIJOS_BASE: FijoRecurrente[] = [
-  { id: "f-1", concepto: "Nóminas", importe: 23000, diaMes: 28, mesInicio: "2026-11", activo: true },
-  { id: "f-2", concepto: "Hacienda", importe: 0, diaMes: 20, mesInicio: "2026-11", activo: true },
-  { id: "f-3", concepto: "Seguridad Social", importe: 0, diaMes: 28, mesInicio: "2026-11", activo: true },
-];
+function obtenerMesHoy(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
 
-const PAGOS_BASE: PagoProgramado[] = [
-  { id: "pg-1", tipo: "PRESTAMO", concepto: "Cuota préstamo (1/3)", referencia: "PREST-01", fechaVencimiento: "2026-11-23", importe: 4532, estado: "PAGADO" },
-  { id: "pg-2", tipo: "FACTURA_PAGO", concepto: "Aplazamiento / Documentación Hacienda", referencia: "Hac-2026", fechaVencimiento: "2026-12-05", importe: 6244.68, estado: "PENDIENTE" },
-  { id: "pg-3", tipo: "CONFIRMING", concepto: "Vencimiento Confirming (1/2)", referencia: "CONF-01", fechaVencimiento: "2026-12-14", importe: 14201.04, estado: "PENDIENTE" },
-  { id: "pg-4", tipo: "PRESTAMO", concepto: "Cuota préstamo (2/3)", referencia: "PREST-01", fechaVencimiento: "2026-12-23", importe: 4532, estado: "PENDIENTE" },
-  { id: "pg-5", tipo: "CONFIRMING", concepto: "Vencimiento Confirming (2/2)", referencia: "CONF-02", fechaVencimiento: "2026-12-31", importe: 5624, estado: "PENDIENTE" },
-  { id: "pg-6", tipo: "PRESTAMO", concepto: "Cuota préstamo (3/3 - última)", referencia: "PREST-01", fechaVencimiento: "2027-01-23", importe: 4532, estado: "PENDIENTE" },
-];
-
-const COBROS_BASE: CobroProgramado[] = [
-  { id: "cb-1", cliente: "TOMEU BARCELO", numFactura: "FAC-2026-101", medio: "TRANSFERENCIA", fechaPrevista: "2026-11-30", importe: 20000, estado: "COBRADO" },
-  { id: "cb-2", cliente: "CANTERA SINEU", numFactura: "FAC-2026-102", medio: "TRANSFERENCIA", fechaPrevista: "2026-11-30", importe: 2190, estado: "COBRADO" },
-  { id: "cb-3", cliente: "COLOMETA", numFactura: "FAC-2026-103", medio: "TRANSFERENCIA", fechaPrevista: "2026-12-01", importe: 14017, estado: "COBRADO" },
-  { id: "cb-4", cliente: "INGENIATECH", numFactura: "FAC-2026-104", medio: "PAGARE", fechaPrevista: "2026-11-30", importe: 10000, estado: "CONFIRMADO" },
-  { id: "cb-5", cliente: "AGRICOLA", numFactura: "FAC-2026-105", medio: "PAGARE", fechaPrevista: "2026-12-22", importe: 16000, estado: "CONFIRMADO" },
-  { id: "cb-6", cliente: "KIKE SA MORRUDA", numFactura: "FAC-2026-106", medio: "TRANSFERENCIA", fechaPrevista: "2026-12-10", importe: 15000, estado: "COBRADO" },
-  { id: "cb-7", cliente: "COLOMETA", numFactura: "FAC-2026-107", medio: "CONFIRMACION_PAGO", fechaPrevista: "2026-12-31", importe: 7151.1, estado: "CONFIRMADO" },
-  { id: "cb-8", cliente: "KIKE SA MORRUDA", numFactura: "FAC-2026-108", medio: "PAGARE", fechaPrevista: "2026-12-12", importe: 15000, estado: "PENDIENTE" },
-  { id: "cb-9", cliente: "TOMEU BARCELO", numFactura: "FAC-2026-109", medio: "CONFIRMACION_PAGO", fechaPrevista: "2026-12-31", importe: 13898.83, estado: "PENDIENTE" },
-  { id: "cb-10", cliente: "TORO", numFactura: "FAC-2027-001", medio: "PAGARE", fechaPrevista: "2027-01-30", importe: 23000, estado: "PENDIENTE" },
-  { id: "cb-11", cliente: "TORO", numFactura: "FAC-2027-002", medio: "PAGARE", fechaPrevista: "2027-02-28", importe: 23000, estado: "PENDIENTE" },
-];
+function obtenerFechaHoy(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 function eur(n: number): string {
   return `${Number(n || 0).toLocaleString("es-ES", {
@@ -113,1722 +147,2037 @@ function eur(n: number): string {
   })} €`;
 }
 
-function etiquetaTipoPago(t: TipoPagoMes): string {
-  if (t === "FIJO") return "Gasto fijo";
-  if (t === "CONFIRMING") return "Confirming";
-  if (t === "PRESTAMO") return "Préstamo";
-  return "Factura por pagar";
+function etiquetaSalida(m: ModalidadSalida): string {
+  if (m === "CONFIRMING") return "Confirming";
+  if (m === "PRESTAMO") return "Préstamo";
+  if (m === "GASTO_VARIOS") return "Gasto";
+  return "Factura gasto";
 }
 
-function etiquetaMedioCobro(m: MedioCobro): string {
+function etiquetaEntrada(m: ModalidadEntrada): string {
   if (m === "PAGARE") return "Pagaré";
-  if (m === "CONFIRMACION_PAGO") return "Confirmación cobro";
+  if (m === "CONFIRMACION_PAGO") return "Confirmación";
   return "Transferencia";
 }
 
-function normalizarFecha(v: unknown, fallback = "2026-12-31"): string {
-  if (!v) return fallback;
+function fechaValida(v: unknown, def: string): string {
+  if (!v) return def;
   const s = String(v).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : def;
 }
 
-function calcularDiasDesdeReferencia(fechaStr: string, refStr: string): number {
-  const pTarget = fechaStr.split("-").map(Number);
-  const pRef = refStr.split("-").map(Number);
+function diasEntre(fIso: string, refIso: string): number {
+  const a = fIso.split("-").map(Number);
+  const b = refIso.split("-").map(Number);
   if (
-    pTarget.length !== 3 ||
-    pTarget.some((x) => !Number.isFinite(x)) ||
-    pRef.length !== 3 ||
-    pRef.some((x) => !Number.isFinite(x))
+    a.length !== 3 ||
+    b.length !== 3 ||
+    a.some((x) => !Number.isFinite(x)) ||
+    b.some((x) => !Number.isFinite(x))
   ) {
     return 999;
   }
-  const t1 = Date.UTC(pTarget[0], pTarget[1] - 1, pTarget[2]);
-  const t2 = Date.UTC(pRef[0], pRef[1] - 1, pRef[2]);
-  return Math.round((t1 - t2) / (1000 * 60 * 60 * 24));
+  return Math.round(
+    (Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(b[0], b[1] - 1, b[2])) / 86400000
+  );
 }
 
-function etiquetaAgenda(dias: number): string {
-  if (dias < 0) return `Vencido hace ${Math.abs(dias)} d`;
-  if (dias === 0) return "Vence HOY";
-  if (dias === 1) return "En 1 día";
-  return `En ${dias} días`;
-}
-
-function leerNumero(row: Record<string, unknown>, claves: string[]): number {
+function numDeFila(row: Record<string, unknown>, claves: string[]): number {
   for (const k of claves) {
-    const val = row[k];
-    if (val !== null && val !== undefined && val !== "") {
-      const n = Number(val);
+    const v = row[k];
+    if (v !== null && v !== undefined && v !== "") {
+      const n = Number(v);
       if (Number.isFinite(n) && n !== 0) return n;
     }
   }
   for (const k of claves) {
-    const val = row[k];
-    if (val !== null && val !== undefined && val !== "") {
-      const n = Number(val);
+    const v = row[k];
+    if (v !== null && v !== undefined && v !== "") {
+      const n = Number(v);
       if (Number.isFinite(n)) return n;
     }
   }
   return 0;
 }
 
-function mapFactura(row: Record<string, unknown>, i: number): CobroProgramado {
-  const est = String(row.estado ?? row.status ?? "").toUpperCase();
-  const cobBool = Boolean(row.cobrado ?? row.pagada);
-  let estado: "PENDIENTE" | "CONFIRMADO" | "COBRADO" = "PENDIENTE";
-  if (cobBool || est.includes("COBR") || est.includes("PAG")) estado = "COBRADO";
-  else if (est.includes("CONF")) estado = "CONFIRMADO";
+function pendienteEntrada(c: {
+  importe: number;
+  cobrado?: number;
+  estado: EstadoEntrada;
+}): number {
+  if (c.estado === "COBRADO") return 0;
+  const cub = Math.min(c.importe, Math.max(0, Number(c.cobrado) || 0));
+  return Number(Math.max(0, c.importe - cub).toFixed(2));
+}
 
-  const medioRaw = String(row.medio ?? row.forma_pago ?? row.tipo_cobro ?? "").toUpperCase();
-  let medio: MedioCobro = "TRANSFERENCIA";
-  if (medioRaw.includes("PAGAR")) medio = "PAGARE";
-  else if (medioRaw.includes("CONF")) medio = "CONFIRMACION_PAGO";
+function pendienteSalida(p: {
+  importe: number;
+  pagado?: number;
+  estado: EstadoSalida;
+}): number {
+  if (p.estado === "PAGADO") return 0;
+  const cub = Math.min(p.importe, Math.max(0, Number(p.pagado) || 0));
+  return Number(Math.max(0, p.importe - cub).toFixed(2));
+}
+
+function mapEntradaBD(
+  row: Record<string, unknown>,
+  i: number,
+  hoy: string
+): EntradaProgramada {
+  const estRaw = String(row.estado ?? row.status ?? "").toUpperCase();
+  const cobBool = Boolean(row.cobrado ?? row.pagada);
+  const importe = numDeFila(row, ["importe", "total", "monto", "importe_total"]);
+  const cobPrev = numDeFila(row, [
+    "importe_cobrado",
+    "cobrado_importe",
+    "pagado_importe",
+  ]);
+
+  let estado: EstadoEntrada = "PENDIENTE";
+  if (cobBool || estRaw.includes("COBR") || estRaw.includes("PAG")) {
+    estado = "COBRADO";
+  } else if (estRaw.includes("PARC")) {
+    estado = "PARCIAL";
+  } else if (estRaw.includes("CONF")) {
+    estado = "CONFIRMADO";
+  }
+
+  const mRaw = String(
+    row.medio ?? row.forma_pago ?? row.tipo_cobro ?? ""
+  ).toUpperCase();
+  let modalidad: ModalidadEntrada = "TRANSFERENCIA";
+  if (mRaw.includes("PAGAR")) modalidad = "PAGARE";
+  else if (mRaw.includes("CONF")) modalidad = "CONFIRMACION_PAGO";
 
   return {
-    id: String(row.id ?? `sb-cb-${i}`),
-    numFactura: String(row.num_factura ?? row.numero ?? `FAC-${i + 1}`),
-    cliente: String(row.cliente ?? row.cliente_nombre ?? "CLIENTE").toUpperCase(),
-    medio,
-    fechaPrevista: normalizarFecha(
-      row.fecha_prevista ?? row.fecha_vencimiento ?? row.vencimiento ?? row.fecha
+    id: String(row.id ?? `bd-en-${i}`),
+    factura: String(row.num_factura ?? row.numero ?? `FAC-${i + 1}`),
+    cliente: String(
+      row.cliente ?? row.cliente_nombre ?? row.nombre_cliente ?? "CLIENTE"
+    ).toUpperCase(),
+    referencia: String(row.referencia ?? row.ref_pagare ?? ""),
+    modalidad,
+    fecha: fechaValida(
+      row.fecha_prevista ??
+        row.fecha_vencimiento ??
+        row.vencimiento ??
+        row.fecha,
+      hoy
     ),
-    importe: leerNumero(row, ["importe", "total", "monto", "importe_total"]),
+    importe,
+    cobrado: estado === "COBRADO" ? importe : cobPrev,
     estado,
   };
 }
 
+function leerDoc(file: File): Promise<AdjuntoDoc> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve({
+        nombre: file.name,
+        tipoMime: file.type || "application/octet-stream",
+        tamanoKb: Math.max(1, Math.round(file.size / 1024)),
+        dataUrl: String(reader.result || ""),
+      });
+    reader.onerror = () => reject(reader.error || new Error("Error archivo"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function descargarAdjunto(doc: AdjuntoDoc) {
+  if (!doc.dataUrl) return;
+  const a = document.createElement("a");
+  a.href = doc.dataUrl;
+  a.download = doc.nombre;
+  a.click();
+}
+
+function exportarCsv(nombre: string, filas: string[][]) {
+  const csv = filas
+    .map((r) =>
+      r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
+    )
+    .join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function celdasCalendarioMes(mesIso: string): Array<{
+  fechaIso: string;
+  diaNum: number;
+  enMes: boolean;
+}> {
+  const [yStr, mStr] = mesIso.split("-");
+  const year = Number(yStr) || new Date().getFullYear();
+  const monthIdx = (Number(mStr) || new Date().getMonth() + 1) - 1;
+
+  const primerDia = new Date(Date.UTC(year, monthIdx, 1));
+  const diaSemanaLun0 = (primerDia.getUTCDay() + 6) % 7;
+  const diasEnMes = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+  const diasMesAnterior = new Date(Date.UTC(year, monthIdx, 0)).getUTCDate();
+
+  const celdas: Array<{ fechaIso: string; diaNum: number; enMes: boolean }> = [];
+
+  for (let i = diaSemanaLun0 - 1; i >= 0; i--) {
+    const d = diasMesAnterior - i;
+    const prevDate = new Date(Date.UTC(year, monthIdx - 1, d));
+    celdas.push({
+      fechaIso: `${prevDate.getUTCFullYear()}-${String(
+        prevDate.getUTCMonth() + 1
+      ).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      diaNum: d,
+      enMes: false,
+    });
+  }
+
+  for (let d = 1; d <= diasEnMes; d++) {
+    celdas.push({
+      fechaIso: `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(
+        d
+      ).padStart(2, "0")}`,
+      diaNum: d,
+      enMes: true,
+    });
+  }
+
+  let siguienteDia = 1;
+  while (celdas.length % 7 !== 0) {
+    const nextDate = new Date(Date.UTC(year, monthIdx + 1, siguienteDia));
+    celdas.push({
+      fechaIso: `${nextDate.getUTCFullYear()}-${String(
+        nextDate.getUTCMonth() + 1
+      ).padStart(2, "0")}-${String(siguienteDia).padStart(2, "0")}`,
+      diaNum: siguienteDia,
+      enMes: false,
+    });
+    siguienteDia++;
+  }
+
+  return celdas;
+}
+
 export default function ControlFinancieroPage() {
-  const [vista, setVista] = useState<VistaPrincipal>("RESUMEN_MENSUAL");
-  const [mesDetalle, setMesDetalle] = useState<string>("2026-12");
-  const [fechaHoyIso, setFechaHoyIso] = useState<string | null>(null);
+  const [fechaHoy, setFechaHoy] = useState<string>(obtenerFechaHoy);
+  const [mesActual, setMesActual] = useState<string>(obtenerMesHoy);
+  const [diaSeleccionado, setDiaSeleccionado] = useState<string>(obtenerFechaHoy);
+  const [panel, setPanel] = useState<PanelEmergente>("NINGUNO");
 
-  const [filtroPagoMes, setFiltroPagoMes] = useState<FiltroPago>("TODOS");
-  const [filtroCobroMes, setFiltroCobroMes] = useState<FiltroCobro>("TODOS");
-  const [filtroCobroGlobal, setFiltroCobroGlobal] = useState<FiltroCobro>("TODOS");
-  const [filtroPagoGlobal, setFiltroPagoGlobal] = useState<FiltroPago>("TODOS");
-
-  const [saldoBanco, setSaldoBanco] = useState<number>(26156.66);
-  const [fijos, setFijos] = useState<FijoRecurrente[]>(FIJOS_BASE);
+  // Estado inicial en 0 sin datos ficticios
+  const [saldoBanco, setSaldoBanco] = useState<number>(0);
+  const [fijos, setFijos] = useState<FijoRecurrente[]>([]);
   const [ajustesFijos, setAjustesFijos] = useState<AjusteFijoMes>({});
-  const [pagos, setPagos] = useState<PagoProgramado[]>(PAGOS_BASE);
-  const [cobros, setCobros] = useState<CobroProgramado[]>(COBROS_BASE);
-  const [hidratado, setHidratado] = useState<boolean>(false);
+  const [salidas, setSalidas] = useState<SalidaProgramada[]>([]);
+  const [entradas, setEntradas] = useState<EntradaProgramada[]>([]);
+
+  const [usarBd, setUsarBd] = useState<boolean>(true);
+  const [clientesBd, setClientesBd] = useState<ClienteBD[]>([]);
   const [sincronizando, setSincronizando] = useState<boolean>(false);
+  const [hidratado, setHidratado] = useState<boolean>(false);
+  const [alerta, setAlerta] = useState<string | null>(null);
 
-  const [pgTipo, setPgTipo] = useState<TipoPagoMes>("FACTURA_PAGO");
-  const [pgConcepto, setPgConcepto] = useState<string>("");
-  const [pgRef, setPgRef] = useState<string>("");
-  const [pgFecha, setPgFecha] = useState<string>("2026-12-20");
-  const [pgImporte, setPgImporte] = useState<string>("");
+  const [busqueda, setBusqueda] = useState<string>("");
+  const [soloPendientes, setSoloPendientes] = useState<boolean>(false);
 
-  const [editPgId, setEditPgId] = useState<string | null>(null);
-  const [editPgTipo, setEditPgTipo] = useState<TipoPagoMes>("FACTURA_PAGO");
-  const [editPgConcepto, setEditPgConcepto] = useState<string>("");
-  const [editPgRef, setEditPgRef] = useState<string>("");
-  const [editPgFecha, setEditPgFecha] = useState<string>("");
-  const [editPgImporte, setEditPgImporte] = useState<string>("");
-  const [editPgEstado, setEditPgEstado] = useState<"PENDIENTE" | "PAGADO">("PENDIENTE");
+  // Formulario nuevo movimiento
+  const [tipoAlta, setTipoAlta] = useState<"ENTRADA" | "SALIDA" | "FIJO">(
+    "SALIDA"
+  );
+  const [altaFecha, setAltaFecha] = useState<string>(obtenerFechaHoy);
+  const [altaCliente, setAltaCliente] = useState<string>("");
+  const [altaFactura, setAltaFactura] = useState<string>("");
+  const [altaConcepto, setAltaConcepto] = useState<string>("");
+  const [altaReferencia, setAltaReferencia] = useState<string>("");
+  const [altaModEntrada, setAltaModEntrada] =
+    useState<ModalidadEntrada>("TRANSFERENCIA");
+  const [altaModSalida, setAltaModSalida] =
+    useState<ModalidadSalida>("FACTURA_PROVEEDOR");
+  const [altaImporte, setAltaImporte] = useState<string>("");
+  const [altaPorEmpleado, setAltaPorEmpleado] = useState<string>("");
+  const [altaCubierto, setAltaCubierto] = useState<string>("");
+  const [altaEstadoEntrada, setAltaEstadoEntrada] =
+    useState<EstadoEntrada>("PENDIENTE");
+  const [altaEstadoSalida, setAltaEstadoSalida] =
+    useState<EstadoSalida>("PENDIENTE");
+  const [altaAdjunto, setAltaAdjunto] = useState<AdjuntoDoc | undefined>(
+    undefined
+  );
 
-  const [fConcepto, setFConcepto] = useState<string>("");
-  const [fImporte, setFImporte] = useState<string>("");
-  const [fDia, setFDia] = useState<string>("25");
+  // Parcial / Edición
+  const [parcialTarget, setParcialTarget] = useState<string | null>(null);
+  const [parcialMonto, setParcialMonto] = useState<string>("");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editTitulo, setEditTitulo] = useState<string>("");
+  const [editFecha, setEditFecha] = useState<string>("");
+  const [editTotal, setEditTotal] = useState<string>("");
+  const [editCubierto, setEditCubierto] = useState<string>("0");
+  const [editDiaFijo, setEditDiaFijo] = useState<string>("25");
 
-  const [editFId, setEditFId] = useState<string | null>(null);
-  const [editFConcepto, setEditFConcepto] = useState<string>("");
-  const [editFImporte, setEditFImporte] = useState<string>("");
-  const [editFDia, setEditFDia] = useState<string>("25");
+  const catalogoClientes = useMemo(() => {
+    const mapCli = new Map<string, string>();
+    clientesBd.forEach((c) => {
+      const n = c.nombre.trim().toUpperCase();
+      if (n) mapCli.set(n, n);
+    });
+    entradas.forEach((e) => {
+      const n = e.cliente.trim().toUpperCase();
+      if (n) mapCli.set(n, n);
+    });
+    return Array.from(mapCli.values()).sort();
+  }, [clientesBd, entradas]);
 
-  const [cCliente, setCCliente] = useState<string>("");
-  const [cFactura, setCFactura] = useState<string>("");
-  const [cMedio, setCMedio] = useState<MedioCobro>("PAGARE");
-  const [cFecha, setCFecha] = useState<string>("2026-12-28");
-  const [cImporte, setCImporte] = useState<string>("");
-  const [cEstado, setCEstado] = useState<"PENDIENTE" | "CONFIRMADO" | "COBRADO">("CONFIRMADO");
-
-  const [editCId, setEditCId] = useState<string | null>(null);
-  const [editCCliente, setEditCCliente] = useState<string>("");
-  const [editCFactura, setEditCFactura] = useState<string>("");
-  const [editCMedio, setEditCMedio] = useState<MedioCobro>("PAGARE");
-  const [editCFecha, setEditCFecha] = useState<string>("");
-  const [editCImporte, setEditCImporte] = useState<string>("");
-  const [editCEstado, setEditCEstado] = useState<"PENDIENTE" | "CONFIRMADO" | "COBRADO">("PENDIENTE");
-
-  const syncSupabase = useCallback(async () => {
-    if (!supabase) return;
-    setSincronizando(true);
-    try {
-      for (const t of ["facturas", "cobros"]) {
-        const res = await supabase.from(t).select("*").limit(200);
-        if (!res.error && Array.isArray(res.data) && res.data.length > 0) {
-          const mapeados = res.data.map((r, idx) =>
-            mapFactura(r as Record<string, unknown>, idx)
-          );
-          const suma = mapeados.reduce((a, b) => a + b.importe, 0);
-          if (suma > 0) {
-            setCobros(mapeados);
-          }
-          break;
+  const sincronizarBd = useCallback(
+    async (refHoy = fechaHoy) => {
+      if (!supabase) return;
+      setSincronizando(true);
+      try {
+        const resCli = await supabase.from("clientes").select("*").limit(300);
+        if (
+          !resCli.error &&
+          Array.isArray(resCli.data) &&
+          resCli.data.length > 0
+        ) {
+          const list = resCli.data
+            .map((r, idx) => {
+              const row = r as Record<string, unknown>;
+              const nombre = String(
+                row.nombre ?? row.razon_social ?? row.cliente ?? row.name ?? ""
+              ).trim();
+              return nombre
+                ? { id: String(row.id ?? `c-${idx}`), nombre }
+                : null;
+            })
+            .filter((x): x is ClienteBD => Boolean(x));
+          if (list.length > 0) setClientesBd(list);
         }
+
+        for (const tabla of ["facturas", "cobros"]) {
+          const res = await supabase.from(tabla).select("*").limit(300);
+          if (!res.error && Array.isArray(res.data) && res.data.length > 0) {
+            const mapeadas = res.data.map((r, i) =>
+              mapEntradaBD(r as Record<string, unknown>, i, refHoy)
+            );
+            setEntradas(mapeadas);
+            break;
+          }
+        }
+      } catch {
+        // Conserva datos locales si la tabla o red no responde
+      } finally {
+        setSincronizando(false);
       }
-    } catch {
-      // Mantiene datos actuales
-    } finally {
-      setSincronizando(false);
-    }
-  }, []);
+    },
+    [fechaHoy]
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-    setFechaHoyIso(`${yyyy}-${mm}-${dd}`);
+    const hoy = obtenerFechaHoy();
+    setFechaHoy(hoy);
+    setDiaSeleccionado(hoy);
+    setAltaFecha(hoy);
 
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY_V16);
+      const raw = window.localStorage.getItem(STORAGE_KEY_FINANZAS_LIMPIO);
       if (raw) {
         const p = JSON.parse(raw);
         if (typeof p.saldoBanco === "number") setSaldoBanco(p.saldoBanco);
-        if (Array.isArray(p.fijos) && p.fijos.length > 0) setFijos(p.fijos);
-        if (p.ajustesFijos && typeof p.ajustesFijos === "object") setAjustesFijos(p.ajustesFijos);
-        if (Array.isArray(p.pagos) && p.pagos.length > 0) setPagos(p.pagos);
-        if (
-          Array.isArray(p.cobros) &&
-          p.cobros.length > 0 &&
-          p.cobros.some((x: CobroProgramado) => Number(x.importe) > 0)
-        ) {
-          setCobros(p.cobros);
-        }
+        if (typeof p.usarBd === "boolean") setUsarBd(p.usarBd);
+        if (Array.isArray(p.fijos)) setFijos(p.fijos);
+        if (p.ajustesFijos && typeof p.ajustesFijos === "object")
+          setAjustesFijos(p.ajustesFijos);
+        if (Array.isArray(p.salidas)) setSalidas(p.salidas);
+        if (Array.isArray(p.entradas)) setEntradas(p.entradas);
       }
     } catch {
       // Ignora error local
     } finally {
       setHidratado(true);
     }
-    void syncSupabase();
-  }, [syncSupabase]);
+    void sincronizarBd(hoy);
+  }, [sincronizarBd]);
 
   useEffect(() => {
     if (!hidratado || typeof window === "undefined") return;
     try {
       window.localStorage.setItem(
-        STORAGE_KEY_V16,
-        JSON.stringify({ saldoBanco, fijos, ajustesFijos, pagos, cobros })
+        STORAGE_KEY_FINANZAS_LIMPIO,
+        JSON.stringify({
+          saldoBanco,
+          usarBd,
+          fijos,
+          ajustesFijos,
+          salidas,
+          entradas,
+        })
       );
     } catch {
-      // Ignora error local
+      setAlerta("Archivo demasiado grande para guardar en local.");
     }
-  }, [hidratado, saldoBanco, fijos, ajustesFijos, pagos, cobros]);
+  }, [hidratado, saldoBanco, usarBd, fijos, ajustesFijos, salidas, entradas]);
 
-  const agendaAvisos = useMemo(() => {
-    if (!fechaHoyIso) return [];
-    const avisosPagos = pagos
-      .filter((p) => p.estado !== "PAGADO")
-      .map((p) => ({
-        id: `av-pg-${p.id}`,
-        clase: "PAGO" as const,
-        titulo: `${etiquetaTipoPago(p.tipo)}: ${p.concepto}`,
-        fecha: p.fechaVencimiento,
-        dias: calcularDiasDesdeReferencia(p.fechaVencimiento, fechaHoyIso),
-        importe: p.importe,
-        mes: p.fechaVencimiento.slice(0, 7),
-      }))
-      .filter((a) => a.dias <= 7);
-
-    const avisosCobros = cobros
-      .filter((c) => c.estado !== "COBRADO")
-      .map((c) => ({
-        id: `av-cb-${c.id}`,
-        clase: "COBRO" as const,
-        titulo: `${etiquetaMedioCobro(c.medio)} · ${c.cliente}`,
-        fecha: c.fechaPrevista,
-        dias: calcularDiasDesdeReferencia(c.fechaPrevista, fechaHoyIso),
-        importe: c.importe,
-        mes: c.fechaPrevista.slice(0, 7),
-      }))
-      .filter((a) => a.dias <= 7);
-
-    return [...avisosPagos, ...avisosCobros].sort((a, b) => a.dias - b.dias);
-  }, [pagos, cobros, fechaHoyIso]);
-
-  const mesesLista = useMemo(() => {
-    const s = new Set<string>(MESES_BASE);
-    cobros.forEach((c) => c.fechaPrevista && s.add(c.fechaPrevista.slice(0, 7)));
-    pagos.forEach((p) => p.fechaVencimiento && s.add(p.fechaVencimiento.slice(0, 7)));
-    fijos.forEach((f) => f.mesInicio && s.add(f.mesInicio));
+  const mesesDisponibles = useMemo(() => {
+    const s = new Set<string>([mesActual]);
+    entradas.forEach((e) => e.fecha && s.add(e.fecha.slice(0, 7)));
+    salidas.forEach((p) => p.fecha && s.add(p.fecha.slice(0, 7)));
+    fijos.forEach((f) => f.desdeMes && s.add(f.desdeMes));
     return Array.from(s).sort();
-  }, [cobros, pagos, fijos]);
+  }, [entradas, salidas, fijos, mesActual]);
 
-  const resumenMensual = useMemo(() => {
-    const meses = mesesLista.map((mes) => {
+  const proyeccionMeses = useMemo(() => {
+    const base = mesesDisponibles.map((mes) => {
       const fijosMes = fijos
-        .filter((f) => f.activo && mes >= f.mesInicio)
+        .filter((f) => f.activo && mes >= f.desdeMes)
         .map((f) => {
           const clave = `${mes}__${f.id}`;
           const aj = ajustesFijos[clave] || {};
-          const imp = typeof aj.importe === "number" ? aj.importe : f.importe;
-          const pagado = Boolean(aj.pagado);
+          const imp =
+            typeof aj.importe === "number" ? aj.importe : f.importeBase;
+          const diaMes =
+            typeof aj.diaMes === "number"
+              ? Math.min(28, Math.max(1, aj.diaMes))
+              : f.diaMes;
+          const pag = Boolean(aj.pagado);
+          const cub = pag ? imp : Math.min(imp, Number(aj.importePagado) || 0);
           return {
             clave,
             id: f.id,
             concepto: f.concepto,
-            diaMes: f.diaMes,
+            diaMes,
             importe: imp,
-            pagado,
+            cubierto: cub,
+            pagado: pag,
           };
         });
 
-      const totalFijosPend = fijosMes
-        .filter((x) => !x.pagado)
-        .reduce((a, b) => a + b.importe, 0);
-      const totalFijosPagados = fijosMes
-        .filter((x) => x.pagado)
-        .reduce((a, b) => a + b.importe, 0);
+      const salidasMes = salidas.filter((s) => s.fecha.slice(0, 7) === mes);
+      const entradasMes = entradas.filter((e) => e.fecha.slice(0, 7) === mes);
 
-      const pagosMes = pagos.filter((p) => p.fechaVencimiento.slice(0, 7) === mes);
-      const totalPagosPend = pagosMes
-        .filter((p) => p.estado !== "PAGADO")
-        .reduce((a, b) => a + b.importe, 0);
-      const totalPagosPagados = pagosMes
-        .filter((p) => p.estado === "PAGADO")
-        .reduce((a, b) => a + b.importe, 0);
+      const porPagar = Number(
+        (
+          fijosMes
+            .filter((x) => !x.pagado)
+            .reduce((a, b) => a + Math.max(0, b.importe - b.cubierto), 0) +
+          salidasMes
+            .filter((s) => s.estado !== "PAGADO")
+            .reduce((a, b) => a + pendienteSalida(b), 0)
+        ).toFixed(2)
+      );
 
-      const dineroNecesario = Number((totalFijosPend + totalPagosPend).toFixed(2));
-      const totalPagadoMes = Number((totalFijosPagados + totalPagosPagados).toFixed(2));
+      const porCobrar = Number(
+        entradasMes
+          .filter((e) => e.estado !== "COBRADO")
+          .reduce((a, b) => a + pendienteEntrada(b), 0)
+          .toFixed(2)
+      );
 
-      const cobrosMes = cobros.filter((c) => c.fechaPrevista.slice(0, 7) === mes);
-      const cobradoMes = cobrosMes
-        .filter((c) => c.estado === "COBRADO")
-        .reduce((a, b) => a + b.importe, 0);
-      const confirmadoMes = cobrosMes
-        .filter((c) => c.estado === "CONFIRMADO")
-        .reduce((a, b) => a + b.importe, 0);
-      const pendienteCobroMes = cobrosMes
-        .filter((c) => c.estado === "PENDIENTE")
-        .reduce((a, b) => a + b.importe, 0);
+      const cobradoMes = Number(
+        entradasMes
+          .reduce(
+            (a, b) => a + (b.estado === "COBRADO" ? b.importe : b.cobrado || 0),
+            0
+          )
+          .toFixed(2)
+      );
 
-      const totalPorCobrarMes = Number((confirmadoMes + pendienteCobroMes).toFixed(2));
-      const netoMes = Number((totalPorCobrarMes - dineroNecesario).toFixed(2));
+      const pagadoMes = Number(
+        (
+          fijosMes.reduce((a, b) => a + b.cubierto, 0) +
+          salidasMes.reduce(
+            (a, b) => a + (b.estado === "PAGADO" ? b.importe : b.pagado || 0),
+            0
+          )
+        ).toFixed(2)
+      );
 
       return {
         mes,
         fijosMes,
-        pagosMes,
-        cobrosMes,
-        totalFijosPend,
-        totalPagosPend,
-        dineroNecesario,
-        totalPagadoMes,
+        salidasMes,
+        entradasMes,
+        porPagar,
+        porCobrar,
         cobradoMes,
-        confirmadoMes,
-        pendienteCobroMes,
-        totalPorCobrarMes,
-        netoMes,
+        pagadoMes,
+        netoMes: Number((porCobrar - porPagar).toFixed(2)),
       };
     });
 
     let corr = saldoBanco;
-    return meses.map((m) => {
+    return base.map((m) => {
       corr = Number((corr + m.netoMes).toFixed(2));
-      return { ...m, saldoFinal: corr };
+      return { ...m, cierre: corr };
     });
-  }, [mesesLista, fijos, ajustesFijos, pagos, cobros, saldoBanco]);
+  }, [mesesDisponibles, fijos, ajustesFijos, salidas, entradas, saldoBanco]);
 
-  const maxVolumenMes = useMemo(() => {
-    const valores = resumenMensual.flatMap((m) => [
-      m.dineroNecesario,
-      m.totalPorCobrarMes,
-      m.cobradoMes,
-    ]);
-    return Math.max(1000, ...valores);
-  }, [resumenMensual]);
+  const datosMes = useMemo(() => {
+    return (
+      proyeccionMeses.find((m) => m.mes === mesActual) || {
+        mes: mesActual,
+        fijosMes: [],
+        salidasMes: [],
+        entradasMes: [],
+        porPagar: 0,
+        porCobrar: 0,
+        cobradoMes: 0,
+        pagadoMes: 0,
+        netoMes: 0,
+        cierre: saldoBanco,
+      }
+    );
+  }, [proyeccionMeses, mesActual, saldoBanco]);
 
-  const mesActualObj = useMemo(
-    () => resumenMensual.find((m) => m.mes === mesDetalle) || resumenMensual[0] || null,
-    [resumenMensual, mesDetalle]
+  const todosLosEventos = useMemo<ItemDia[]>(() => {
+    const arr: ItemDia[] = [];
+
+    proyeccionMeses.forEach((m) => {
+      m.fijosMes.forEach((fm) => {
+        const dia = String(Math.min(28, Math.max(1, fm.diaMes))).padStart(2, "0");
+        const fecha = `${m.mes}-${dia}`;
+        arr.push({
+          id: `f-${fm.clave}`,
+          tipo: "SALIDA",
+          origen: "FIJO",
+          fecha,
+          titulo: fm.concepto,
+          subtitulo: `Fijo mensual · Día ${fm.diaMes}`,
+          etiqueta: "Fijo",
+          pendiente: fm.pagado ? 0 : Math.max(0, fm.importe - fm.cubierto),
+          completado: fm.pagado,
+          estadoTexto: fm.pagado ? "PAGADO" : "PENDIENTE",
+          fijoClave: fm.clave,
+          fijoImporte: fm.importe,
+          fijoDia: fm.diaMes,
+        });
+      });
+    });
+
+    salidas.forEach((s) => {
+      const pend = pendienteSalida(s);
+      arr.push({
+        id: `s-${s.id}`,
+        tipo: "SALIDA",
+        origen: "PAGO",
+        fecha: s.fecha,
+        titulo: s.concepto,
+        subtitulo: s.referencia
+          ? `Ref: ${s.referencia}`
+          : etiquetaSalida(s.modalidad),
+        etiqueta: etiquetaSalida(s.modalidad),
+        pendiente: pend,
+        completado: s.estado === "PAGADO",
+        estadoTexto: s.estado,
+        adjunto: s.adjunto,
+        pago: s,
+      });
+    });
+
+    entradas.forEach((e) => {
+      const pend = pendienteEntrada(e);
+      arr.push({
+        id: `e-${e.id}`,
+        tipo: "ENTRADA",
+        origen: "COBRO",
+        fecha: e.fecha,
+        titulo: e.cliente,
+        subtitulo: e.referencia ? `${e.factura} · ${e.referencia}` : e.factura,
+        etiqueta: etiquetaEntrada(e.modalidad),
+        pendiente: pend,
+        completado: e.estado === "COBRADO",
+        estadoTexto: e.estado,
+        adjunto: e.adjunto,
+        cobro: e,
+      });
+    });
+
+    return arr.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }, [proyeccionMeses, salidas, entradas]);
+
+  const mapaPorFecha = useMemo(() => {
+    const map = new Map<string, ItemDia[]>();
+    todosLosEventos.forEach((ev) => {
+      const prev = map.get(ev.fecha) || [];
+      prev.push(ev);
+      map.set(ev.fecha, prev);
+    });
+    return map;
+  }, [todosLosEventos]);
+
+  const celdasCalendario = useMemo(
+    () => celdasCalendarioMes(mesActual),
+    [mesActual]
   );
 
-  function abrirMes(mes: string) {
-    setMesDetalle(mes);
-    setPgFecha(`${mes}-20`);
-    setCFecha(`${mes}-25`);
-    setVista("DETALLE_MES");
-  }
+  // Saldo acumulado estimado día a día (entradas primero, salidas después)
+  const mapaSaldoDia = useMemo(() => {
+    const map = new Map<string, number>();
+    const fechasOrdenadas = Array.from(
+      new Set([
+        ...celdasCalendario.map((c) => c.fechaIso),
+        ...todosLosEventos.map((ev) => ev.fecha),
+      ])
+    ).sort();
 
-  function crearPago(e: React.FormEvent) {
-    e.preventDefault();
-    const imp = Number(pgImporte);
-    if (!pgConcepto.trim() || !Number.isFinite(imp) || imp <= 0) return;
-    setPagos((prev) => [
-      ...prev,
-      {
-        id: `pg-${Date.now()}`,
-        tipo: pgTipo,
-        concepto: pgConcepto.trim(),
-        referencia: pgRef.trim() || etiquetaTipoPago(pgTipo),
-        fechaVencimiento: normalizarFecha(pgFecha, `${mesDetalle}-25`),
-        importe: imp,
-        estado: "PENDIENTE",
-      },
-    ]);
-    setPgConcepto("");
-    setPgRef("");
-    setPgImporte("");
-  }
+    let acumulado = saldoBanco;
+    fechasOrdenadas.forEach((f) => {
+      const evs = mapaPorFecha.get(f) || [];
+      evs
+        .filter((ev) => !ev.completado && ev.tipo === "ENTRADA")
+        .forEach((ev) => {
+          acumulado = Number((acumulado + ev.pendiente).toFixed(2));
+        });
+      evs
+        .filter((ev) => !ev.completado && ev.tipo === "SALIDA")
+        .forEach((ev) => {
+          acumulado = Number((acumulado - ev.pendiente).toFixed(2));
+        });
+      map.set(f, acumulado);
+    });
 
-  function guardarPago(id: string) {
-    const imp = Math.max(0, Number(editPgImporte) || 0);
-    setPagos((prev) =>
-      prev.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              tipo: editPgTipo,
-              concepto: editPgConcepto.trim() || p.concepto,
-              referencia: editPgRef.trim() || p.referencia,
-              fechaVencimiento: normalizarFecha(editPgFecha, p.fechaVencimiento),
-              importe: imp,
-              estado: editPgEstado,
-            }
-          : p
+    return map;
+  }, [celdasCalendario, todosLosEventos, mapaPorFecha, saldoBanco]);
+
+  const itemsDiaSeleccionado = useMemo(() => {
+    return mapaPorFecha.get(diaSeleccionado) || [];
+  }, [mapaPorFecha, diaSeleccionado]);
+
+  const alertasVencidasUOryHoy = useMemo(() => {
+    return todosLosEventos.filter((ev) => {
+      if (ev.completado) return false;
+      const d = diasEntre(ev.fecha, fechaHoy);
+      return d <= 2;
+    });
+  }, [todosLosEventos, fechaHoy]);
+
+  function cambiarMes(delta: number) {
+    const [yStr, mStr] = mesActual.split("-");
+    const d = new Date(
+      Date.UTC(
+        Number(yStr) || new Date().getFullYear(),
+        (Number(mStr) || new Date().getMonth() + 1) - 1 + delta,
+        1
       )
     );
-    setEditPgId(null);
+    const nuevoMes = `${d.getUTCFullYear()}-${String(
+      d.getUTCMonth() + 1
+    ).padStart(2, "0")}`;
+    setMesActual(nuevoMes);
+    setDiaSeleccionado(`${nuevoMes}-01`);
   }
 
-  function togglePago(id: string) {
-    setPagos((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        const sig = p.estado === "PAGADO" ? "PENDIENTE" : "PAGADO";
-        setSaldoBanco((s) =>
-          Number((sig === "PAGADO" ? s - p.importe : s + p.importe).toFixed(2))
-        );
-        return { ...p, estado: sig };
-      })
-    );
+  function irAHoy() {
+    const hoy = obtenerFechaHoy();
+    setFechaHoy(hoy);
+    setMesActual(hoy.slice(0, 7));
+    setDiaSeleccionado(hoy);
   }
 
-  function crearFijo(e: React.FormEvent) {
-    e.preventDefault();
-    const imp = Number(fImporte);
-    if (!fConcepto.trim() || !Number.isFinite(imp) || imp < 0) return;
-    setFijos((prev) => [
-      ...prev,
-      {
-        id: `f-${Date.now()}`,
-        concepto: fConcepto.trim(),
-        importe: imp,
-        diaMes: Math.min(28, Math.max(1, parseInt(fDia || "25", 10) || 25)),
-        mesInicio: "2026-11",
-        activo: true,
-      },
-    ]);
-    setFConcepto("");
-    setFImporte("");
-  }
-
-  function guardarFijo(id: string) {
-    const imp = Math.max(0, Number(editFImporte) || 0);
-    setFijos((prev) =>
-      prev.map((f) =>
-        f.id === id
-          ? {
-              ...f,
-              concepto: editFConcepto.trim() || f.concepto,
-              importe: imp,
-              diaMes: Math.min(28, Math.max(1, parseInt(editFDia || "25", 10) || 25)),
-            }
-          : f
+  function toggleEntrada(c: EntradaProgramada) {
+    const prevCob = c.estado === "COBRADO" ? c.importe : c.cobrado || 0;
+    const sig: EstadoEntrada = c.estado === "COBRADO" ? "PENDIENTE" : "COBRADO";
+    const nuevoCob = sig === "COBRADO" ? c.importe : 0;
+    setSaldoBanco((s) => Number((s + (nuevoCob - prevCob)).toFixed(2)));
+    setEntradas((prev) =>
+      prev.map((x) =>
+        x.id === c.id ? { ...x, estado: sig, cobrado: nuevoCob } : x
       )
     );
-    setEditFId(null);
   }
 
-  function crearCobro(e: React.FormEvent) {
-    e.preventDefault();
-    const imp = Number(cImporte);
-    if (!cCliente.trim() || !Number.isFinite(imp) || imp <= 0) return;
-    setCobros((prev) => [
-      ...prev,
-      {
-        id: `cb-${Date.now()}`,
-        cliente: cCliente.trim().toUpperCase(),
-        numFactura:
-          cFactura.trim() || `FAC-${new Date().getFullYear()}-${cobros.length + 1}`,
-        medio: cMedio,
-        fechaPrevista: normalizarFecha(cFecha, `${mesDetalle}-28`),
-        importe: imp,
-        estado: cEstado,
-      },
-    ]);
-    setCCliente("");
-    setCFactura("");
-    setCImporte("");
-  }
-
-  function guardarCobro(id: string) {
-    const imp = Math.max(0, Number(editCImporte) || 0);
-    setCobros((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              cliente: (editCCliente.trim() || c.cliente).toUpperCase(),
-              numFactura: editCFactura.trim() || c.numFactura,
-              medio: editCMedio,
-              fechaPrevista: normalizarFecha(editCFecha, c.fechaPrevista),
-              importe: imp,
-              estado: editCEstado,
-            }
-          : c
+  function toggleSalida(p: SalidaProgramada) {
+    const prevPag = p.estado === "PAGADO" ? p.importe : p.pagado || 0;
+    const sig: EstadoSalida = p.estado === "PAGADO" ? "PENDIENTE" : "PAGADO";
+    const nuevoPag = sig === "PAGADO" ? p.importe : 0;
+    setSaldoBanco((s) => Number((s - (nuevoPag - prevPag)).toFixed(2)));
+    setSalidas((prev) =>
+      prev.map((x) =>
+        x.id === p.id ? { ...x, estado: sig, pagado: nuevoPag } : x
       )
     );
-    setEditCId(null);
   }
 
-  function ciclarEstadoCobro(id: string) {
-    setCobros((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        if (c.estado === "PENDIENTE") return { ...c, estado: "CONFIRMADO" };
-        if (c.estado === "CONFIRMADO") {
-          setSaldoBanco((s) => Number((s + c.importe).toFixed(2)));
-          return { ...c, estado: "COBRADO" };
-        }
-        setSaldoBanco((s) => Number((s - c.importe).toFixed(2)));
-        return { ...c, estado: "PENDIENTE" };
-      })
-    );
+  function toggleFijo(clave: string, importe: number) {
+    const act = ajustesFijos[clave] || {};
+    const sig = !act.pagado;
+    const prevPag = act.pagado ? importe : Number(act.importePagado) || 0;
+    const nuevoPag = sig ? importe : 0;
+    setSaldoBanco((s) => Number((s - (nuevoPag - prevPag)).toFixed(2)));
+    setAjustesFijos((prev) => ({
+      ...prev,
+      [clave]: { ...(prev[clave] || {}), pagado: sig, importePagado: nuevoPag },
+    }));
   }
 
-  function restaurar() {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STORAGE_KEY_V16);
+  function aplicarParcialItem(item: ItemDia, montoForzado?: number) {
+    const monto =
+      typeof montoForzado === "number"
+        ? montoForzado
+        : Number(parcialMonto || 0);
+    if (!Number.isFinite(monto) || monto <= 0) return;
+
+    if (item.origen === "COBRO" && item.cobro) {
+      const c = item.cobro;
+      const prevCob = c.estado === "COBRADO" ? c.importe : c.cobrado || 0;
+      const acum = Math.min(c.importe, Number((prevCob + monto).toFixed(2)));
+      const sig: EstadoEntrada = acum >= c.importe ? "COBRADO" : "PARCIAL";
+      setSaldoBanco((s) => Number((s + (acum - prevCob)).toFixed(2)));
+      setEntradas((prev) =>
+        prev.map((x) =>
+          x.id === c.id ? { ...x, cobrado: acum, estado: sig } : x
+        )
+      );
+    } else if (item.origen === "PAGO" && item.pago) {
+      const p = item.pago;
+      const prevPag = p.estado === "PAGADO" ? p.importe : p.pagado || 0;
+      const acum = Math.min(p.importe, Number((prevPag + monto).toFixed(2)));
+      const sig: EstadoSalida = acum >= p.importe ? "PAGADO" : "PARCIAL";
+      setSaldoBanco((s) => Number((s - (acum - prevPag)).toFixed(2)));
+      setSalidas((prev) =>
+        prev.map((x) =>
+          x.id === p.id ? { ...x, pagado: acum, estado: sig } : x
+        )
+      );
     }
-    setSaldoBanco(26156.66);
-    setFijos(FIJOS_BASE);
-    setAjustesFijos({});
-    setPagos(PAGOS_BASE);
-    setCobros(COBROS_BASE);
+
+    setParcialTarget(null);
+    setParcialMonto("");
   }
 
-  const fijosMesFiltrados = useMemo(() => {
-    if (!mesActualObj) return [];
-    if (filtroPagoMes === "PENDIENTE") return mesActualObj.fijosMes.filter((x) => !x.pagado);
-    if (filtroPagoMes === "PAGADO") return mesActualObj.fijosMes.filter((x) => x.pagado);
-    return mesActualObj.fijosMes;
-  }, [mesActualObj, filtroPagoMes]);
+  function guardarEdicionItem(item: ItemDia) {
+    const imp = Math.max(0, Number(editTotal) || 0);
+    const cub = Math.min(imp, Math.max(0, Number(editCubierto) || 0));
+    const f = fechaValida(editFecha, item.fecha);
 
-  const pagosMesFiltrados = useMemo(() => {
-    if (!mesActualObj) return [];
-    if (filtroPagoMes === "PENDIENTE") return mesActualObj.pagosMes.filter((p) => p.estado !== "PAGADO");
-    if (filtroPagoMes === "PAGADO") return mesActualObj.pagosMes.filter((p) => p.estado === "PAGADO");
-    return mesActualObj.pagosMes;
-  }, [mesActualObj, filtroPagoMes]);
+    if (item.origen === "COBRO" && item.cobro) {
+      const c = item.cobro;
+      const prevCob = c.estado === "COBRADO" ? c.importe : c.cobrado || 0;
+      setSaldoBanco((s) => Number((s + (cub - prevCob)).toFixed(2)));
+      const estado: EstadoEntrada =
+        cub >= imp && imp > 0
+          ? "COBRADO"
+          : cub > 0
+          ? "PARCIAL"
+          : c.estado === "CONFIRMADO"
+          ? "CONFIRMADO"
+          : "PENDIENTE";
+      setEntradas((prev) =>
+        prev.map((x) =>
+          x.id === c.id
+            ? {
+                ...x,
+                cliente: (editTitulo.trim() || x.cliente).toUpperCase(),
+                fecha: f,
+                importe: imp,
+                cobrado: cub,
+                estado,
+              }
+            : x
+        )
+      );
+    } else if (item.origen === "PAGO" && item.pago) {
+      const p = item.pago;
+      const prevPag = p.estado === "PAGADO" ? p.importe : p.pagado || 0;
+      setSaldoBanco((s) => Number((s + (prevPag - cub)).toFixed(2)));
+      const estado: EstadoSalida =
+        cub >= imp && imp > 0 ? "PAGADO" : cub > 0 ? "PARCIAL" : "PENDIENTE";
+      setSalidas((prev) =>
+        prev.map((x) =>
+          x.id === p.id
+            ? {
+                ...x,
+                concepto: editTitulo.trim() || x.concepto,
+                fecha: f,
+                importe: imp,
+                pagado: cub,
+                estado,
+              }
+            : x
+        )
+      );
+    } else if (item.origen === "FIJO" && item.fijoClave) {
+      const diaNum = Math.min(
+        28,
+        Math.max(1, Number(editDiaFijo) || item.fijoDia || 25)
+      );
+      setAjustesFijos((prev) => ({
+        ...prev,
+        [item.fijoClave!]: {
+          ...(prev[item.fijoClave!] || {}),
+          importe: imp,
+          diaMes: diaNum,
+        },
+      }));
+    }
 
-  const cobrosMesFiltrados = useMemo(() => {
-    if (!mesActualObj) return [];
-    if (filtroCobroMes === "TODOS") return mesActualObj.cobrosMes;
-    return mesActualObj.cobrosMes.filter((c) => c.estado === filtroCobroMes);
-  }, [mesActualObj, filtroCobroMes]);
+    setEditId(null);
+  }
 
-  const cobrosGlobalesFiltrados = useMemo(() => {
-    if (filtroCobroGlobal === "TODOS") return cobros;
-    return cobros.filter((c) => c.estado === filtroCobroGlobal);
-  }, [cobros, filtroCobroGlobal]);
+  function eliminarItem(item: ItemDia) {
+    if (item.origen === "COBRO" && item.cobro) {
+      const c = item.cobro;
+      const cob = c.estado === "COBRADO" ? c.importe : c.cobrado || 0;
+      if (cob > 0) setSaldoBanco((s) => Number((s - cob).toFixed(2)));
+      setEntradas((prev) => prev.filter((x) => x.id !== c.id));
+    } else if (item.origen === "PAGO" && item.pago) {
+      const p = item.pago;
+      const pag = p.estado === "PAGADO" ? p.importe : p.pagado || 0;
+      if (pag > 0) setSaldoBanco((s) => Number((s + pag).toFixed(2)));
+      setSalidas((prev) => prev.filter((x) => x.id !== p.id));
+    }
+  }
 
-  const pagosGlobalesFiltrados = useMemo(() => {
-    if (filtroPagoGlobal === "TODOS") return pagos;
-    return pagos.filter((p) => p.estado === filtroPagoGlobal);
-  }, [pagos, filtroPagoGlobal]);
+  function duplicarItem(item: ItemDia) {
+    if (item.origen === "COBRO" && item.cobro) {
+      setEntradas((prev) => [
+        ...prev,
+        {
+          ...item.cobro!,
+          id: `en-${Date.now()}`,
+          factura: `${item.cobro!.factura}-COPIA`,
+          cobrado: 0,
+          estado: "PENDIENTE",
+        },
+      ]);
+    } else if (item.origen === "PAGO" && item.pago) {
+      setSalidas((prev) => [
+        ...prev,
+        {
+          ...item.pago!,
+          id: `sl-${Date.now()}`,
+          concepto: `${item.pago!.concepto} (copia)`,
+          pagado: 0,
+          estado: "PENDIENTE",
+        },
+      ]);
+    }
+  }
+
+  function crearDesdePanel(e: React.FormEvent) {
+    e.preventDefault();
+    const impDirecto = Number(altaImporte);
+    const porEmp = Number(altaPorEmpleado);
+    const imp =
+      Number.isFinite(impDirecto) && impDirecto > 0
+        ? impDirecto
+        : Number.isFinite(porEmp) && porEmp > 0
+        ? Number((porEmp * PLANTILLA_EMPLEADOS).toFixed(2))
+        : 0;
+
+    if (!Number.isFinite(imp) || imp < 0) return;
+    const f = fechaValida(altaFecha, diaSeleccionado);
+
+    if (tipoAlta === "ENTRADA") {
+      if (!altaCliente.trim() || imp <= 0) return;
+      let cob = 0;
+      let est: EstadoEntrada = altaEstadoEntrada;
+      if (est === "COBRADO") cob = imp;
+      else if (est === "PARCIAL") {
+        cob = Math.min(imp, Math.max(0, Number(altaCubierto) || 0));
+        if (cob <= 0) est = "PENDIENTE";
+        else if (cob >= imp) est = "COBRADO";
+      }
+      if (cob > 0) setSaldoBanco((s) => Number((s + cob).toFixed(2)));
+      setEntradas((prev) => [
+        ...prev,
+        {
+          id: `en-${Date.now()}`,
+          cliente: altaCliente.trim().toUpperCase(),
+          factura: altaFactura.trim() || `FAC-${f.slice(0, 4)}-NEW`,
+          referencia: altaReferencia.trim(),
+          modalidad: altaModEntrada,
+          fecha: f,
+          importe: imp,
+          cobrado: cob,
+          estado: est,
+          adjunto: altaAdjunto,
+        },
+      ]);
+      setDiaSeleccionado(f);
+      setMesActual(f.slice(0, 7));
+    } else if (tipoAlta === "SALIDA") {
+      if (!altaConcepto.trim() || imp <= 0) return;
+      let pag = 0;
+      let est: EstadoSalida = altaEstadoSalida;
+      if (est === "PAGADO") pag = imp;
+      else if (est === "PARCIAL") {
+        pag = Math.min(imp, Math.max(0, Number(altaCubierto) || 0));
+        if (pag <= 0) est = "PENDIENTE";
+        else if (pag >= imp) est = "PAGADO";
+      }
+      if (pag > 0) setSaldoBanco((s) => Number((s - pag).toFixed(2)));
+      setSalidas((prev) => [
+        ...prev,
+        {
+          id: `sl-${Date.now()}`,
+          modalidad: altaModSalida,
+          concepto: altaConcepto.trim(),
+          referencia: altaReferencia.trim() || etiquetaSalida(altaModSalida),
+          fecha: f,
+          importe: imp,
+          pagado: pag,
+          estado: est,
+          adjunto: altaAdjunto,
+        },
+      ]);
+      setDiaSeleccionado(f);
+      setMesActual(f.slice(0, 7));
+    } else {
+      if (!altaConcepto.trim()) return;
+      const diaNum = Math.min(28, Math.max(1, Number(f.slice(8, 10)) || 25));
+      setFijos((prev) => [
+        ...prev,
+        {
+          id: `fj-${Date.now()}`,
+          concepto: altaConcepto.trim(),
+          importeBase: imp,
+          diaMes: diaNum,
+          desdeMes: f.slice(0, 7),
+          activo: true,
+        },
+      ]);
+    }
+
+    setAltaCliente("");
+    setAltaFactura("");
+    setAltaConcepto("");
+    setAltaReferencia("");
+    setAltaImporte("");
+    setAltaPorEmpleado("");
+    setAltaCubierto("");
+    setAltaAdjunto(undefined);
+    setPanel("NINGUNO");
+  }
+
+  function vaciarTodo() {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(STORAGE_KEY_FINANZAS_LIMPIO);
+    }
+    setSaldoBanco(0);
+    setFijos([]);
+    setAjustesFijos({});
+    setSalidas([]);
+    setEntradas([]);
+    setAlerta(null);
+  }
+
+  const totalCobrosMes = datosMes.cobradoMes + datosMes.porCobrar;
+  const pctCobrado =
+    totalCobrosMes > 0
+      ? Math.min(100, Math.round((datosMes.cobradoMes / totalCobrosMes) * 100))
+      : 0;
+
+  const eventosFiltradosLista = useMemo(() => {
+    return todosLosEventos.filter((ev) => {
+      if (soloPendientes && ev.completado) return false;
+      if (!busqueda.trim()) return true;
+      const q = busqueda.toLowerCase();
+      return (
+        ev.titulo.toLowerCase().includes(q) ||
+        ev.subtitulo.toLowerCase().includes(q) ||
+        ev.fecha.includes(q)
+      );
+    });
+  }, [todosLosEventos, soloPendientes, busqueda]);
 
   return (
     <ModuloShell
       titulo="Control financiero"
-      descripcion="Modo agenda con avisos, esquema mensual y filtros claros de cobrado, confirmado, pendiente y pagado."
+      descripcion="Calendario mensual de cobros, pagos y fijos (15 empleados) con saldo acumulado y control diario."
       soloOperarioPermitido={false}
     >
       <div
-        className={`${plusJakarta.className} font-normal space-y-5 overflow-x-hidden tabular-nums`}
+        className={`${plusJakarta.className} font-normal space-y-5 tabular-nums text-slate-800`}
       >
-        <div className="bg-white/95 backdrop-blur rounded-[28px] p-4 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-full">
+        {alerta && (
+          <div className="bg-amber-50 rounded-[28px] px-4 py-3 text-xs text-amber-900 flex items-center justify-between">
+            <span>{alerta}</span>
             <button
               type="button"
-              onClick={() => setVista("RESUMEN_MENSUAL")}
-              className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
-                vista === "RESUMEN_MENSUAL"
-                  ? "bg-slate-900 text-white font-medium shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              onClick={() => setAlerta(null)}
+              className="p-1 rounded-full hover:bg-amber-100 cursor-pointer"
             >
-              Resumen mensual
+              <X className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setVista("DETALLE_MES")}
-              className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
-                vista === "DETALLE_MES"
-                  ? "bg-slate-900 text-white font-medium shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Mes {mesDetalle}
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista("FIJOS")}
-              className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
-                vista === "FIJOS"
-                  ? "bg-slate-900 text-white font-medium shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Gastos y pagos ({fijos.length + pagos.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista("COBROS_PAGARES")}
-              className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
-                vista === "COBROS_PAGARES"
-                  ? "bg-slate-900 text-white font-medium shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Cobros y pagarés ({cobros.length})
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-indigo-50/90 border border-indigo-200/70 px-3 py-1.5 rounded-full">
-              <Wallet className="w-3.5 h-3.5 text-indigo-700" />
-              <span className="text-[11px] text-indigo-900">Banco:</span>
-              <input
-                type="number"
-                step="0.01"
-                value={saldoBanco}
-                onChange={(e) => setSaldoBanco(Number(e.target.value) || 0)}
-                className="w-24 bg-transparent font-medium text-slate-900 focus:outline-none text-right"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void syncSupabase()}
-              disabled={sincronizando}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${sincronizando ? "animate-spin" : ""}`}
-              />
-              <span>Sync</span>
-            </button>
-            <button
-              type="button"
-              onClick={restaurar}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Base</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-[28px] p-4 sm:p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BellRing className="w-4 h-4 text-amber-600" />
-              <h2 className="text-sm font-medium text-slate-900">
-                Agenda de avisos · Próximos 7 días y vencimientos
-              </h2>
-            </div>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-              {agendaAvisos.length} avisos activos
-            </span>
-          </div>
-
-          {agendaAvisos.length === 0 ? (
-            <p className="text-[11px] text-slate-500">
-              No hay confirmings, pagos ni cobros pendientes en los próximos 7 días.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-              {agendaAvisos.map((av) => (
-                <div
-                  key={av.id}
-                  onClick={() => abrirMes(av.mes)}
-                  className={`rounded-[20px] p-3 border cursor-pointer transition-all flex items-center justify-between gap-2 ${
-                    av.clase === "PAGO"
-                      ? "bg-rose-50/60 border-rose-200/80 hover:border-rose-300"
-                      : "bg-emerald-50/60 border-emerald-200/80 hover:border-emerald-300"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-900 truncate">
-                      {av.titulo}
-                    </p>
-                    <p className="text-[11px] text-slate-600">
-                      {av.fecha} · <strong>{etiquetaAgenda(av.dias)}</strong>
-                    </p>
-                  </div>
-                  <span
-                    className={`font-medium shrink-0 ${
-                      av.clase === "PAGO" ? "text-rose-700" : "text-emerald-700"
-                    }`}
-                  >
-                    {av.clase === "PAGO" ? "-" : "+"}
-                    {eur(av.importe)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {vista === "RESUMEN_MENSUAL" && (
-          <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-indigo-600" />
-                <h2 className="text-sm font-medium text-slate-900">
-                  Esquema mensual: dinero necesario, cobros por entrar y ya cobrado
-                </h2>
-              </div>
-              <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                  Necesitas pagar
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  Por cobrar (pend./conf.)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
-                  Ya cobrado
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              {resumenMensual.map((m) => {
-                const pctSalida = Math.min(
-                  100,
-                  Math.round((m.dineroNecesario / maxVolumenMes) * 100)
-                );
-                const pctEntrada = Math.min(
-                  100,
-                  Math.round((m.totalPorCobrarMes / maxVolumenMes) * 100)
-                );
-
-                return (
-                  <div
-                    key={m.mes}
-                    onClick={() => abrirMes(m.mes)}
-                    className="group rounded-[24px] bg-gradient-to-b from-slate-50/90 to-white border border-slate-200/80 hover:border-indigo-300 p-4 space-y-3 cursor-pointer transition-all"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-900">
-                        {m.mes}
-                      </span>
-                      <span
-                        className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
-                          m.saldoFinal >= 0
-                            ? "bg-emerald-50 text-emerald-800 border border-emerald-200/70"
-                            : "bg-rose-50 text-rose-800 border border-rose-200/70"
-                        }`}
-                      >
-                        Fin: {eur(m.saldoFinal)}
-                      </span>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-slate-600">Necesitas</span>
-                          <span className="font-medium text-rose-700">
-                            {eur(m.dineroNecesario)}
-                          </span>
-                        </div>
-                        <div className="h-2 w-full rounded-full bg-rose-100/80 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-rose-500 transition-all"
-                            style={{ width: `${pctSalida}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-slate-600">Por cobrar</span>
-                          <span className="font-medium text-emerald-700">
-                            {eur(m.totalPorCobrarMes)}
-                          </span>
-                        </div>
-                        <div className="h-2 w-full rounded-full bg-emerald-100/80 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all"
-                            style={{ width: `${pctEntrada}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-1.5 border-t border-slate-100 space-y-1 text-[11px] text-slate-500">
-                      <div className="flex justify-between">
-                        <span>Confirmado: {eur(m.confirmadoMes)}</span>
-                        <span>Pendiente: {eur(m.pendienteCobroMes)}</span>
-                      </div>
-                      <div className="flex justify-between text-sky-800">
-                        <span>Ya cobrado: {eur(m.cobradoMes)}</span>
-                        <span>Pagado: {eur(m.totalPagadoMes)}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] font-medium text-indigo-700 pt-0.5">
-                      <span>Abrir esquema del mes</span>
-                      <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         )}
 
-        {vista === "DETALLE_MES" && mesActualObj && (
-          <div className="space-y-5 text-xs">
-            <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setVista("RESUMEN_MENSUAL")}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Resumen mensual</span>
-                  </button>
-                  <h2 className="text-sm font-medium text-slate-900">
-                    Esquema de tesorería · {mesActualObj.mes}
-                  </h2>
-                </div>
+        {/* FRANJA SUPERIOR: RESUMEN DEL MES + ACCIONES */}
+        <section
+          style={{
+            boxShadow:
+              "0 22px 46px -12px rgba(79, 70, 229, 0.16), inset 0 1px 0 rgba(255,255,255,1)",
+          }}
+          className="bg-white rounded-[36px] p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 text-indigo-800 text-xs font-medium">
+                <Users className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{PLANTILLA_EMPLEADOS} empleados</span>
+              </span>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {mesesLista.map((m) => (
+              <button
+                type="button"
+                onClick={() => {
+                  setAltaFecha(diaSeleccionado);
+                  setPanel("NUEVO_MOVIMIENTO");
+                }}
+                style={{
+                  boxShadow:
+                    "0 12px 24px -8px rgba(5, 150, 105, 0.34), inset 0 1px 0 rgba(255,255,255,0.9)",
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-medium cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Añadir cobro / pago / fijo</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={irAHoy}
+                className="px-3.5 py-1.5 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 text-xs cursor-pointer"
+              >
+                Hoy ({fechaHoy})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPanel("PROYECCION_MESES")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 text-xs cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5 text-sky-700" />
+                <span>Meses</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPanel("LISTA_COMPLETA")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 text-xs cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-600" />
+                <span>Buscar / CSV</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F5F4F0]">
+                <Wallet className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="text-slate-500">Saldo banco:</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={saldoBanco}
+                  onChange={(e) => setSaldoBanco(Number(e.target.value) || 0)}
+                  className="w-24 bg-transparent text-right font-semibold text-slate-900 outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setUsarBd((v) => !v)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F5F4F0] text-[11px] text-slate-700 cursor-pointer"
+              >
+                <Database className="w-3 h-3 text-emerald-700" />
+                <span>
+                  {usarBd ? `BD (${catalogoClientes.length})` : "Manual"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void sincronizarBd(fechaHoy)}
+                disabled={sincronizando}
+                className="p-1.5 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 cursor-pointer"
+                title="Sincronizar BD"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${sincronizando ? "animate-spin" : ""}`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={vaciarTodo}
+                className="p-1.5 rounded-full bg-[#F5F4F0] hover:bg-rose-50 text-slate-600 hover:text-rose-700 cursor-pointer"
+                title="Poner a cero"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* 4 MÉTRICAS DEL MES ACTIVO */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <div className="rounded-[24px] bg-emerald-50/75 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wider text-emerald-800">
+                Cobros {mesActual} ({pctCobrado}% cobrado)
+              </p>
+              <p className="text-base font-semibold text-slate-900 mt-0.5">
+                {eur(totalCobrosMes)}
+              </p>
+              <p className="text-[11px] text-emerald-700">
+                Pendiente: {eur(datosMes.porCobrar)}
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-rose-50/75 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wider text-rose-800">
+                Pagos + fijos {mesActual}
+              </p>
+              <p className="text-base font-semibold text-slate-900 mt-0.5">
+                {eur(datosMes.pagadoMes + datosMes.porPagar)}
+              </p>
+              <p className="text-[11px] text-rose-700">
+                Pendiente: {eur(datosMes.porPagar)}
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-indigo-50/75 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wider text-indigo-800">
+                Neto pendiente {mesActual}
+              </p>
+              <p
+                className={`text-base font-semibold mt-0.5 ${
+                  datosMes.netoMes >= 0 ? "text-indigo-900" : "text-rose-700"
+                }`}
+              >
+                {datosMes.netoMes >= 0 ? "+" : ""}
+                {eur(datosMes.netoMes)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Cobrado ya: {eur(datosMes.cobradoMes)}
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-sky-50/75 px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wider text-sky-800">
+                Cierre estimado {mesActual}
+              </p>
+              <p className="text-base font-semibold text-slate-900 mt-0.5">
+                {eur(datosMes.cierre)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Vencidos / ≤2d: {alertasVencidasUOryHoy.length}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* CALENDARIO MENSUAL (8 COLS) + INSPECTOR DIARIO (4 COLS) */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <section
+            style={{
+              boxShadow:
+                "0 24px 50px -14px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255,255,255,1)",
+            }}
+            className="xl:col-span-8 bg-white rounded-[36px] p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-full bg-indigo-50 text-indigo-700">
+                  <CalendarIcon className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Calendario financiero · {mesActual}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Cada día muestra cobros (+), pagos (-) y saldo estimado
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => cambiarMes(-1)}
+                  className="p-2 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 cursor-pointer"
+                  aria-label="Mes anterior"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="flex flex-wrap items-center gap-1">
+                  {mesesDisponibles.map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => abrirMes(m)}
-                      className={`px-3 py-1 rounded-full cursor-pointer ${
-                        mesDetalle === m
+                      onClick={() => {
+                        setMesActual(m);
+                        setDiaSeleccionado(`${m}-01`);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] cursor-pointer ${
+                        mesActual === m
                           ? "bg-slate-900 text-white font-medium"
-                          : "bg-slate-100 text-slate-700"
+                          : "bg-[#F5F4F0] text-slate-600"
                       }`}
                     >
                       {m}
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                <div className="rounded-[22px] bg-gradient-to-br from-rose-50/90 to-white border border-rose-200/70 p-4">
-                  <p className="text-[11px] text-rose-800">Dinero necesario (pendiente)</p>
-                  <p className="text-base font-medium text-rose-950 mt-0.5">
-                    {eur(mesActualObj.dineroNecesario)}
-                  </p>
-                  <p className="text-[10px] text-rose-700/80 mt-1">
-                    Pagado este mes: {eur(mesActualObj.totalPagadoMes)}
-                  </p>
-                </div>
-
-                <div className="rounded-[22px] bg-gradient-to-br from-emerald-50/90 to-white border border-emerald-200/70 p-4">
-                  <p className="text-[11px] text-emerald-800">Por cobrar (pendiente + conf.)</p>
-                  <p className="text-base font-medium text-emerald-950 mt-0.5">
-                    {eur(mesActualObj.totalPorCobrarMes)}
-                  </p>
-                  <p className="text-[10px] text-emerald-700/80 mt-1">
-                    Conf: {eur(mesActualObj.confirmadoMes)} · Pend: {eur(mesActualObj.pendienteCobroMes)}
-                  </p>
-                </div>
-
-                <div className="rounded-[22px] bg-gradient-to-br from-sky-50/90 to-white border border-sky-200/70 p-4">
-                  <p className="text-[11px] text-sky-900">Ya cobrado en el mes</p>
-                  <p className="text-base font-medium text-sky-950 mt-0.5">
-                    {eur(mesActualObj.cobradoMes)}
-                  </p>
-                  <p className="text-[10px] text-sky-800/80 mt-1">
-                    Entradas ya ingresadas
-                  </p>
-                </div>
-
-                <div className="rounded-[22px] bg-gradient-to-br from-indigo-50/90 to-white border border-indigo-200/70 p-4">
-                  <p className="text-[11px] text-indigo-900">Saldo estimado fin de mes</p>
-                  <p className="text-base font-medium text-slate-900 mt-0.5">
-                    {eur(mesActualObj.saldoFinal)}
-                  </p>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Neto: {mesActualObj.netoMes >= 0 ? "+" : ""}
-                    {eur(mesActualObj.netoMes)}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => cambiarMes(1)}
+                  className="p-2 rounded-full bg-[#F5F4F0] hover:bg-slate-200/80 text-slate-700 cursor-pointer"
+                  aria-label="Mes siguiente"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-              <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Receipt className="w-4 h-4 text-rose-600" />
-                    <h3 className="text-sm font-medium text-slate-900">
-                      Pagos, fijos y confirmings
-                    </h3>
-                  </div>
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] uppercase tracking-wider text-slate-400 font-medium">
+              {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => (
+                <div key={d} className="py-1">
+                  {d}
+                </div>
+              ))}
+            </div>
 
-                  <div className="inline-flex gap-1 bg-slate-100 p-0.5 rounded-full text-[11px]">
-                    {(
-                      [
-                        ["TODOS", "Todos"],
-                        ["PENDIENTE", "Pendiente"],
-                        ["PAGADO", "Pagado"],
-                      ] as const
-                    ).map(([k, lbl]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setFiltroPagoMes(k)}
-                        className={`px-2.5 py-0.5 rounded-full cursor-pointer ${
-                          filtroPagoMes === k
-                            ? "bg-white text-slate-900 font-medium shadow-2xs"
-                            : "text-slate-600"
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+              {celdasCalendario.map((celda) => {
+                const evs = mapaPorFecha.get(celda.fechaIso) || [];
+                const sumaEntradas = evs
+                  .filter((x) => x.tipo === "ENTRADA" && !x.completado)
+                  .reduce((a, b) => a + b.pendiente, 0);
+                const sumaSalidas = evs
+                  .filter((x) => x.tipo === "SALIDA" && !x.completado)
+                  .reduce((a, b) => a + b.pendiente, 0);
+                const saldoDia = mapaSaldoDia.get(celda.fechaIso) ?? saldoBanco;
+
+                const esSeleccionado = celda.fechaIso === diaSeleccionado;
+                const esHoy = celda.fechaIso === fechaHoy;
+                const estaVencido =
+                  !esHoy &&
+                  celda.fechaIso < fechaHoy &&
+                  (sumaEntradas > 0 || sumaSalidas > 0);
+
+                return (
+                  <button
+                    key={celda.fechaIso}
+                    type="button"
+                    onClick={() => setDiaSeleccionado(celda.fechaIso)}
+                    className={`min-h-[84px] sm:min-h-[94px] rounded-[22px] p-2 text-left flex flex-col justify-between transition-all cursor-pointer ${
+                      esSeleccionado
+                        ? "bg-indigo-600 text-white shadow-md"
+                        : celda.enMes
+                        ? "bg-[#F5F4F0]/90 hover:bg-[#F5F4F0] text-slate-800"
+                        : "bg-[#F5F4F0]/35 text-slate-400"
+                    } ${
+                      estaVencido && !esSeleccionado
+                        ? "ring-1 ring-rose-300"
+                        : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`text-xs font-semibold ${
+                          esHoy && !esSeleccionado
+                            ? "px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800"
+                            : ""
                         }`}
                       >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={crearPago}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-[20px] bg-slate-50/80 p-3 border border-slate-200/60"
-                >
-                  <select
-                    value={pgTipo}
-                    onChange={(e) => setPgTipo(e.target.value as TipoPagoMes)}
-                    className="px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  >
-                    <option value="FACTURA_PAGO">Factura por pagar</option>
-                    <option value="CONFIRMING">Confirming</option>
-                    <option value="PRESTAMO">Préstamo</option>
-                    <option value="FIJO">Pago fijo</option>
-                  </select>
-                  <input
-                    type="date"
-                    value={pgFecha}
-                    onChange={(e) => setPgFecha(e.target.value)}
-                    className="px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  />
-                  <input
-                    type="text"
-                    value={pgConcepto}
-                    onChange={(e) => setPgConcepto(e.target.value)}
-                    placeholder="Concepto / proveedor"
-                    className="px-3.5 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  />
-                  <div className="flex gap-1.5">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={pgImporte}
-                      onChange={(e) => setPgImporte(e.target.value)}
-                      placeholder="Importe €"
-                      className="w-full px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded-full bg-rose-600 hover:bg-rose-700 text-white font-medium px-3 py-2 cursor-pointer shrink-0"
-                    >
-                      + Pago
-                    </button>
-                  </div>
-                </form>
-
-                <div className="space-y-2">
-                  {fijosMesFiltrados.map((fm) => (
-                    <div
-                      key={fm.clave}
-                      className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-3.5 py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <p className="font-medium text-slate-800">
-                          {fm.concepto}{" "}
-                          <span className="text-[10px] text-indigo-800 bg-indigo-50 border border-indigo-200/60 px-2 py-0.5 rounded-full ml-1">
-                            Fijo mensual
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Día {fm.diaMes} de {mesActualObj.mes}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={fm.importe}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setAjustesFijos((prev) => ({
-                              ...prev,
-                              [fm.clave]: { ...(prev[fm.clave] || {}), importe: val },
-                            }));
-                          }}
-                          className="w-24 px-2.5 py-1 rounded-full bg-white text-slate-800 border border-slate-200 text-right"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAjustesFijos((prev) => {
-                              const act = prev[fm.clave] || {};
-                              const sig = !act.pagado;
-                              setSaldoBanco((s) =>
-                                Number(
-                                  (sig ? s - fm.importe : s + fm.importe).toFixed(2)
-                                )
-                              );
-                              return {
-                                ...prev,
-                                [fm.clave]: { ...act, pagado: sig },
-                              };
-                            });
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
-                            fm.pagado
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-900"
+                        {celda.diaNum}
+                      </span>
+                      {evs.length > 0 && (
+                        <span
+                          className={`text-[10px] px-1.5 rounded-full ${
+                            esSeleccionado
+                              ? "bg-white/20 text-white"
+                              : "bg-white text-slate-600"
                           }`}
                         >
-                          {fm.pagado ? "PAGADO" : "PENDIENTE"}
-                        </button>
+                          {evs.length}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-0.5 text-[10px] leading-tight">
+                      {sumaEntradas > 0 && (
+                        <div
+                          className={`truncate font-medium ${
+                            esSeleccionado
+                              ? "text-emerald-200"
+                              : "text-emerald-700"
+                          }`}
+                        >
+                          +{Math.round(sumaEntradas).toLocaleString("es-ES")}€
+                        </div>
+                      )}
+                      {sumaSalidas > 0 && (
+                        <div
+                          className={`truncate font-medium ${
+                            esSeleccionado ? "text-rose-200" : "text-rose-700"
+                          }`}
+                        >
+                          -{Math.round(sumaSalidas).toLocaleString("es-ES")}€
+                        </div>
+                      )}
+                      <div
+                        className={`truncate text-[9px] ${
+                          esSeleccionado
+                            ? "text-indigo-100"
+                            : saldoDia < 0
+                            ? "text-rose-600 font-medium"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {Math.round(saldoDia).toLocaleString("es-ES")}€
                       </div>
                     </div>
-                  ))}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-                  {pagosMesFiltrados.map((p) => {
-                    const edit = editPgId === p.id;
+          {/* INSPECTOR DEL DÍA + VENCIDOS / PRÓXIMOS */}
+          <aside className="xl:col-span-4 space-y-5 text-xs">
+            <section
+              style={{
+                boxShadow:
+                  "0 22px 46px -12px rgba(79, 70, 229, 0.18), inset 0 1px 0 rgba(255,255,255,1)",
+              }}
+              className="bg-white rounded-[36px] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-indigo-600 font-medium">
+                    Día seleccionado
+                  </span>
+                  <h3 className="text-base font-semibold text-slate-900">
+                    {diaSeleccionado}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Saldo estimado fin de día:{" "}
+                    <strong className="text-slate-800">
+                      {eur(mapaSaldoDia.get(diaSeleccionado) ?? saldoBanco)}
+                    </strong>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAltaFecha(diaSeleccionado);
+                    setPanel("NUEVO_MOVIMIENTO");
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Añadir</span>
+                </button>
+              </div>
+
+              {itemsDiaSeleccionado.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-slate-400">
+                    No hay movimientos registrados en esta fecha.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAltaFecha(diaSeleccionado);
+                      setPanel("NUEVO_MOVIMIENTO");
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-[#F5F4F0] text-slate-700 text-[11px] cursor-pointer"
+                  >
+                    Añadir en {diaSeleccionado}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {itemsDiaSeleccionado.map((ev) => {
+                    const editando = editId === ev.id;
+                    const parcialAbierto = parcialTarget === ev.id;
+
                     return (
                       <div
-                        key={p.id}
-                        className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-3.5 py-2.5"
+                        key={ev.id}
+                        className="rounded-[24px] bg-[#F5F4F0]/85 p-3.5 space-y-2"
                       >
-                        {edit ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {editando ? (
+                          <div className="space-y-2">
                             <input
                               type="text"
-                              value={editPgConcepto}
-                              onChange={(e) => setEditPgConcepto(e.target.value)}
-                              className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
+                              value={editTitulo}
+                              onChange={(e) => setEditTitulo(e.target.value)}
+                              disabled={ev.origen === "FIJO"}
+                              className="w-full px-3 py-1.5 bg-white rounded-xl outline-none disabled:opacity-70"
                             />
-                            <input
-                              type="date"
-                              value={editPgFecha}
-                              onChange={(e) => setEditPgFecha(e.target.value)}
-                              className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={editPgImporte}
-                              onChange={(e) => setEditPgImporte(e.target.value)}
-                              className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                            />
-                            <div className="flex items-center justify-end gap-1.5">
-                              <select
-                                value={editPgEstado}
-                                onChange={(e) =>
-                                  setEditPgEstado(
-                                    e.target.value as "PENDIENTE" | "PAGADO"
-                                  )
-                                }
-                                className="px-2.5 py-1 rounded-full bg-white text-slate-800 border border-slate-200 text-[10px]"
-                              >
-                                <option value="PENDIENTE">PENDIENTE</option>
-                                <option value="PAGADO">PAGADO</option>
-                              </select>
+                            {ev.origen === "FIJO" ? (
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="28"
+                                  value={editDiaFijo}
+                                  onChange={(e) =>
+                                    setEditDiaFijo(e.target.value)
+                                  }
+                                  placeholder="Día mes"
+                                  className="px-2 py-1 bg-white rounded-xl text-right outline-none"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={editTotal}
+                                  onChange={(e) => setEditTotal(e.target.value)}
+                                  placeholder="Importe €"
+                                  className="px-2 py-1 bg-white rounded-xl text-right outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-3 gap-1.5">
+                                <input
+                                  type="date"
+                                  value={editFecha}
+                                  onChange={(e) =>
+                                    setEditFecha(e.target.value)
+                                  }
+                                  className="px-2 py-1 bg-white rounded-xl text-[11px] outline-none"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={editTotal}
+                                  onChange={(e) => setEditTotal(e.target.value)}
+                                  placeholder="Total"
+                                  className="px-2 py-1 bg-white rounded-xl text-right outline-none"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={editCubierto}
+                                  onChange={(e) =>
+                                    setEditCubierto(e.target.value)
+                                  }
+                                  placeholder="Cubierto"
+                                  className="px-2 py-1 bg-white rounded-xl text-right outline-none"
+                                />
+                              </div>
+                            )}
+                            <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => guardarPago(p.id)}
-                                className="p-1.5 rounded-full bg-emerald-600 text-white cursor-pointer"
+                                onClick={() => guardarEdicionItem(ev)}
+                                className="px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] cursor-pointer"
                               >
-                                <Check className="w-3.5 h-3.5" />
+                                Guardar
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setEditPgId(null)}
-                                className="p-1.5 rounded-full bg-slate-200 text-slate-700 cursor-pointer"
+                                onClick={() => setEditId(null)}
+                                className="px-3 py-1 rounded-full bg-white text-slate-700 text-[11px] cursor-pointer"
                               >
-                                <X className="w-3.5 h-3.5" />
+                                Cancelar
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <p className="font-medium text-slate-800">
-                                {p.concepto}{" "}
-                                <span className="text-[10px] text-rose-800 bg-rose-50 border border-rose-200/60 px-2 py-0.5 rounded-full ml-1">
-                                  {etiquetaTipoPago(p.tipo)}
-                                </span>
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                Vence: <strong>{p.fechaVencimiento}</strong> · {p.referencia}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-medium text-rose-700">
-                                -{eur(p.importe)}
+                          <>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 truncate">
+                                  {ev.titulo}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {ev.etiqueta} · {ev.subtitulo}
+                                </p>
+                                {ev.adjunto && (
+                                  <button
+                                    type="button"
+                                    onClick={() => descargarAdjunto(ev.adjunto!)}
+                                    className="inline-flex items-center gap-1 mt-1 text-[10px] text-indigo-700 hover:underline cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>{ev.adjunto.nombre}</span>
+                                  </button>
+                                )}
+                              </div>
+                              <span
+                                className={`font-semibold shrink-0 ${
+                                  ev.tipo === "ENTRADA"
+                                    ? "text-emerald-700"
+                                    : "text-rose-700"
+                                }`}
+                              >
+                                {ev.tipo === "ENTRADA" ? "+" : "-"}
+                                {eur(
+                                  ev.completado
+                                    ? ev.cobro?.importe ||
+                                        ev.pago?.importe ||
+                                        ev.fijoImporte ||
+                                        0
+                                    : ev.pendiente
+                                )}
                               </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
                               <button
                                 type="button"
-                                onClick={() => togglePago(p.id)}
-                                className={`px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
-                                  p.estado === "PAGADO"
+                                onClick={() => {
+                                  if (ev.origen === "COBRO" && ev.cobro)
+                                    toggleEntrada(ev.cobro);
+                                  else if (ev.origen === "PAGO" && ev.pago)
+                                    toggleSalida(ev.pago);
+                                  else if (
+                                    ev.origen === "FIJO" &&
+                                    ev.fijoClave &&
+                                    typeof ev.fijoImporte === "number"
+                                  ) {
+                                    toggleFijo(ev.fijoClave, ev.fijoImporte);
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
+                                  ev.completado
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-amber-100 text-amber-900"
                                 }`}
                               >
-                                {p.estado}
+                                <Check className="w-3 h-3" />
+                                <span>{ev.estadoTexto}</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditPgId(p.id);
-                                  setEditPgTipo(p.tipo);
-                                  setEditPgConcepto(p.concepto);
-                                  setEditPgRef(p.referencia);
-                                  setEditPgFecha(p.fechaVencimiento);
-                                  setEditPgImporte(String(p.importe));
-                                  setEditPgEstado(p.estado);
-                                }}
-                                className="p-1.5 rounded-full text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPagos((prev) => prev.filter((x) => x.id !== p.id))
-                                }
-                                className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+
+                              <div className="flex items-center gap-1">
+                                {ev.origen !== "FIJO" && !ev.completado && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setParcialTarget(
+                                        parcialAbierto ? null : ev.id
+                                      );
+                                      setParcialMonto(String(ev.pendiente || ""));
+                                    }}
+                                    className="px-2 py-1 rounded-full bg-white text-[10px] text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                                  >
+                                    Parcial
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditId(ev.id);
+                                    setEditTitulo(ev.titulo);
+                                    setEditFecha(ev.fecha);
+                                    setEditDiaFijo(String(ev.fijoDia ?? 25));
+                                    const tot =
+                                      ev.cobro?.importe ??
+                                      ev.pago?.importe ??
+                                      ev.fijoImporte ??
+                                      0;
+                                    const cub = ev.completado
+                                      ? tot
+                                      : ev.cobro?.cobrado ??
+                                        ev.pago?.pagado ??
+                                        0;
+                                    setEditTotal(String(tot));
+                                    setEditCubierto(String(cub));
+                                  }}
+                                  className="p-1.5 rounded-full bg-white text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                                {ev.origen !== "FIJO" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => duplicarItem(ev)}
+                                      className="p-1.5 rounded-full bg-white text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => eliminarItem(ev)}
+                                      className="p-1.5 rounded-full bg-white text-slate-500 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
-                          </div>
+
+                            {parcialAbierto && (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={parcialMonto}
+                                  onChange={(e) =>
+                                    setParcialMonto(e.target.value)
+                                  }
+                                  className="w-24 px-2 py-1 bg-white rounded-xl text-right text-[11px] outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => aplicarParcialItem(ev)}
+                                  className="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-[10px] cursor-pointer"
+                                >
+                                  Abonar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    aplicarParcialItem(ev, ev.pendiente)
+                                  }
+                                  className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] cursor-pointer"
+                                >
+                                  Todo
+                                </button>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     );
                   })}
                 </div>
+              )}
+            </section>
+
+            {alertasVencidasUOryHoy.length > 0 && (
+              <section
+                style={{
+                  boxShadow:
+                    "0 20px 42px -12px rgba(225, 29, 72, 0.20), inset 0 1px 0 rgba(255,255,255,1)",
+                }}
+                className="bg-white rounded-[36px] p-5 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-rose-800 font-semibold">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Vencidos o en ≤ 2 días</span>
+                </div>
+
+                <div className="space-y-2">
+                  {alertasVencidasUOryHoy.map((av) => (
+                    <div
+                      key={`al-${av.id}`}
+                      onClick={() => {
+                        setDiaSeleccionado(av.fecha);
+                        setMesActual(av.fecha.slice(0, 7));
+                      }}
+                      className="rounded-2xl bg-rose-50/70 hover:bg-rose-50 px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {av.titulo}
+                        </p>
+                        <p className="text-[11px] text-rose-700">{av.fecha}</p>
+                      </div>
+                      <span className="font-semibold text-rose-800 shrink-0">
+                        {av.tipo === "ENTRADA" ? "+" : "-"}
+                        {eur(av.pendiente)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </aside>
+        </div>
+
+        {/* CAJONES EMERGENTES */}
+        {panel !== "NINGUNO" && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="fixed inset-0 bg-slate-900/40"
+              onClick={() => setPanel("NINGUNO")}
+            />
+            <div
+              style={{
+                boxShadow:
+                  "0 30px 64px -14px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255,255,255,1)",
+              }}
+              className="relative z-10 w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-white rounded-[36px] p-6 space-y-4 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {panel === "NUEVO_MOVIMIENTO" &&
+                    "Registrar cobro, pago o fijo mensual"}
+                  {panel === "PROYECCION_MESES" && "Resumen por meses"}
+                  {panel === "LISTA_COMPLETA" && "Buscador y exportación CSV"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPanel("NINGUNO")}
+                  className="p-2 rounded-full bg-[#F5F4F0] text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CalendarClock className="w-4 h-4 text-emerald-600" />
-                    <h3 className="text-sm font-medium text-slate-900">
-                      Pagarés, confirmaciones y cobros
-                    </h3>
-                  </div>
-
-                  <div className="inline-flex flex-wrap gap-1 bg-slate-100 p-0.5 rounded-full text-[11px]">
+              {panel === "NUEVO_MOVIMIENTO" && (
+                <form onSubmit={crearDesdePanel} className="space-y-3">
+                  <div className="flex gap-2">
                     {(
                       [
-                        ["TODOS", "Todos"],
-                        ["PENDIENTE", "Pendiente"],
-                        ["CONFIRMADO", "Confirmado"],
-                        ["COBRADO", "Cobrado"],
+                        ["SALIDA", "Pago / Gasto"],
+                        ["ENTRADA", "Cobro cliente"],
+                        ["FIJO", "Fijo recurrente"],
                       ] as const
                     ).map(([k, lbl]) => (
                       <button
                         key={k}
                         type="button"
-                        onClick={() => setFiltroCobroMes(k)}
-                        className={`px-2.5 py-0.5 rounded-full cursor-pointer ${
-                          filtroCobroMes === k
-                            ? "bg-white text-slate-900 font-medium shadow-2xs"
-                            : "text-slate-600"
+                        onClick={() => setTipoAlta(k)}
+                        className={`px-3.5 py-1.5 rounded-full font-medium cursor-pointer ${
+                          tipoAlta === k
+                            ? "bg-slate-900 text-white"
+                            : "bg-[#F5F4F0] text-slate-600"
                         }`}
                       >
                         {lbl}
                       </button>
                     ))}
                   </div>
-                </div>
 
-                <form
-                  onSubmit={crearCobro}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-[20px] bg-slate-50/80 p-3 border border-slate-200/60"
-                >
-                  <input
-                    type="text"
-                    value={cCliente}
-                    onChange={(e) => setCCliente(e.target.value)}
-                    placeholder="Cliente"
-                    className="px-3.5 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  />
-                  <select
-                    value={cMedio}
-                    onChange={(e) => setCMedio(e.target.value as MedioCobro)}
-                    className="px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  >
-                    <option value="PAGARE">Pagaré</option>
-                    <option value="CONFIRMACION_PAGO">Confirmación pago</option>
-                    <option value="TRANSFERENCIA">Transferencia</option>
-                  </select>
-                  <input
-                    type="date"
-                    value={cFecha}
-                    onChange={(e) => setCFecha(e.target.value)}
-                    className="px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
-                  />
-                  <div className="flex gap-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="date"
+                      value={altaFecha}
+                      onChange={(e) => setAltaFecha(e.target.value)}
+                      className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                    />
+
+                    {tipoAlta === "ENTRADA" ? (
+                      usarBd && catalogoClientes.length > 0 ? (
+                        <select
+                          value={altaCliente}
+                          onChange={(e) => setAltaCliente(e.target.value)}
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        >
+                          <option value="">Cliente (BD)...</option>
+                          {catalogoClientes.map((cli) => (
+                            <option key={cli} value={cli}>
+                              {cli}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={altaCliente}
+                          onChange={(e) => setAltaCliente(e.target.value)}
+                          placeholder="Cliente"
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        />
+                      )
+                    ) : (
+                      <input
+                        type="text"
+                        value={altaConcepto}
+                        onChange={(e) => setAltaConcepto(e.target.value)}
+                        placeholder={
+                          tipoAlta === "FIJO"
+                            ? "Concepto fijo mensual"
+                            : "Concepto / proveedor"
+                        }
+                        className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                      />
+                    )}
+
+                    {tipoAlta === "ENTRADA" && (
+                      <>
+                        <input
+                          type="text"
+                          value={altaFactura}
+                          onChange={(e) => setAltaFactura(e.target.value)}
+                          placeholder="N.º factura"
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        />
+                        <select
+                          value={altaModEntrada}
+                          onChange={(e) =>
+                            setAltaModEntrada(e.target.value as ModalidadEntrada)
+                          }
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        >
+                          <option value="TRANSFERENCIA">Transferencia</option>
+                          <option value="PAGARE">Pagaré</option>
+                          <option value="CONFIRMACION_PAGO">Confirmación</option>
+                        </select>
+                        <select
+                          value={altaEstadoEntrada}
+                          onChange={(e) =>
+                            setAltaEstadoEntrada(e.target.value as EstadoEntrada)
+                          }
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        >
+                          <option value="PENDIENTE">PENDIENTE</option>
+                          <option value="PARCIAL">PARCIAL</option>
+                          <option value="CONFIRMADO">CONFIRMADO</option>
+                          <option value="COBRADO">COBRADO</option>
+                        </select>
+                      </>
+                    )}
+
+                    {tipoAlta === "SALIDA" && (
+                      <>
+                        <select
+                          value={altaModSalida}
+                          onChange={(e) =>
+                            setAltaModSalida(e.target.value as ModalidadSalida)
+                          }
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        >
+                          <option value="FACTURA_PROVEEDOR">Factura gasto</option>
+                          <option value="CONFIRMING">Confirming</option>
+                          <option value="PRESTAMO">Préstamo</option>
+                          <option value="GASTO_VARIOS">Gasto / varios</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={altaReferencia}
+                          onChange={(e) => setAltaReferencia(e.target.value)}
+                          placeholder="Referencia"
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        />
+                        <select
+                          value={altaEstadoSalida}
+                          onChange={(e) =>
+                            setAltaEstadoSalida(e.target.value as EstadoSalida)
+                          }
+                          className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                        >
+                          <option value="PENDIENTE">PENDIENTE</option>
+                          <option value="PARCIAL">PARCIAL</option>
+                          <option value="PAGADO">PAGADO</option>
+                        </select>
+                      </>
+                    )}
+
                     <input
                       type="number"
                       step="0.01"
-                      value={cImporte}
-                      onChange={(e) => setCImporte(e.target.value)}
-                      placeholder="Importe €"
-                      className="w-full px-3 py-2 rounded-full bg-white text-slate-800 border border-slate-200"
+                      value={altaImporte}
+                      onChange={(e) => setAltaImporte(e.target.value)}
+                      placeholder="Importe total €"
+                      className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
                     />
-                    <button
-                      type="submit"
-                      className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2 cursor-pointer shrink-0"
-                    >
-                      + Cobro
-                    </button>
-                  </div>
-                </form>
 
-                <div className="space-y-2">
-                  {cobrosMesFiltrados.map((c) => {
-                    const edit = editCId === c.id;
-                    return (
-                      <div
-                        key={c.id}
-                        className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-3.5 py-2.5"
-                      >
-                        {edit ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={editCCliente}
-                              onChange={(e) => setEditCCliente(e.target.value)}
-                              className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                            />
-                            <select
-                              value={editCMedio}
-                              onChange={(e) => setEditCMedio(e.target.value as MedioCobro)}
-                              className="px-2.5 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200 text-[11px]"
-                            >
-                              <option value="PAGARE">Pagaré</option>
-                              <option value="CONFIRMACION_PAGO">Confirmación pago</option>
-                              <option value="TRANSFERENCIA">Transferencia</option>
-                            </select>
-                            <input
-                              type="date"
-                              value={editCFecha}
-                              onChange={(e) => setEditCFecha(e.target.value)}
-                              className="px-2.5 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                            />
-                            <div className="flex items-center justify-end gap-1.5">
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={editCImporte}
-                                onChange={(e) => setEditCImporte(e.target.value)}
-                                className="w-24 px-2.5 py-1 rounded-full bg-white text-slate-800 border border-slate-200"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => guardarCobro(c.id)}
-                                className="p-1.5 rounded-full bg-emerald-600 text-white cursor-pointer"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditCId(null)}
-                                className="p-1.5 rounded-full bg-slate-200 text-slate-700 cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <p className="font-medium text-slate-800">
-                                {c.cliente}{" "}
-                                <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full ml-1">
-                                  {etiquetaMedioCobro(c.medio)}
-                                </span>
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                {c.numFactura} · Fecha cobro: <strong>{c.fechaPrevista}</strong>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-medium text-emerald-700">
-                                +{eur(c.importe)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => ciclarEstadoCobro(c.id)}
-                                className={`px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
-                                  c.estado === "COBRADO"
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : c.estado === "CONFIRMADO"
-                                    ? "bg-sky-100 text-sky-900"
-                                    : "bg-amber-100 text-amber-900"
-                                }`}
-                              >
-                                {c.estado}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditCId(c.id);
-                                  setEditCCliente(c.cliente);
-                                  setEditCFactura(c.numFactura);
-                                  setEditCMedio(c.medio);
-                                  setEditCFecha(c.fechaPrevista);
-                                  setEditCImporte(String(c.importe));
-                                  setEditCEstado(c.estado);
-                                }}
-                                className="p-1.5 rounded-full text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCobros((prev) => prev.filter((x) => x.id !== c.id))
-                                }
-                                className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={altaPorEmpleado}
+                      onChange={(e) => setAltaPorEmpleado(e.target.value)}
+                      placeholder={`Opcional: € x ${PLANTILLA_EMPLEADOS} empleados`}
+                      className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
+                    />
 
-        {vista === "FIJOS" && (
-          <div className="space-y-5 text-xs">
-            <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
-              <h2 className="text-sm font-medium text-slate-900">
-                Gastos fijos recurrentes cada mes (nóminas, Hacienda, SS...)
-              </h2>
-
-              <form
-                onSubmit={crearFijo}
-                className="grid grid-cols-1 sm:grid-cols-4 gap-2"
-              >
-                <input
-                  type="text"
-                  value={fConcepto}
-                  onChange={(e) => setFConcepto(e.target.value)}
-                  placeholder="Concepto fijo"
-                  className="sm:col-span-2 px-3.5 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  value={fImporte}
-                  onChange={(e) => setFImporte(e.target.value)}
-                  placeholder="Importe mensual €"
-                  className="px-3.5 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-                />
-                <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min="1"
-                    max="28"
-                    value={fDia}
-                    onChange={(e) => setFDia(e.target.value)}
-                    className="w-14 px-2 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200 text-center"
-                  />
-                  <button
-                    type="submit"
-                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-3 py-2 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Añadir</span>
-                  </button>
-                </div>
-              </form>
-
-              <div className="space-y-2">
-                {fijos.map((f) => {
-                  const edit = editFId === f.id;
-                  return (
-                    <div
-                      key={f.id}
-                      className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-4 py-3"
-                    >
-                      {edit ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
-                          <input
-                            type="text"
-                            value={editFConcepto}
-                            onChange={(e) => setEditFConcepto(e.target.value)}
-                            className="sm:col-span-2 px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                          />
+                    {tipoAlta !== "FIJO" && (
+                      <>
+                        {((tipoAlta === "ENTRADA" &&
+                          altaEstadoEntrada === "PARCIAL") ||
+                          (tipoAlta === "SALIDA" &&
+                            altaEstadoSalida === "PARCIAL")) && (
                           <input
                             type="number"
                             step="0.01"
-                            value={editFImporte}
-                            onChange={(e) => setEditFImporte(e.target.value)}
-                            className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
+                            value={altaCubierto}
+                            onChange={(e) => setAltaCubierto(e.target.value)}
+                            placeholder="Importe ya cubierto €"
+                            className="px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl outline-none"
                           />
+                        )}
+                        <label className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-[#F5F4F0] rounded-2xl text-slate-600 cursor-pointer">
+                          <FileUp className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {altaAdjunto
+                              ? altaAdjunto.nombre
+                              : "Adjuntar documento"}
+                          </span>
                           <input
-                            type="number"
-                            min="1"
-                            max="28"
-                            value={editFDia}
-                            onChange={(e) => setEditFDia(e.target.value)}
-                            className="px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200 text-center"
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                              const fFile = e.target.files?.[0];
+                              if (!fFile) return;
+                              void leerDoc(fFile)
+                                .then(setAltaAdjunto)
+                                .catch(() =>
+                                  setAlerta("No se pudo leer el adjunto.")
+                                );
+                            }}
                           />
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => guardarFijo(f.id)}
-                              className="p-1.5 rounded-full bg-emerald-600 text-white cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditFId(null)}
-                              className="p-1.5 rounded-full bg-slate-200 text-slate-700 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="font-medium text-slate-800">{f.concepto}</p>
-                            <p className="text-[11px] text-slate-500">
-                              Cada mes · Día {f.diaMes}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-rose-700">
-                              -{eur(f.importe)}/mes
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditFId(f.id);
-                                setEditFConcepto(f.concepto);
-                                setEditFImporte(String(f.importe));
-                                setEditFDia(String(f.diaMes));
-                              }}
-                              className="p-1.5 rounded-full text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setFijos((prev) => prev.filter((x) => x.id !== f.id))
-                              }
-                              className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                        </label>
+                      </>
+                    )}
+                  </div>
 
-            <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-medium text-slate-900">
-                  Pagos, facturas por pagar y confirmings
-                </h2>
-
-                <div className="inline-flex gap-1 bg-slate-100 p-0.5 rounded-full text-[11px]">
-                  {(
-                    [
-                      ["TODOS", "Todos"],
-                      ["PENDIENTE", "Pendiente"],
-                      ["PAGADO", "Pagado"],
-                    ] as const
-                  ).map(([k, lbl]) => (
+                  <div className="flex justify-end gap-2 pt-2">
                     <button
-                      key={k}
                       type="button"
-                      onClick={() => setFiltroPagoGlobal(k)}
-                      className={`px-2.5 py-0.5 rounded-full cursor-pointer ${
-                        filtroPagoGlobal === k
-                          ? "bg-white text-slate-900 font-medium shadow-2xs"
-                          : "text-slate-600"
-                      }`}
+                      onClick={() => setPanel("NINGUNO")}
+                      className="px-4 py-2 rounded-full bg-[#F5F4F0] text-slate-700 cursor-pointer"
                     >
-                      {lbl}
+                      Cancelar
                     </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+                    >
+                      Guardar
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {panel === "PROYECCION_MESES" && (
+                <div className="space-y-2.5">
+                  {proyeccionMeses.map((m) => (
+                    <div
+                      key={m.mes}
+                      onClick={() => {
+                        setMesActual(m.mes);
+                        setDiaSeleccionado(`${m.mes}-01`);
+                        setPanel("NINGUNO");
+                      }}
+                      className="rounded-2xl bg-[#F5F4F0] hover:bg-indigo-50/70 p-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">{m.mes}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Cobrado: {eur(m.cobradoMes)} · Pagado: {eur(m.pagadoMes)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                        <span className="text-emerald-700 font-medium">
+                          Por cobrar: {eur(m.porCobrar)}
+                        </span>
+                        <span className="text-rose-700 font-medium">
+                          Por pagar: {eur(m.porPagar)}
+                        </span>
+                        <span className="font-semibold text-slate-900">
+                          Cierre: {eur(m.cierre)}
+                        </span>
+                      </div>
+                    </div>
                   ))}
                 </div>
-              </div>
+              )}
 
-              <div className="space-y-2">
-                {pagosGlobalesFiltrados.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-4 py-2.5 flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <p className="font-medium text-slate-800">
-                        {p.concepto}{" "}
-                        <span className="text-[10px] text-rose-800 bg-rose-50 border border-rose-200/60 px-2 py-0.5 rounded-full ml-1">
-                          {etiquetaTipoPago(p.tipo)}
-                        </span>
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Vence: <strong>{p.fechaVencimiento}</strong> · {p.referencia}
-                      </p>
-                    </div>
+              {panel === "LISTA_COMPLETA" && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-rose-700">
-                        -{eur(p.importe)}
-                      </span>
+                      <input
+                        type="text"
+                        value={busqueda}
+                        onChange={(e) => setBusqueda(e.target.value)}
+                        placeholder="Filtrar..."
+                        className="px-3.5 py-2 bg-[#F5F4F0] rounded-full w-48 outline-none"
+                      />
                       <button
                         type="button"
-                        onClick={() => togglePago(p.id)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
-                          p.estado === "PAGADO"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-900"
+                        onClick={() => setSoloPendientes((v) => !v)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] cursor-pointer ${
+                          soloPendientes
+                            ? "bg-amber-100 text-amber-900 font-medium"
+                            : "bg-[#F5F4F0] text-slate-600"
                         }`}
                       >
-                        {p.estado}
+                        Solo pendientes
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          exportarCsv(`cobros-${fechaHoy}.csv`, [
+                            ["Cliente", "Factura", "Fecha", "Importe", "Estado"],
+                            ...entradas.map((e) => [
+                              e.cliente,
+                              e.factura,
+                              e.fecha,
+                              String(e.importe),
+                              e.estado,
+                            ]),
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>CSV Cobros</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          exportarCsv(`pagos-${fechaHoy}.csv`, [
+                            [
+                              "Concepto",
+                              "Referencia",
+                              "Fecha",
+                              "Importe",
+                              "Estado",
+                            ],
+                            ...salidas.map((s) => [
+                              s.concepto,
+                              s.referencia,
+                              s.fecha,
+                              String(s.importe),
+                              s.estado,
+                            ]),
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 cursor-pointer"
+                      >
+                        <Coins className="w-3 h-3" />
+                        <span>CSV Pagos</span>
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {vista === "COBROS_PAGARES" && (
-          <div className="bg-white rounded-[28px] p-5 border border-slate-200/70 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.08)] space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-medium text-slate-900">
-                Cobros, pagarés y confirmaciones de pago
-              </h2>
-
-              <div className="inline-flex flex-wrap gap-1 bg-slate-100 p-0.5 rounded-full text-[11px]">
-                {(
-                  [
-                    ["TODOS", "Todos"],
-                    ["PENDIENTE", "Pendiente"],
-                    ["CONFIRMADO", "Confirmado"],
-                    ["COBRADO", "Cobrado"],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setFiltroCobroGlobal(k)}
-                    className={`px-2.5 py-0.5 rounded-full cursor-pointer ${
-                      filtroCobroGlobal === k
-                        ? "bg-white text-slate-900 font-medium shadow-2xs"
-                        : "text-slate-600"
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form
-              onSubmit={crearCobro}
-              className="grid grid-cols-1 sm:grid-cols-6 gap-2"
-            >
-              <input
-                type="text"
-                value={cCliente}
-                onChange={(e) => setCCliente(e.target.value)}
-                placeholder="Cliente"
-                className="sm:col-span-2 px-3.5 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-              />
-              <select
-                value={cMedio}
-                onChange={(e) => setCMedio(e.target.value as MedioCobro)}
-                className="px-3 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-              >
-                <option value="PAGARE">Pagaré</option>
-                <option value="CONFIRMACION_PAGO">Confirmación pago</option>
-                <option value="TRANSFERENCIA">Transferencia</option>
-              </select>
-              <input
-                type="date"
-                value={cFecha}
-                onChange={(e) => setCFecha(e.target.value)}
-                className="px-3 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-              />
-              <input
-                type="number"
-                step="0.01"
-                value={cImporte}
-                onChange={(e) => setCImporte(e.target.value)}
-                placeholder="Importe €"
-                className="px-3 py-2 rounded-full bg-slate-50 text-slate-800 border border-slate-200"
-              />
-              <button
-                type="submit"
-                className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2 cursor-pointer"
-              >
-                + Añadir
-              </button>
-            </form>
-
-            <div className="space-y-2">
-              {cobrosGlobalesFiltrados.map((c) => {
-                const edit = editCId === c.id;
-                return (
-                  <div
-                    key={c.id}
-                    className="rounded-[20px] bg-slate-50/70 border border-slate-200/60 px-4 py-3"
-                  >
-                    {edit ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center">
-                        <input
-                          type="text"
-                          value={editCCliente}
-                          onChange={(e) => setEditCCliente(e.target.value)}
-                          className="sm:col-span-2 px-3 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                        />
-                        <select
-                          value={editCMedio}
-                          onChange={(e) => setEditCMedio(e.target.value as MedioCobro)}
-                          className="px-2.5 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200 text-[11px]"
-                        >
-                          <option value="PAGARE">Pagaré</option>
-                          <option value="CONFIRMACION_PAGO">Confirmación pago</option>
-                          <option value="TRANSFERENCIA">Transferencia</option>
-                        </select>
-                        <input
-                          type="date"
-                          value={editCFecha}
-                          onChange={(e) => setEditCFecha(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                        />
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={editCImporte}
-                          onChange={(e) => setEditCImporte(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-full bg-white text-slate-800 border border-slate-200"
-                        />
-                        <div className="flex justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => guardarCobro(c.id)}
-                            className="p-1.5 rounded-full bg-emerald-600 text-white cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditCId(null)}
-                            className="p-1.5 rounded-full bg-slate-200 text-slate-700 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
+                  <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                    {eventosFiltradosLista.length === 0 ? (
+                      <p className="py-8 text-center text-slate-400">
+                        No hay movimientos todavía.
+                      </p>
                     ) : (
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="font-medium text-slate-800">
-                            {c.cliente}{" "}
-                            <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full ml-1">
-                              {etiquetaMedioCobro(c.medio)}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {c.numFactura} · Fecha cobro: <strong>{c.fechaPrevista}</strong>
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-emerald-700">
-                            +{eur(c.importe)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => ciclarEstadoCobro(c.id)}
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-medium cursor-pointer ${
-                              c.estado === "COBRADO"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : c.estado === "CONFIRMADO"
-                                ? "bg-sky-100 text-sky-900"
-                                : "bg-amber-100 text-amber-900"
+                      eventosFiltradosLista.map((ev) => (
+                        <div
+                          key={`all-${ev.id}`}
+                          onClick={() => {
+                            setDiaSeleccionado(ev.fecha);
+                            setMesActual(ev.fecha.slice(0, 7));
+                            setPanel("NINGUNO");
+                          }}
+                          className="py-2.5 flex items-center justify-between gap-2 hover:bg-[#F5F4F0]/60 px-2 rounded-xl cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 truncate">
+                              {ev.titulo}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {ev.fecha} · {ev.etiqueta} · {ev.estadoTexto}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-semibold shrink-0 ${
+                              ev.tipo === "ENTRADA"
+                                ? "text-emerald-700"
+                                : "text-rose-700"
                             }`}
                           >
-                            {c.estado}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditCId(c.id);
-                              setEditCCliente(c.cliente);
-                              setEditCFactura(c.numFactura);
-                              setEditCMedio(c.medio);
-                              setEditCFecha(c.fechaPrevista);
-                              setEditCImporte(String(c.importe));
-                              setEditCEstado(c.estado);
-                            }}
-                            className="p-1.5 rounded-full text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCobros((prev) => prev.filter((x) => x.id !== c.id))
-                            }
-                            className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            {ev.tipo === "ENTRADA" ? "+" : "-"}
+                            {eur(ev.pendiente)}
+                          </span>
                         </div>
-                      </div>
+                      ))
                     )}
                   </div>
-                );
-              })}
+                </div>
+              )}
             </div>
           </div>
         )}
