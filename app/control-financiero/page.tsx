@@ -37,6 +37,8 @@ import {
   X,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
@@ -44,6 +46,9 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 const STORAGE_KEY = "control_financiero_agenda_v2";
+const FECHA_BASE_NEUTRA = "2000-01-01";
+const MES_BASE_NEUTRO = "2000-01";
+const ANIO_BASE_NEUTRO = "2000";
 
 type ModalidadSalida =
   | "FACTURA_PROVEEDOR"
@@ -199,12 +204,12 @@ function nombreDiaCorto(fechaIso: string): string {
   return `${d} de ${NOMBRES_MESES[m - 1]}`;
 }
 
-function obtenerMesHoy(): string {
+function obtenerMesCliente(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function obtenerFechaHoy(): string {
+function obtenerFechaCliente(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
     2,
@@ -378,8 +383,8 @@ function celdasCalendarioMes(mesIso: string): Array<{
   enMes: boolean;
 }> {
   const [yStr, mStr] = mesIso.split("-");
-  const year = Number(yStr) || new Date().getFullYear();
-  const monthIdx = (Number(mStr) || new Date().getMonth() + 1) - 1;
+  const year = Number(yStr) || 2000;
+  const monthIdx = (Number(mStr) || 1) - 1;
 
   const primerDia = new Date(Date.UTC(year, monthIdx, 1));
   const diaSemanaLun0 = (primerDia.getUTCDay() + 6) % 7;
@@ -427,11 +432,11 @@ function celdasCalendarioMes(mesIso: string): Array<{
 }
 
 export default function ControlFinancieroPage() {
-  const [fechaHoy, setFechaHoy] = useState<string>(obtenerFechaHoy);
-  const [mesActual, setMesActual] = useState<string>(obtenerMesHoy);
-  const [diaSeleccionado, setDiaSeleccionado] = useState<string>(obtenerFechaHoy);
+  const [fechaHoy, setFechaHoy] = useState<string>(FECHA_BASE_NEUTRA);
+  const [mesActual, setMesActual] = useState<string>(MES_BASE_NEUTRO);
+  const [diaSeleccionado, setDiaSeleccionado] =
+    useState<string>(FECHA_BASE_NEUTRA);
 
-  // Paso 5: Selección múltiple de días en calendario
   const [modoMultiseleccion, setModoMultiseleccion] = useState<boolean>(false);
   const [diasSeleccionados, setDiasSeleccionados] = useState<string[]>([]);
   const [lotePostItTexto, setLotePostItTexto] = useState<string>("");
@@ -440,7 +445,6 @@ export default function ControlFinancieroPage() {
   const [vistaConsulta, setVistaConsulta] =
     useState<VistaConsulta>("TODOS_GASTOS");
 
-  // Estado inicial en 0
   const [saldoBanco, setSaldoBanco] = useState<number>(0);
   const [fijos, setFijos] = useState<FijoRecurrente[]>([]);
   const [ajustesFijos, setAjustesFijos] = useState<AjusteFijoMes>({});
@@ -454,7 +458,6 @@ export default function ControlFinancieroPage() {
   const [hidratado, setHidratado] = useState<boolean>(false);
   const [alerta, setAlerta] = useState<string | null>(null);
 
-  // Filtros en consultas y buscador
   const [busqueda, setBusqueda] = useState<string>("");
   const [soloPendientes, setSoloPendientes] = useState<boolean>(false);
   const [filtroTipoMov, setFiltroTipoMov] = useState<
@@ -463,19 +466,14 @@ export default function ControlFinancieroPage() {
   const [filtroEtiquetaTipo, setFiltroEtiquetaTipo] = useState<
     TipoEtiqueta | "TODAS"
   >("TODAS");
-  const [anioConsulta, setAnioConsulta] = useState<string>(() =>
-    obtenerFechaHoy().slice(0, 4)
-  );
-  const [rangoDesde, setRangoDesde] = useState<string>(() =>
-    `${obtenerFechaHoy().slice(0, 7)}-01`
-  );
-  const [rangoHasta, setRangoHasta] = useState<string>(obtenerFechaHoy);
+  const [anioConsulta, setAnioConsulta] = useState<string>(ANIO_BASE_NEUTRO);
+  const [rangoDesde, setRangoDesde] = useState<string>(FECHA_BASE_NEUTRA);
+  const [rangoHasta, setRangoHasta] = useState<string>(FECHA_BASE_NEUTRA);
 
-  // Formulario Movimiento (Paso 1 ampliado)
   const [tipoAlta, setTipoAlta] = useState<"ENTRADA" | "SALIDA" | "FIJO">(
     "SALIDA"
   );
-  const [altaFecha, setAltaFecha] = useState<string>(obtenerFechaHoy);
+  const [altaFecha, setAltaFecha] = useState<string>(FECHA_BASE_NEUTRA);
   const [altaCliente, setAltaCliente] = useState<string>("");
   const [altaFactura, setAltaFactura] = useState<string>("");
   const [altaConcepto, setAltaConcepto] = useState<string>("");
@@ -497,12 +495,10 @@ export default function ControlFinancieroPage() {
     undefined
   );
 
-  // Formulario Post-it (Paso 2 ampliado)
   const [postItTexto, setPostItTexto] = useState<string>("");
   const [postItColor, setPostItColor] = useState<ColorPostIt>("AMARILLO");
-  const [postItFecha, setPostItFecha] = useState<string>(obtenerFechaHoy);
+  const [postItFecha, setPostItFecha] = useState<string>(FECHA_BASE_NEUTRA);
 
-  // Parcial / Edición en agenda lateral
   const [parcialTarget, setParcialTarget] = useState<string | null>(null);
   const [parcialMonto, setParcialMonto] = useState<string>("");
   const [editId, setEditId] = useState<string | null>(null);
@@ -573,13 +569,15 @@ export default function ControlFinancieroPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const hoy = obtenerFechaHoy();
+    const hoy = obtenerFechaCliente();
+    const mesHoy = obtenerMesCliente();
     setFechaHoy(hoy);
+    setMesActual(mesHoy);
     setDiaSeleccionado(hoy);
     setAltaFecha(hoy);
     setPostItFecha(hoy);
     setRangoHasta(hoy);
-    setRangoDesde(`${hoy.slice(0, 7)}-01`);
+    setRangoDesde(`${mesHoy}-01`);
     setAnioConsulta(hoy.slice(0, 4));
 
     try {
@@ -1024,11 +1022,7 @@ export default function ControlFinancieroPage() {
   function cambiarMes(delta: number) {
     const [yStr, mStr] = mesActual.split("-");
     const d = new Date(
-      Date.UTC(
-        Number(yStr) || new Date().getFullYear(),
-        (Number(mStr) || new Date().getMonth() + 1) - 1 + delta,
-        1
-      )
+      Date.UTC(Number(yStr) || 2000, (Number(mStr) || 1) - 1 + delta, 1)
     );
     const nuevoMes = `${d.getUTCFullYear()}-${String(
       d.getUTCMonth() + 1
@@ -1038,9 +1032,10 @@ export default function ControlFinancieroPage() {
   }
 
   function irAHoy() {
-    const hoy = obtenerFechaHoy();
+    const hoy = obtenerFechaCliente();
+    const mesHoy = obtenerMesCliente();
     setFechaHoy(hoy);
-    setMesActual(hoy.slice(0, 7));
+    setMesActual(mesHoy);
     setDiaSeleccionado(hoy);
   }
 
@@ -1403,7 +1398,9 @@ export default function ControlFinancieroPage() {
   const totalCobrosMes = datosMes.cobradoMes + datosMes.porCobrar;
   const totalPagosMes = datosMes.pagadoMes + datosMes.porPagar;
   const balanceMes = Number((totalCobrosMes - totalPagosMes).toFixed(2));
-  const nombreMesActivo = NOMBRES_MESES[Number(mesActual.slice(5, 7)) - 1];
+  const mesIdx = Number(mesActual.slice(5, 7));
+  const nombreMesActivo =
+    mesIdx >= 1 && mesIdx <= 12 ? NOMBRES_MESES[mesIdx - 1] : "Mes";
 
   return (
     <ModuloShell titulo="Control financiero" soloOperarioPermitido={false}>
@@ -1423,7 +1420,6 @@ export default function ControlFinancieroPage() {
           </div>
         )}
 
-        {/* BARRA SUPERIOR COMPACTA */}
         <section className="flex flex-wrap items-center justify-between gap-2.5 bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1531,7 +1527,6 @@ export default function ControlFinancieroPage() {
           </div>
         </section>
 
-        {/* PASO 4: TARJETAS DEL MES COMO BOTONES INTERACTIVOS + EXPLICACIÓN DE BALANCE */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <button
             type="button"
@@ -1600,7 +1595,8 @@ export default function ControlFinancieroPage() {
               {eur(balanceMes)}
             </p>
             <p className="text-[11px] text-slate-500">
-              Cobros menos gastos del mes ({balanceMes >= 0 ? "superávit" : "déficit"})
+              Cobros menos gastos del mes (
+              {balanceMes >= 0 ? "superávit" : "déficit"})
             </p>
           </button>
 
@@ -1624,7 +1620,6 @@ export default function ControlFinancieroPage() {
           </button>
         </section>
 
-        {/* CALENDARIO + AGENDA LATERAL */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           <section className="xl:col-span-8 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1638,7 +1633,6 @@ export default function ControlFinancieroPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {/* PASO 5: ACTIVAR MULTISELECCIÓN */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1700,7 +1694,6 @@ export default function ControlFinancieroPage() {
               </div>
             </div>
 
-            {/* BARRA DE TAREAS EN LOTE PARA DÍAS SELECCIONADOS */}
             {modoMultiseleccion && (
               <div className="rounded-2xl bg-indigo-50/90 border border-indigo-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
@@ -1878,9 +1871,7 @@ export default function ControlFinancieroPage() {
             </div>
           </section>
 
-          {/* AGENDA LATERAL */}
           <aside className="xl:col-span-4 space-y-3 text-xs">
-            {/* 1. DÍA SELECCIONADO */}
             <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <div>
@@ -2198,7 +2189,6 @@ export default function ControlFinancieroPage() {
               )}
             </section>
 
-            {/* PASO 6: AVISOS PAGOS COMO BOTONES DIRECTOS */}
             <section className="bg-white rounded-3xl border border-rose-200/70 shadow-xs p-4 space-y-2.5">
               <div className="flex items-center justify-between text-rose-800 font-semibold">
                 <button
@@ -2251,7 +2241,6 @@ export default function ControlFinancieroPage() {
               )}
             </section>
 
-            {/* PASO 6: AVISOS COBROS COMO BOTONES DIRECTOS */}
             <section className="bg-white rounded-3xl border border-emerald-200/70 shadow-xs p-4 space-y-2.5">
               <div className="flex items-center justify-between text-emerald-800 font-semibold">
                 <button
@@ -2304,7 +2293,6 @@ export default function ControlFinancieroPage() {
               )}
             </section>
 
-            {/* PASO 6: DETALLE SEMANAL COMO BOTÓN A CONSULTA POR RANGO */}
             <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="font-semibold text-slate-900">
@@ -2371,7 +2359,6 @@ export default function ControlFinancieroPage() {
           </aside>
         </div>
 
-        {/* MODALES AMPLIOS Y VISUALES */}
         {panel !== "NINGUNO" && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div
@@ -2407,7 +2394,6 @@ export default function ControlFinancieroPage() {
                 </button>
               </div>
 
-              {/* PASO 2: POST-IT AMPLIO */}
               {panel === "NUEVO_POSTIT" && (
                 <form onSubmit={crearPostIt} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2507,7 +2493,6 @@ export default function ControlFinancieroPage() {
                 </form>
               )}
 
-              {/* PASO 1: NUEVO MOVIMIENTO AMPLIO */}
               {panel === "NUEVO_MOVIMIENTO" && (
                 <form onSubmit={crearDesdePanel} className="space-y-4">
                   <div className="grid grid-cols-3 gap-2.5">
@@ -2834,7 +2819,6 @@ export default function ControlFinancieroPage() {
                 </form>
               )}
 
-              {/* PASO 3: CONSULTAS COMPLETAS (GASTOS, FIJOS, RECURSOS, MESES, ANUAL, RANGO) */}
               {panel === "CONSULTAS" && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-1.5">
@@ -2863,7 +2847,6 @@ export default function ControlFinancieroPage() {
                     ))}
                   </div>
 
-                  {/* BARRA DE FILTROS */}
                   <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex flex-wrap items-center gap-2">
                     <Filter className="w-3.5 h-3.5 text-slate-500" />
                     <input
@@ -2950,7 +2933,6 @@ export default function ControlFinancieroPage() {
                     </button>
                   </div>
 
-                  {/* TOTALES DEL FILTRO ACTUAL */}
                   <div className="grid grid-cols-3 gap-2.5 text-center">
                     <div className="rounded-2xl bg-emerald-50/70 p-2.5">
                       <p className="text-[10px] text-emerald-800">
