@@ -1,8 +1,9 @@
 ﻿"use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   calcularImporteVehiculo,
   CATALOGO_VEHICULOS_TARIFAS,
@@ -38,12 +39,11 @@ import {
   Check,
 } from "lucide-react";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 interface LineaInforme {
   id: string;
@@ -129,6 +129,9 @@ interface RecordatorioOficina {
   completado: boolean;
 }
 
+const STORAGE_INFORMES_KEY = "informes_diarios_cache_v1";
+const STORAGE_RECORDATORIOS_KEY = "informes_diarios_recordatorios_v1";
+
 const ESTILOS_COPIA: Record<
   TipoCopia,
   {
@@ -143,7 +146,7 @@ const ESTILOS_COPIA: Record<
 > = {
   "ORIGINAL (BLANCA)": {
     botonCorto: "Original · Blanca",
-    pillClass: "bg-white text-slate-800 border-slate-300/90",
+    pillClass: "bg-white text-stone-900 border-stone-300",
     badgeBg: "#f8fafc",
     badgeColor: "#1e293b",
     badgeBorder: "#cbd5e1",
@@ -152,7 +155,7 @@ const ESTILOS_COPIA: Record<
   },
   "COPIA CLIENTE (AMARILLA)": {
     botonCorto: "Copia cliente · Amarilla",
-    pillClass: "bg-[#F9F8F5] text-amber-950 border-[#E5E3DC]",
+    pillClass: "bg-amber-50 text-amber-950 border-amber-300",
     badgeBg: "#fef9c3",
     badgeColor: "#854d0e",
     badgeBorder: "#fde047",
@@ -161,7 +164,7 @@ const ESTILOS_COPIA: Record<
   },
   "COPIA OFICINA (ROSA)": {
     botonCorto: "Copia oficina · Rosa",
-    pillClass: "bg-[#F9F8F5] text-pink-950 border-[#E6E4DD]",
+    pillClass: "bg-pink-50 text-pink-950 border-pink-300",
     badgeBg: "#fce7f3",
     badgeColor: "#9d174d",
     badgeBorder: "#f9a8d4",
@@ -171,10 +174,10 @@ const ESTILOS_COPIA: Record<
 };
 
 const ACENTOS_CRONOLOGIA = [
-  "bg-[#F9F8F5] text-pink-900 border-[#E6E4DD]",
-  "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]",
-  "bg-violet-100/80 text-violet-900 border-violet-200/85",
-  "bg-sky-100/80 text-sky-900 border-sky-200/85",
+  "bg-pink-50 text-pink-900 border-pink-200/80",
+  "bg-amber-50 text-amber-900 border-amber-200/80",
+  "bg-indigo-50 text-indigo-900 border-indigo-200/80",
+  "bg-sky-50 text-sky-900 border-sky-200/80",
 ];
 
 function formatearHoraCorta(iso: string): string {
@@ -190,6 +193,21 @@ function parseNum(v: unknown): number {
     String(v).replace("€", "").replace(/\s+/g, "").replace(",", ".").trim()
   );
   return Number.isFinite(n) ? n : 0;
+}
+
+function exportarCsv(nombreArchivo: string, filas: string[][]) {
+  const csv = filas
+    .map((r) =>
+      r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
+    )
+    .join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreArchivo;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 interface PadFirmaProps {
@@ -235,7 +253,7 @@ function PadFirma({
     canvas.setPointerCapture(e.pointerId);
     dibujandoRef.current = true;
     const { x, y } = obtenerCoordenadas(e, canvas);
-    ctx.strokeStyle = "#0f172a";
+    ctx.strokeStyle = "#1c1917";
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -266,16 +284,16 @@ function PadFirma({
   };
 
   return (
-    <div className="bg-[#eef1f5] rounded-xl border border-slate-300/80 p-3.5 space-y-2.5 text-xs">
+    <div className="bg-[#FAF9F6] rounded-2xl border border-stone-200/80 p-3.5 space-y-2.5 text-xs">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-          <PenTool className="w-3.5 h-3.5 text-pink-700" />
+        <span className="inline-flex items-center gap-1.5 font-semibold text-stone-800">
+          <PenTool className="w-3.5 h-3.5 text-indigo-600" />
           {titulo}
         </span>
         <button
           type="button"
           onClick={onLimpiar}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-800 border border-slate-300/80 text-[11px] font-medium cursor-pointer"
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-800 border border-stone-200/80 text-[11px] font-medium cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
           Borrar firma
@@ -283,7 +301,7 @@ function PadFirma({
       </div>
 
       <div className="space-y-1">
-        <label className="text-[11px] font-medium text-slate-600">
+        <label className="text-[11px] font-medium text-stone-500">
           Nombre o responsable de obra que firma
         </label>
         <input
@@ -291,11 +309,11 @@ function PadFirma({
           placeholder="Ej. Encargado de obra / Responsable cliente"
           value={firmadoPor}
           onChange={(e) => setFirmadoPor(e.target.value)}
-          className="w-full px-3 py-1.5 bg-white border border-slate-300/80 rounded-lg text-slate-800 focus:outline-none focus:border-pink-400"
+          className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         />
       </div>
 
-      <div className="relative bg-white rounded-xl border border-dashed border-slate-300 overflow-hidden">
+      <div className="relative bg-white rounded-2xl border border-dashed border-stone-300 overflow-hidden">
         <canvas
           ref={canvasRef}
           width={560}
@@ -308,7 +326,7 @@ function PadFirma({
           className="w-full h-32 block cursor-crosshair"
         />
         {!tieneTrazo && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-slate-400">
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-stone-400">
             Firma aquí con el dedo o el ratón
           </span>
         )}
@@ -316,6 +334,88 @@ function PadFirma({
     </div>
   );
 }
+
+const INFORMES_INICIALES: InformeDiario[] = [
+  {
+    id: "1",
+    numero: "900001",
+    origen: "digital_app",
+    creadoEn: "2026-03-04T08:15:00.000Z",
+    obra: "Excavación y Rebaje Solar Son Vida",
+    cliente: "Promociones Palma XXI S.L.",
+    operario: "Fran (OP.01)",
+    vehiculo: "3955MVC",
+    lineas: [
+      { id: "l1", concepto: "24 balas de material", cantidad: 24 },
+      { id: "l2", concepto: "2 viajes de tierras con bañera", cantidad: 2 },
+    ],
+    fecha: "2026-03-04",
+    horas: 8,
+    estado: "pendiente",
+    historial: [
+      {
+        id: "h1",
+        fechaHora: "04/03/2026 09:15",
+        actor: "operario",
+        accion: "Creado informe 900001 (Digital App)",
+      },
+    ],
+  },
+  {
+    id: "2",
+    numero: "900002",
+    origen: "digital_app",
+    creadoEn: "2026-03-04T16:40:00.000Z",
+    obra: "Transporte Áridos Variante Inca",
+    cliente: "Construcciones de Carreteras S.A.",
+    operario: "Pedro Chofer (OP.13)",
+    vehiculo: "8205LVX",
+    lineas: [
+      { id: "l3", concepto: "Transporte de áridos y excavación", cantidad: 7 },
+    ],
+    fecha: "2026-03-04",
+    horas: 7,
+    estado: "revisado",
+    historial: [
+      {
+        id: "h2a",
+        fechaHora: "04/03/2026 17:40",
+        actor: "direccion",
+        accion: 'Estado cambiado a "REVISADO"',
+      },
+      {
+        id: "h2b",
+        fechaHora: "04/03/2026 17:40",
+        actor: "operario",
+        accion: "Creado informe 900002 (Digital App)",
+      },
+    ],
+  },
+  {
+    id: "3",
+    numero: "Nº010424",
+    origen: "talonario_bloc",
+    creadoEn: "2026-03-03T14:20:00.000Z",
+    obra: "COD.24 · ALGAIDA",
+    cliente: "CLI.08 · HYDROBAL - INGENIATECH",
+    operario: "Juan Fernandez (OP.03)",
+    vehiculo: "3955MVC",
+    lineas: [
+      { id: "l4", concepto: "24 balas escaneadas de talonario en bloc", cantidad: 24 },
+    ],
+    fecha: "2026-03-03",
+    horas: 6,
+    estado: "facturado",
+    historial: [
+      {
+        id: "h3",
+        fechaHora: "03/03/2026 15:20",
+        actor: "direccion",
+        accion: 'Estado cambiado a "FACTURADO"',
+      },
+    ],
+  },
+];
 
 export default function InformesDiariosPage() {
   const obrasOficiales = [
@@ -370,88 +470,7 @@ export default function InformesDiariosPage() {
 
   const [rolActual, setRolActual] = useState<RolActual>("direccion");
   const [verPrecios, setVerPrecios] = useState<boolean>(true);
-
-  const [informes, setInformes] = useState<InformeDiario[]>([
-    {
-      id: "1",
-      numero: "900001",
-      origen: "digital_app",
-      creadoEn: "2026-03-04T08:15:00.000Z",
-      obra: "Excavación y Rebaje Solar Son Vida",
-      cliente: "Promociones Palma XXI S.L.",
-      operario: "Fran (OP.01)",
-      vehiculo: "3955MVC",
-      lineas: [
-        { id: "l1", concepto: "24 balas de material", cantidad: 24 },
-        { id: "l2", concepto: "2 viajes de tierras con bañera", cantidad: 2 },
-      ],
-      fecha: "2026-03-04",
-      horas: 8,
-      estado: "pendiente",
-      historial: [
-        {
-          id: "h1",
-          fechaHora: "04/03/2026 09:15",
-          actor: "operario",
-          accion: "Creado informe 900001 (Digital App)",
-        },
-      ],
-    },
-    {
-      id: "2",
-      numero: "900002",
-      origen: "digital_app",
-      creadoEn: "2026-03-04T16:40:00.000Z",
-      obra: "Transporte Áridos Variante Inca",
-      cliente: "Construcciones de Carreteras S.A.",
-      operario: "Pedro Chofer (OP.13)",
-      vehiculo: "8205LVX",
-      lineas: [
-        { id: "l3", concepto: "Transporte de áridos y excavación", cantidad: 7 },
-      ],
-      fecha: "2026-03-04",
-      horas: 7,
-      estado: "revisado",
-      historial: [
-        {
-          id: "h2a",
-          fechaHora: "04/03/2026 17:40",
-          actor: "direccion",
-          accion: 'Estado cambiado a "REVISADO"',
-        },
-        {
-          id: "h2b",
-          fechaHora: "04/03/2026 17:40",
-          actor: "operario",
-          accion: "Creado informe 900002 (Digital App)",
-        },
-      ],
-    },
-    {
-      id: "3",
-      numero: "Nº010424",
-      origen: "talonario_bloc",
-      creadoEn: "2026-03-03T14:20:00.000Z",
-      obra: "COD.24 · ALGAIDA",
-      cliente: "CLI.08 · HYDROBAL - INGENIATECH",
-      operario: "Juan Fernandez (OP.03)",
-      vehiculo: "3955MVC",
-      lineas: [
-        { id: "l4", concepto: "24 balas escaneadas de talonario en bloc", cantidad: 24 },
-      ],
-      fecha: "2026-03-03",
-      horas: 6,
-      estado: "facturado",
-      historial: [
-        {
-          id: "h3",
-          fechaHora: "03/03/2026 15:20",
-          actor: "direccion",
-          accion: 'Estado cambiado a "FACTURADO"',
-        },
-      ],
-    },
-  ]);
+  const [informes, setInformes] = useState<InformeDiario[]>(INFORMES_INICIALES);
 
   const [facturas, setFacturas] = useState<FacturaGenerada[]>([]);
   const [documentosGenerados, setDocumentosGenerados] = useState<DocumentoGenerado[]>([]);
@@ -489,7 +508,7 @@ export default function InformesDiariosPage() {
   const [clienteForm, setClienteForm] = useState(obrasOficiales[0].cliente);
   const [operarioForm, setOperarioForm] = useState(operariosDisponibles[0]);
   const [vehiculoForm, setVehiculoForm] = useState(vehiculosDisponibles[0]);
-  const [fechaForm, setFechaForm] = useState("");
+  const [fechaForm, setFechaForm] = useState("2026-12-23");
   const [horasForm, setHorasForm] = useState("");
   const [conMartilloForm, setConMartilloForm] = useState<boolean>(false);
   const [precioHoraForm, setPrecioHoraForm] = useState<string>("");
@@ -520,17 +539,35 @@ export default function InformesDiariosPage() {
     setFechaForm(`${yyyy}-${mm}-${dd}`);
     setVerPrecios(puedeVerPrecios());
     try {
-      const saved = window.localStorage.getItem("informes_diarios_recordatorios_v1");
-      if (saved) {
-        const parsed = JSON.parse(saved) as RecordatorioOficina[];
+      const savedRec = window.localStorage.getItem(STORAGE_RECORDATORIOS_KEY);
+      if (savedRec) {
+        const parsed = JSON.parse(savedRec) as RecordatorioOficina[];
         if (Array.isArray(parsed) && parsed.length > 0) {
           setRecordatorios(parsed);
+        }
+      }
+      const savedInf = window.localStorage.getItem(STORAGE_INFORMES_KEY);
+      if (savedInf) {
+        const parsedInf = JSON.parse(savedInf) as InformeDiario[];
+        if (Array.isArray(parsedInf) && parsedInf.length > 0) {
+          setInformes(parsedInf);
         }
       }
     } catch {
       // Ignorar errores de almacenamiento local
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_INFORMES_KEY,
+        JSON.stringify(informes.slice(0, 50))
+      );
+    } catch {
+      // Ignorar errores de cuota
+    }
+  }, [informes]);
 
   useEffect(() => {
     const calc = calcularImporteVehiculo({
@@ -541,12 +578,12 @@ export default function InformesDiariosPage() {
     if (calc.tarifaAplicada > 0) {
       setPrecioHoraForm(String(calc.tarifaAplicada));
     }
-  }, [vehiculoForm, conMartilloForm]);
+  }, [vehiculoForm, conMartilloForm, horasForm]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        "informes_diarios_recordatorios_v1",
+        STORAGE_RECORDATORIOS_KEY,
         JSON.stringify(recordatorios)
       );
     } catch {
@@ -653,7 +690,7 @@ export default function InformesDiariosPage() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [vehiculosDisponibles]);
 
   useEffect(() => {
     if (rolActual === "operario") {
@@ -1474,13 +1511,44 @@ export default function InformesDiariosPage() {
   const totalTalonarioBloc = informes.filter((i) => i.origen === "talonario_bloc").length;
   const estiloCopiaActual = ESTILOS_COPIA[copiaActiva];
 
+  function descargarListadoCsv() {
+    exportarCsv("informes-diarios.csv", [
+      [
+        "Número",
+        "Origen",
+        "Fecha",
+        "Obra",
+        "Cliente",
+        "Operario",
+        "Vehículo",
+        "Horas",
+        "Estado",
+        "Conceptos",
+      ],
+      ...informesFiltrados.map((i) => [
+        i.numero,
+        i.origen === "digital_app" ? "Digital App" : "Bloc físico",
+        i.fecha,
+        i.obra || "Sin obra",
+        i.cliente,
+        i.operario,
+        i.vehiculo,
+        String(i.horas),
+        i.estado,
+        i.lineas.map((l) => `${l.concepto} (${l.cantidad})`).join(" | "),
+      ]),
+    ]);
+  }
+
   return (
     <ModuloShell
       titulo="Informes diarios"
       descripcion="Cronología de informes digitales (9...) y talonarios de bloc (01...), escáner por cámara, 3 copias y firma."
       soloOperarioPermitido={true}
     >
-      <div className="bg-[#e8ecf1] rounded-xl p-4 sm:p-6 text-slate-800">
+      <div
+        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800`}
+      >
         <div className="max-w-7xl mx-auto space-y-5">
           {informeSeleccionado ? (
             <div className="space-y-5 max-w-3xl mx-auto">
@@ -1488,15 +1556,15 @@ export default function InformesDiariosPage() {
                 <button
                   type="button"
                   onClick={() => setInformeSeleccionado(null)}
-                  className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 hover:text-slate-950 bg-[#f6f8fa] px-3.5 py-2 rounded-xl border border-slate-300/75 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 hover:text-stone-950 bg-white px-4 py-2 rounded-full border border-stone-200/80 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Volver al listado
                 </button>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1 bg-[#f6f8fa] p-1 rounded-xl border border-slate-300/80 text-[11px]">
-                    <Copy className="w-3.5 h-3.5 text-slate-500 ml-1.5" />
+                  <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-stone-200/80 text-[11px]">
+                    <Copy className="w-3.5 h-3.5 text-stone-400 ml-2" />
                     {(
                       [
                         "ORIGINAL (BLANCA)",
@@ -1508,10 +1576,10 @@ export default function InformesDiariosPage() {
                         key={copia}
                         type="button"
                         onClick={() => setCopiaActiva(copia)}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors border cursor-pointer ${
+                        className={`px-3 py-1 rounded-full font-medium transition-colors border cursor-pointer ${
                           copiaActiva === copia
                             ? ESTILOS_COPIA[copia].pillClass
-                            : "text-slate-600 hover:text-slate-900 border-transparent"
+                            : "text-stone-600 hover:text-stone-900 border-transparent"
                         }`}
                       >
                         {ESTILOS_COPIA[copia].botonCorto}
@@ -1522,7 +1590,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => void handleDescargarPDFReal(copiaActiva)}
-                    className="inline-flex items-center gap-2 bg-emerald-100/90 hover:bg-emerald-200/85 text-emerald-950 border border-emerald-300/80 text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 text-xs font-medium px-4 py-2 rounded-full transition-colors cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     Descargar PDF
@@ -1538,7 +1606,7 @@ export default function InformesDiariosPage() {
                           informeSeleccionado.numero
                         )
                       }
-                      className="inline-flex items-center gap-1.5 bg-rose-100/90 hover:bg-rose-200/85 text-rose-950 border border-rose-300/85 text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200/80 text-xs font-medium px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                       Borrar
@@ -1547,11 +1615,11 @@ export default function InformesDiariosPage() {
                 </div>
               </div>
 
-              <div className="bg-[#f6f8fa] rounded-xl border border-slate-300/75 p-4 space-y-3 text-xs">
+              <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-4 sm:p-5 space-y-3 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-stone-800">
                     Estado actual:{" "}
-                    <span className="uppercase px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-900">
+                    <span className="uppercase px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900">
                       {informeSeleccionado.estado}
                     </span>
                   </span>
@@ -1566,10 +1634,10 @@ export default function InformesDiariosPage() {
                             onClick={() =>
                               void handleCambiarEstadoInforme(informeSeleccionado, st)
                             }
-                            className={`px-2.5 py-1 rounded-lg font-medium border cursor-pointer capitalize ${
+                            className={`px-3 py-1 rounded-full font-medium border cursor-pointer capitalize ${
                               informeSeleccionado.estado === st
-                                ? "bg-[#F9F8F5] text-pink-950 border-[#E6E4DD]"
-                                : "bg-white text-slate-600 border-slate-300/80 hover:text-slate-900"
+                                ? "bg-stone-900 text-white border-stone-900"
+                                : "bg-[#FAF9F6] text-stone-600 border-stone-200/80 hover:text-stone-900"
                             }`}
                           >
                             {st}
@@ -1582,23 +1650,23 @@ export default function InformesDiariosPage() {
 
                 {informeSeleccionado.historial &&
                   informeSeleccionado.historial.length > 0 && (
-                    <div className="border-t border-slate-200/80 pt-2.5 space-y-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <div className="border-t border-stone-100 pt-2.5 space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                         Historial del informe
                       </p>
-                      <ul className="space-y-1 text-[11px] text-slate-600">
+                      <ul className="space-y-1 text-[11px] text-stone-600">
                         {informeSeleccionado.historial.map((ev) => (
                           <li
                             key={ev.id}
                             className="flex items-center justify-between gap-2"
                           >
                             <span>
-                              <strong className="capitalize text-slate-800">
+                              <strong className="capitalize text-stone-800">
                                 {ev.actor}:
                               </strong>{" "}
                               {ev.accion}
                             </span>
-                            <span className="text-slate-400 shrink-0">
+                            <span className="text-stone-400 shrink-0">
                               {ev.fechaHora}
                             </span>
                           </li>
@@ -1608,8 +1676,8 @@ export default function InformesDiariosPage() {
                   )}
               </div>
 
-              <div className="bg-[#f6f8fa] rounded-xl border border-slate-300/75 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 text-slate-700 font-medium">
+              <div className="bg-white/95 rounded-full border border-stone-200/75 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-stone-700 font-medium">
                   <Send className="w-4 h-4 text-emerald-700" />
                   <span>Enviar informe al momento:</span>
                 </div>
@@ -1617,7 +1685,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => handleEnviarWhatsApp(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100/90 hover:bg-emerald-200/85 text-emerald-950 border border-emerald-300/80 font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 font-medium cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     WhatsApp
@@ -1625,7 +1693,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => handleEnviarCorreo(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F9F8F5] hover:bg-amber-200/85 text-amber-950 border border-[#E5E3DC] font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 font-medium cursor-pointer"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     Correo
@@ -1633,7 +1701,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => void handleCompartirMomento(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F9F8F5] hover:bg-pink-200/85 text-pink-950 border border-[#E6E4DD] font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200/80 font-medium cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     Compartir
@@ -1642,13 +1710,13 @@ export default function InformesDiariosPage() {
               </div>
 
               {informeSeleccionado.origen === "digital_app" && (
-                <div className="bg-[#f6f8fa] rounded-xl border border-slate-300/75 p-4 space-y-3">
+                <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800">
+                    <span className="text-xs font-semibold text-stone-800">
                       Firma digital en las 3 copias (Original blanca, Amarilla y Rosa)
                     </span>
                     {informeSeleccionado.firma && (
-                      <span className="text-[11px] text-emerald-800 bg-emerald-100/80 border border-emerald-200/80 px-2.5 py-0.5 rounded-lg font-medium">
+                      <span className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full font-medium">
                         Firmado · {informeSeleccionado.firma.firmadoPor}
                       </span>
                     )}
@@ -1670,7 +1738,7 @@ export default function InformesDiariosPage() {
                     <button
                       type="button"
                       onClick={() => void handleGuardarFirmaEnDetalle()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F9F8F5] hover:bg-pink-200/85 text-pink-950 border border-[#E6E4DD] text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium cursor-pointer"
                     >
                       <PenTool className="w-3.5 h-3.5" />
                       Aplicar firma a las 3 copias
@@ -1685,10 +1753,9 @@ export default function InformesDiariosPage() {
                   backgroundColor: estiloCopiaActual.hojaBg,
                   color: "#1f2937",
                   padding: "48px",
-                  borderRadius: "20px",
+                  borderRadius: "24px",
                   border: "1px solid #e5e7eb",
                   fontFamily: "system-ui, -apple-system, sans-serif",
-                  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.05)",
                 }}
                 className="space-y-8"
               >
@@ -2039,31 +2106,29 @@ export default function InformesDiariosPage() {
             </div>
           ) : (
             <div className="space-y-5">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#f4f6f9]/90 px-5 py-4 rounded-xl border border-slate-300/70">
+              {/* Cabecera de acción, rol y nuevo informe */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/95 px-5 py-4 rounded-[28px] border border-stone-200/75">
                 <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-stone-400">
                     INFORMES DIARIOS · {totalDigitalApp} DIGITAL APP (9...) · {totalTalonarioBloc}{" "}
                     BLOC FÍSICO
                   </p>
-                  <h1 className="text-xl font-semibold text-slate-800 tracking-tight mt-0.5">
-                    Informes Diarios
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-stone-500 mt-0.5">
                     {rolActual === "operario"
                       ? "Vista operario: creación digital con numeración automática, firma y borrado de partes no facturados."
                       : "Vista dirección: numeración digital en app, número manual en bloc físico, estados, historial, resumen y conversión."}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-xs">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
                     <button
                       type="button"
                       onClick={() => setRolActual("operario")}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
                         rolActual === "operario"
-                          ? "bg-white text-slate-800 border border-slate-300/70"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       <UserCheck className="w-3.5 h-3.5" />
@@ -2072,10 +2137,10 @@ export default function InformesDiariosPage() {
                     <button
                       type="button"
                       onClick={() => setRolActual("direccion")}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
                         rolActual === "direccion"
-                          ? "bg-[#F9F8F5] text-pink-950 border border-[#E6E4DD]"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
@@ -2088,21 +2153,30 @@ export default function InformesDiariosPage() {
                       <button
                         type="button"
                         onClick={() => prepararConversionSeleccionados("albaran")}
-                        className="inline-flex items-center gap-2 bg-[#F9F8F5] hover:bg-amber-200/80 text-amber-950 border border-[#E5E3DC] font-medium text-xs px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                       >
-                        <BookOpen className="w-4 h-4" />
+                        <BookOpen className="w-3.5 h-3.5" />
                         Pasar a albarán ({seleccionadosFactura.length})
                       </button>
                       <button
                         type="button"
                         onClick={() => prepararConversionSeleccionados("factura")}
-                        className="inline-flex items-center gap-2 bg-violet-100/90 hover:bg-violet-200/80 text-violet-950 border border-violet-300/80 font-medium text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                       >
-                        <Euro className="w-4 h-4" />
-                        Facturar seleccionados ({seleccionadosFactura.length})
+                        <Euro className="w-3.5 h-3.5" />
+                        Facturar ({seleccionadosFactura.length})
                       </button>
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={descargarListadoCsv}
+                    className="inline-flex items-center gap-1.5 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-stone-500" />
+                    CSV
+                  </button>
 
                   <button
                     type="button"
@@ -2111,7 +2185,7 @@ export default function InformesDiariosPage() {
                       setAnomaliasConfirmadas(false);
                       setIsModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-2 bg-emerald-100/90 hover:bg-emerald-200/85 text-emerald-950 border border-emerald-300/80 font-medium text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2 rounded-full transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     Nuevo informe diario
@@ -2121,54 +2195,50 @@ export default function InformesDiariosPage() {
 
               {rolActual === "direccion" && (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-7 bg-[#f6f8fa] rounded-xl border border-slate-300/75 p-4 space-y-3">
+                  <div className="lg:col-span-7 bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
                     <div className="flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-violet-700" />
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                      <BarChart3 className="w-4 h-4 text-indigo-600" />
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
                         Resumen automático para dirección
                       </h2>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
-                        <p className="text-[10px] text-slate-500 font-medium">Pendientes</p>
-                        <p className="text-base font-bold text-[#4A4842] mt-0.5">
+                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
+                        <p className="text-[11px] text-stone-400">Pendientes</p>
+                        <p className="text-base font-semibold text-amber-800 mt-0.5">
                           {resumenDireccion.pendientesCount}
                         </p>
                       </div>
-                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
-                        <p className="text-[10px] text-slate-500 font-medium">Revisados</p>
-                        <p className="text-base font-bold text-sky-900 mt-0.5">
+                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
+                        <p className="text-[11px] text-stone-400">Revisados</p>
+                        <p className="text-base font-semibold text-sky-800 mt-0.5">
                           {resumenDireccion.revisadosCount}
                         </p>
                       </div>
-                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
-                        <p className="text-[10px] text-slate-500 font-medium">
-                          Horas sin facturar
-                        </p>
-                        <p className="text-base font-bold text-slate-800 mt-0.5">
+                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
+                        <p className="text-[11px] text-stone-400">Horas sin facturar</p>
+                        <p className="text-base font-semibold text-stone-900 mt-0.5">
                           {resumenDireccion.horasSinFacturar}h
                         </p>
                       </div>
-                      <div className="bg-[#eef1f5] rounded-xl p-3 border border-slate-200/80">
-                        <p className="text-[10px] text-slate-500 font-medium">
-                          App sin firma
-                        </p>
-                        <p className="text-base font-bold text-rose-900 mt-0.5">
+                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
+                        <p className="text-[11px] text-stone-400">App sin firma</p>
+                        <p className="text-base font-semibold text-rose-800 mt-0.5">
                           {resumenDireccion.sinFirmaApp}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-5 bg-[#f6f8fa] rounded-xl border border-slate-300/75 p-4 space-y-2.5 text-xs">
+                  <div className="lg:col-span-5 bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <StickyNote className="w-4 h-4 text-[#4A4842]" />
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                        <StickyNote className="w-4 h-4 text-amber-700" />
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
                           Notas y recordatorios de oficina
                         </h2>
                       </div>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[11px] text-stone-400">
                         {recordatorios.filter((r) => !r.completado).length} activos
                       </span>
                     </div>
@@ -2179,11 +2249,11 @@ export default function InformesDiariosPage() {
                         placeholder="Añadir nota o recordatorio..."
                         value={nuevoRecordatorioTexto}
                         onChange={(e) => setNuevoRecordatorioTexto(e.target.value)}
-                        className="flex-1 px-3 py-1.5 bg-[#eef1f5] border border-slate-300/80 rounded-lg text-slate-800 focus:outline-none focus:bg-white focus:border-amber-400"
+                        className="flex-1 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                       />
                       <button
                         type="submit"
-                        className="px-3 py-1.5 rounded-lg bg-[#F9F8F5] hover:bg-amber-200 text-amber-950 border border-[#E5E3DC] font-semibold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-medium cursor-pointer"
                       >
                         Añadir
                       </button>
@@ -2193,7 +2263,7 @@ export default function InformesDiariosPage() {
                       {recordatorios.map((rec) => (
                         <li
                           key={rec.id}
-                          className="flex items-center justify-between gap-2 bg-[#eef1f5]/80 px-2.5 py-1.5 rounded-lg border border-slate-200/70"
+                          className="flex items-center justify-between gap-2 bg-[#FAF9F6] px-3 py-1.5 rounded-2xl border border-stone-200/70"
                         >
                           <button
                             type="button"
@@ -2204,7 +2274,7 @@ export default function InformesDiariosPage() {
                               className={`w-4 h-4 rounded flex items-center justify-center border ${
                                 rec.completado
                                   ? "bg-emerald-600 border-emerald-600 text-white"
-                                  : "bg-white border-slate-300"
+                                  : "bg-white border-stone-300"
                               }`}
                             >
                               {rec.completado && <Check className="w-3 h-3" />}
@@ -2212,8 +2282,8 @@ export default function InformesDiariosPage() {
                             <span
                               className={
                                 rec.completado
-                                  ? "line-through text-slate-400"
-                                  : "text-slate-700"
+                                  ? "line-through text-stone-400"
+                                  : "text-stone-700"
                               }
                             >
                               {rec.texto}
@@ -2222,7 +2292,7 @@ export default function InformesDiariosPage() {
                           <button
                             type="button"
                             onClick={() => borrarRecordatorio(rec.id)}
-                            className="text-slate-400 hover:text-rose-700 cursor-pointer"
+                            className="text-stone-400 hover:text-rose-700 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -2233,21 +2303,22 @@ export default function InformesDiariosPage() {
                 </section>
               )}
 
-              <section className="bg-[#f6f8fa] rounded-xl border border-slate-300/75 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              {/* Cronología de informes digitales */}
+              <section className="bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <History className="w-4 h-4 text-pink-700" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    <History className="w-4 h-4 text-indigo-600" />
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
                       Cronología de informes digitales (App · Serie 9...)
                     </h2>
                   </div>
-                  <span className="text-[11px] font-mono bg-[#F9F8F5] text-amber-950 border border-[#E5E3DC] px-2.5 py-0.5 rounded-md font-semibold">
+                  <span className="text-[11px] font-mono bg-[#FAF9F6] text-stone-800 border border-stone-200/80 px-3 py-0.5 rounded-full font-semibold">
                     Próximo Nº App: {siguienteNumeroApp()}
                   </span>
                 </div>
 
                 {cronologiaDigitalApp.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-2">
+                  <p className="text-xs text-stone-400 py-2">
                     Aún no hay informes digitales registrados en la app.
                   </p>
                 ) : (
@@ -2260,22 +2331,22 @@ export default function InformesDiariosPage() {
                           key={item.id}
                           type="button"
                           onClick={() => setInformeSeleccionado(item)}
-                          className="min-w-[235px] text-left bg-[#eef1f5]/90 hover:bg-white rounded-xl border border-slate-300/75 p-3 transition-colors shrink-0 cursor-pointer space-y-1.5"
+                          className="min-w-[235px] text-left bg-[#FAF9F6] hover:bg-white rounded-2xl border border-stone-200/80 p-3.5 transition-colors shrink-0 cursor-pointer space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-[10px] font-mono font-semibold border px-2 py-0.5 rounded ${colorTag}`}
+                              className={`text-[10px] font-mono font-semibold border px-2 py-0.5 rounded-full ${colorTag}`}
                             >
                               #{idx + 1} · {item.numero}
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-stone-400">
                               {item.fecha} · {formatearHoraCorta(item.creadoEn)}
                             </span>
                           </div>
-                          <p className="font-semibold text-slate-800 truncate">
+                          <p className="font-semibold text-stone-900 truncate">
                             {item.obra || "Sin obra"}
                           </p>
-                          <p className="text-[11px] text-slate-500 truncate">
+                          <p className="text-[11px] text-stone-500 truncate">
                             {item.operario || "Sin operario"} · {item.vehiculo || "Sin vehículo"}
                           </p>
                           {item.firma && (
@@ -2290,27 +2361,28 @@ export default function InformesDiariosPage() {
                 )}
               </section>
 
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#f6f8fa] p-3.5 rounded-xl border border-slate-300/70">
+              {/* Buscador y filtros */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/95 p-4 rounded-[28px] border border-stone-200/75">
                 <div className="relative w-full max-w-md">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Buscar por cliente, obra, operario, vehículo o número..."
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    className="w-full pl-9 pr-4 py-1.5 text-xs bg-[#eef1f5] border border-slate-300/80 rounded-xl text-slate-800 focus:outline-none focus:border-pink-400 focus:bg-white transition-colors"
+                    className="w-full pl-9 pr-4 py-2 text-xs bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors"
                   />
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-[11px]">
+                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setFiltroOrigen("todos")}
-                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                      className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "todos"
-                          ? "bg-white text-slate-800 border border-slate-300/70"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       Todos ({informes.length})
@@ -2318,10 +2390,10 @@ export default function InformesDiariosPage() {
                     <button
                       type="button"
                       onClick={() => setFiltroOrigen("digital_app")}
-                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                      className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "digital_app"
-                          ? "bg-[#F9F8F5] text-pink-950 border border-[#E6E4DD]"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       App 9... ({totalDigitalApp})
@@ -2329,27 +2401,27 @@ export default function InformesDiariosPage() {
                     <button
                       type="button"
                       onClick={() => setFiltroOrigen("talonario_bloc")}
-                      className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                      className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "talonario_bloc"
-                          ? "bg-[#F9F8F5] text-amber-950 border border-[#E5E3DC]"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       Bloc físico ({totalTalonarioBloc})
                     </button>
                   </div>
 
-                  <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 text-[11px]">
+                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-[11px]">
                     {(["todos", "pendiente", "revisado", "facturado"] as const).map(
                       (est) => (
                         <button
                           key={est}
                           type="button"
                           onClick={() => setFiltroEstado(est)}
-                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer capitalize ${
+                          className={`px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer capitalize ${
                             filtroEstado === est
-                              ? "bg-white text-slate-800 border border-slate-300/70"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? "bg-stone-900 text-white"
+                              : "text-stone-600 hover:text-stone-900"
                           }`}
                         >
                           {est}
@@ -2360,16 +2432,17 @@ export default function InformesDiariosPage() {
                 </div>
               </div>
 
+              {/* Grid de informes */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {informesFiltrados.map((inf) => {
                   const estaSeleccionado = seleccionadosFactura.includes(inf.id);
                   const esApp = inf.origen === "digital_app";
                   const estiloEstado =
                     inf.estado === "facturado"
-                      ? "bg-emerald-100/75 text-emerald-800 border-emerald-200/80"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200/80"
                       : inf.estado === "revisado"
-                      ? "bg-sky-100/80 text-sky-900 border-sky-200/80"
-                      : "bg-[#F9F8F5] text-[#4A4842] border-[#E5E3DC]";
+                      ? "bg-sky-50 text-sky-800 border-sky-200/80"
+                      : "bg-amber-50 text-amber-900 border-amber-200/80";
 
                   const conceptosTexto = inf.lineas
                     .map((l) => l.concepto?.trim())
@@ -2379,10 +2452,10 @@ export default function InformesDiariosPage() {
                   return (
                     <div
                       key={inf.id}
-                      className={`bg-[#f6f8fa] rounded-xl border p-5 space-y-3.5 transition-colors relative ${
+                      className={`bg-white/95 rounded-[28px] border p-5 space-y-3.5 transition-colors hover:bg-[#FAF9F6] ${
                         estaSeleccionado
-                          ? "border-violet-400 ring-1 ring-violet-400/70"
-                          : "border-slate-300/75 hover:border-[#E6E4DD]"
+                          ? "border-indigo-400 ring-2 ring-indigo-500/20"
+                          : "border-stone-200/75"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -2396,10 +2469,10 @@ export default function InformesDiariosPage() {
                                   e.stopPropagation();
                                   toggleSeleccionInforme(inf.id);
                                 }}
-                                className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                                className="text-stone-400 hover:text-stone-900 cursor-pointer"
                               >
                                 {estaSeleccionado ? (
-                                  <CheckSquare className="w-5 h-5 text-violet-700" />
+                                  <CheckSquare className="w-5 h-5 text-indigo-600" />
                                 ) : (
                                   <Square className="w-5 h-5" />
                                 )}
@@ -2408,15 +2481,15 @@ export default function InformesDiariosPage() {
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`text-[11px] font-mono font-semibold border px-2 py-0.5 rounded-md ${
+                                className={`text-[11px] font-mono font-semibold border px-2.5 py-0.5 rounded-full ${
                                   esApp
-                                    ? "bg-[#F9F8F5] text-pink-950 border-[#E6E4DD]"
-                                    : "bg-[#F9F8F5] text-amber-950 border-[#E5E3DC]"
+                                    ? "bg-indigo-50/80 text-indigo-900 border-indigo-200/70"
+                                    : "bg-amber-50/80 text-amber-950 border-amber-200/70"
                                 }`}
                               >
                                 {inf.numero}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-[#eef1f5] border border-slate-300/70 px-2 py-0.5 rounded-md">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-600 bg-[#FAF9F6] border border-stone-200/80 px-2 py-0.5 rounded-full">
                                 {esApp ? (
                                   <>
                                     <Smartphone className="w-3 h-3" />
@@ -2432,14 +2505,14 @@ export default function InformesDiariosPage() {
                             </div>
                             <h3
                               onClick={() => setInformeSeleccionado(inf)}
-                              className="text-sm font-semibold text-slate-800 mt-1.5 hover:text-pink-900 cursor-pointer transition-colors"
+                              className="text-sm font-semibold text-stone-900 mt-1.5 hover:text-indigo-700 cursor-pointer transition-colors"
                             >
                               {inf.cliente || "Sin cliente asignado"}
                             </h3>
                           </div>
                         </div>
                         <span
-                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-medium uppercase tracking-wider border ${estiloEstado}`}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider border ${estiloEstado}`}
                         >
                           {inf.estado}
                         </span>
@@ -2447,22 +2520,22 @@ export default function InformesDiariosPage() {
 
                       <div
                         onClick={() => setInformeSeleccionado(inf)}
-                        className="space-y-1.5 text-xs text-slate-600 cursor-pointer"
+                        className="space-y-1 text-xs text-stone-600 cursor-pointer"
                       >
-                        <p className="font-medium text-slate-800 truncate">
-                          <span className="text-slate-400">Obra:</span>{" "}
+                        <p className="font-medium text-stone-800 truncate">
+                          <span className="text-stone-400">Obra:</span>{" "}
                           {inf.obra || "Sin obra"}
                         </p>
-                        <p className="text-slate-500">
-                          <span className="text-slate-400">Operario:</span>{" "}
+                        <p className="text-stone-500">
+                          <span className="text-stone-400">Operario:</span>{" "}
                           {inf.operario || "Sin especificar"}
                         </p>
-                        <p className="text-slate-500">
-                          <span className="text-slate-400">Vehículo:</span>{" "}
+                        <p className="text-stone-500">
+                          <span className="text-stone-400">Vehículo:</span>{" "}
                           {inf.vehiculo || "Sin especificar"}
                         </p>
-                        <p className="text-slate-500 italic truncate">
-                          <span className="text-slate-400 not-italic">Conceptos:</span>{" "}
+                        <p className="text-stone-500 italic truncate">
+                          <span className="text-stone-400 not-italic">Conceptos:</span>{" "}
                           {conceptosTexto || "Sin concepto detallado"}
                         </p>
                       </div>
@@ -2473,7 +2546,7 @@ export default function InformesDiariosPage() {
                             <button
                               type="button"
                               onClick={() => void handleCambiarEstadoInforme(inf, "revisado")}
-                              className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 border border-sky-200/80 cursor-pointer"
+                              className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200/80 cursor-pointer"
                             >
                               Marcar revisado
                             </button>
@@ -2481,20 +2554,20 @@ export default function InformesDiariosPage() {
                           <button
                             type="button"
                             onClick={() => void handleCambiarEstadoInforme(inf, "facturado")}
-                            className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 cursor-pointer"
+                            className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 cursor-pointer"
                           >
                             Marcar facturado
                           </button>
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between pt-3 border-t border-slate-200/80 text-xs">
-                        <span className="text-slate-500">
+                      <div className="flex items-center justify-between pt-3 border-t border-stone-100 text-xs">
+                        <span className="text-stone-500">
                           {inf.fecha} · {inf.horas}h
                         </span>
                         <div className="flex items-center gap-1.5">
                           {inf.firma && (
-                            <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded">
+                            <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
                               Firmado
                             </span>
                           )}
@@ -2502,7 +2575,7 @@ export default function InformesDiariosPage() {
                             type="button"
                             onClick={() => handleEnviarWhatsApp(inf)}
                             title="Enviar por WhatsApp"
-                            className="p-1.5 rounded-lg bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 cursor-pointer"
+                            className="p-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 cursor-pointer"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                           </button>
@@ -2510,7 +2583,7 @@ export default function InformesDiariosPage() {
                             type="button"
                             onClick={() => handleEnviarCorreo(inf)}
                             title="Enviar por correo"
-                            className="p-1.5 rounded-lg bg-[#F9F8F5] hover:bg-amber-200/80 text-amber-950 border border-[#E5E3DC] cursor-pointer"
+                            className="p-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 cursor-pointer"
                           >
                             <Mail className="w-3.5 h-3.5" />
                           </button>
@@ -2519,7 +2592,7 @@ export default function InformesDiariosPage() {
                               type="button"
                               onClick={() => void handleBorrarInforme(inf.id, inf.numero)}
                               title="Borrar informe"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100/80 hover:bg-rose-200/85 text-rose-950 border border-rose-200/85 text-[11px] font-medium cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200/80 text-[11px] font-medium cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               Borrar
@@ -2534,11 +2607,12 @@ export default function InformesDiariosPage() {
             </div>
           )}
 
+          {/* Modal conversión a factura o albarán */}
           {isFacturaModalOpen && documentoCreadoReciente && facturaCreadaReciente && (
-            <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-2xs flex items-center justify-center p-4 z-50">
-              <div className="bg-[#f7f9fb] rounded-xl max-w-md w-full p-6 space-y-4 border border-slate-300/80 shadow-xs text-xs">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-                  <h3 className="text-sm font-semibold text-slate-800">
+            <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+              <div className="bg-[#F7F5F0] rounded-[34px] max-w-md w-full p-6 sm:p-7 space-y-4 border border-stone-200/80 text-xs">
+                <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
+                  <h3 className="text-sm font-semibold text-stone-900">
                     {seleccionadosFactura.length > 0
                       ? "Preparar conversión desde informes diarios"
                       : `${
@@ -2548,30 +2622,30 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => setIsFacturaModalOpen(false)}
-                    className="w-7 h-7 rounded-lg bg-slate-200/70 hover:bg-slate-300/70 flex items-center justify-center text-slate-600 cursor-pointer"
+                    className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {avisoMezclaSeleccion && (
-                  <div className="rounded-xl border border-[#E5E3DC] bg-[#F9F8F5] p-3 text-amber-950 space-y-1">
+                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3 text-amber-950 space-y-1">
                     <div className="flex items-center gap-1.5 font-semibold">
-                      <AlertTriangle className="w-4 h-4 text-[#4A4842] shrink-0" />
+                      <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
                       <span>Aviso de clientes u obras distintos</span>
                     </div>
-                    <p className="text-[11px] text-[#4A4842]">{avisoMezclaSeleccion}</p>
+                    <p className="text-[11px] text-amber-900">{avisoMezclaSeleccion}</p>
                   </div>
                 )}
 
-                <div className="inline-flex items-center bg-[#eef1f5] p-1 rounded-xl border border-slate-300/80 gap-1">
+                <div className="inline-flex items-center bg-white p-1 rounded-full border border-stone-200/80 gap-1">
                   <button
                     type="button"
                     onClick={() => cambiarTipoEnBorrador("albaran")}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
                       tipoConversionForm === "albaran"
-                        ? "bg-[#F9F8F5] text-amber-950 border border-[#E5E3DC]"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-stone-900 text-white"
+                        : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
                     Albarán
@@ -2579,54 +2653,54 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => cambiarTipoEnBorrador("factura")}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
                       tipoConversionForm === "factura"
-                        ? "bg-violet-100 text-violet-950 border border-violet-300"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-indigo-600 text-white"
+                        : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
                     Factura
                   </button>
                 </div>
 
-                <div className="space-y-2 text-slate-700">
+                <div className="space-y-2 text-stone-700">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-slate-500">
+                    <label className="text-[11px] font-medium text-stone-500">
                       Número de documento
                     </label>
                     <input
                       type="text"
                       value={numeroDocumentoEditado}
                       onChange={(e) => setNumeroDocumentoEditado(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-slate-300/80 rounded-lg font-mono font-semibold text-slate-800"
+                      className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl font-mono font-semibold text-stone-900"
                     />
                   </div>
                   <p>
-                    <span className="text-slate-500">Cliente:</span>{" "}
+                    <span className="text-stone-400">Cliente:</span>{" "}
                     <strong>{documentoCreadoReciente.cliente}</strong>
                   </p>
                   <p>
-                    <span className="text-slate-500">Obra:</span>{" "}
+                    <span className="text-stone-400">Obra:</span>{" "}
                     <strong>{documentoCreadoReciente.obra}</strong>
                   </p>
                   <p>
-                    <span className="text-slate-500">Partes incluidos:</span>{" "}
+                    <span className="text-stone-400">Partes incluidos:</span>{" "}
                     {documentoCreadoReciente.informesIds.length} (
                     {documentoCreadoReciente.totalHoras}h totales)
                   </p>
                   {documentoCreadoReciente.conceptosResumen.length > 0 && (
-                    <div className="bg-[#eef1f5] rounded-xl p-2.5 border border-slate-200/80 space-y-1">
-                      <p className="text-[10px] font-semibold uppercase text-slate-500">
+                    <div className="bg-white rounded-2xl p-3 border border-stone-200/75 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase text-stone-400">
                         Conceptos acumulados:
                       </p>
-                      <p className="text-[11px] text-slate-700">
+                      <p className="text-[11px] text-stone-700">
                         {documentoCreadoReciente.conceptosResumen.join(" · ")}
                       </p>
                     </div>
                   )}
                   {verPrecios && (
                     <div className="space-y-1">
-                      <label className="text-[11px] font-medium text-slate-500">
+                      <label className="text-[11px] font-medium text-stone-500">
                         Importe estimado (€)
                       </label>
                       <input
@@ -2634,17 +2708,17 @@ export default function InformesDiariosPage() {
                         step="0.01"
                         value={importeEditado}
                         onChange={(e) => setImporteEditado(e.target.value)}
-                        className="w-full px-3 py-1.5 bg-white border border-slate-300/80 rounded-lg font-semibold text-slate-800"
+                        className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl font-semibold text-stone-900"
                       />
                     </div>
                   )}
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-3 border-t border-stone-200/70">
                   <button
                     type="button"
                     onClick={() => setIsFacturaModalOpen(false)}
-                    className="px-4 py-2 font-medium text-slate-700 bg-slate-200/75 hover:bg-slate-300/70 rounded-xl cursor-pointer"
+                    className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full cursor-pointer"
                   >
                     Cerrar
                   </button>
@@ -2652,7 +2726,7 @@ export default function InformesDiariosPage() {
                     <button
                       type="button"
                       onClick={handleConfirmarConversionDocumento}
-                      className="px-4 py-2 font-semibold text-violet-950 bg-violet-100/90 hover:bg-violet-200/80 border border-violet-300/80 rounded-xl cursor-pointer"
+                      className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full cursor-pointer"
                     >
                       Generar {tipoConversionForm === "albaran" ? "albarán" : "factura"}
                     </button>
@@ -2662,15 +2736,16 @@ export default function InformesDiariosPage() {
             </div>
           )}
 
+          {/* Modal Nuevo Informe Diario */}
           {isModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-2xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-              <div className="bg-[#f7f9fb] rounded-xl max-w-2xl w-full p-6 space-y-5 border border-slate-300/80 shadow-xs my-8">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
+            <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
+              <div className="bg-[#F7F5F0] rounded-[34px] max-w-2xl w-full p-6 sm:p-7 space-y-5 border border-stone-200/80 my-8">
+                <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-800">
+                    <h3 className="text-base font-semibold text-stone-900">
                       Nuevo Informe Diario
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-stone-500">
                       {rolActual === "operario"
                         ? "Como operario solo puedes crear informes digitales con numeración de app (9...)."
                         : "Digital App con numeración automática (9...) o Bloc físico con numeración manual."}
@@ -2679,7 +2754,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-300/70 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2701,38 +2776,57 @@ export default function InformesDiariosPage() {
                   className="hidden"
                 />
 
-                <div className="bg-[#eef1f5] p-4 rounded-xl border border-dashed border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-[#F9F8F5] text-pink-900 border border-[#E6E4DD] flex items-center justify-center shrink-0">
-                      <Camera className="w-5 h-5" />
+                <div className="bg-white/95 p-4 rounded-2xl border border-dashed border-stone-300 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-200/70 flex items-center justify-center shrink-0">
+                        <Camera className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-stone-900">
+                          Escanear talonario desde cámara o subir foto
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          Usa la cámara del dispositivo o elige una imagen guardada.
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-slate-800">
-                        Escanear talonario desde cámara o subir foto
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Usa la cámara del dispositivo o elige una imagen guardada.
-                      </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-indigo-600" />
+                        Cámara
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-amber-700" />
+                        Subir foto
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F9F8F5] border border-[#E6E4DD] hover:bg-pink-200/80 text-xs font-semibold text-pink-950 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      Cámara
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F9F8F5] border border-[#E5E3DC] hover:bg-amber-200/80 text-xs font-semibold text-amber-950 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      Subir foto
-                    </button>
-                  </div>
+
+                  {adjuntoUrlForm && (
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-stone-100">
+                      <img
+                        src={adjuntoUrlForm}
+                        alt="Vista previa del parte escaneado"
+                        className="h-24 rounded-xl border border-stone-200/80 object-contain bg-[#FAF9F6] p-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAdjuntoUrlForm("")}
+                        className="text-[11px] text-rose-700 hover:underline cursor-pointer"
+                      >
+                        Quitar captura
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <form
@@ -2741,19 +2835,19 @@ export default function InformesDiariosPage() {
                 >
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">Tipo de informe</label>
+                      <label className="font-medium text-stone-700">Tipo de informe</label>
                       {rolActual === "operario" ? (
                         <input
                           type="text"
                           disabled
                           value={`Digital en App (${siguienteNumeroApp()})`}
-                          className="w-full px-3.5 py-2.5 bg-[#F9F8F5] text-pink-950 border border-[#E6E4DD] rounded-xl font-medium cursor-not-allowed"
+                          className="w-full px-3.5 py-2.5 bg-white text-stone-700 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
                         />
                       ) : (
                         <select
                           value={origenForm}
                           onChange={(e) => setOrigenForm(e.target.value as OrigenInforme)}
-                          className="w-full px-3.5 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white cursor-pointer font-medium text-slate-800"
+                          className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
                         >
                           <option value="digital_app">
                             Digital en App ({siguienteNumeroApp()})
@@ -2766,7 +2860,7 @@ export default function InformesDiariosPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">
+                      <label className="font-medium text-stone-700">
                         {rolActual === "operario" || origenForm === "digital_app"
                           ? "Número correlativo App (serie 9...)"
                           : "Numeración manual del bloc físico"}
@@ -2776,7 +2870,7 @@ export default function InformesDiariosPage() {
                           type="text"
                           disabled
                           value={siguienteNumeroApp()}
-                          className="w-full px-3.5 py-2.5 bg-[#F9F8F5] text-pink-950 border border-[#E6E4DD] rounded-xl font-mono font-semibold cursor-not-allowed"
+                          className="w-full px-3.5 py-2.5 bg-white text-indigo-900 border border-stone-200/80 rounded-2xl font-mono font-semibold cursor-not-allowed"
                         />
                       ) : (
                         <input
@@ -2784,7 +2878,7 @@ export default function InformesDiariosPage() {
                           placeholder="Escribe aquí el número físico (ej. Nº010425)"
                           value={numBlocManualForm}
                           onChange={(e) => setNumBlocManualForm(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-[#F9F8F5] border border-[#E5E3DC] rounded-xl focus:outline-none focus:border-amber-500 focus:bg-white font-mono font-semibold text-slate-800"
+                          className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono font-semibold text-stone-900"
                         />
                       )}
                     </div>
@@ -2792,13 +2886,13 @@ export default function InformesDiariosPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">
+                      <label className="font-medium text-stone-700">
                         Obra (Selecciona primero o Sin obra)
                       </label>
                       <select
                         value={obraSeleccionadaForm}
                         onChange={(e) => handleCambiarObra(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white cursor-pointer font-medium text-slate-800"
+                        className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
                       >
                         {obrasOficiales.map((o, idx) => (
                           <option key={idx} value={o.nombre}>
@@ -2809,25 +2903,25 @@ export default function InformesDiariosPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">
+                      <label className="font-medium text-stone-700">
                         Cliente (Asignado por la Obra)
                       </label>
                       <input
                         type="text"
                         disabled
                         value={clienteForm}
-                        className="w-full px-3.5 py-2.5 bg-slate-200/60 text-slate-700 border border-slate-300/80 rounded-xl font-semibold cursor-not-allowed"
+                        className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-semibold cursor-not-allowed"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">Operario / Chófer</label>
+                      <label className="font-medium text-stone-700">Operario / Chófer</label>
                       <select
                         value={operarioForm}
                         onChange={(e) => handleCambiarOperario(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white cursor-pointer font-medium text-slate-800"
+                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
                       >
                         {operariosDisponibles.map((op, idx) => (
                           <option key={idx} value={op}>
@@ -2838,11 +2932,11 @@ export default function InformesDiariosPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">Vehículo / Recurso</label>
+                      <label className="font-medium text-stone-700">Vehículo / Recurso</label>
                       <select
                         value={vehiculoForm}
                         onChange={(e) => setVehiculoForm(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white cursor-pointer font-medium text-slate-800"
+                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
                       >
                         {vehiculosDisponibles.map((veh, idx) => (
                           <option key={idx} value={veh}>
@@ -2853,23 +2947,23 @@ export default function InformesDiariosPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-medium text-slate-700">Fecha</label>
+                      <label className="font-medium text-stone-700">Fecha</label>
                       <input
                         type="date"
                         value={fechaForm}
                         onChange={(e) => setFechaForm(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white text-slate-800"
+                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-1">
-                        <label className="font-medium text-slate-700">Horas Totales</label>
+                        <label className="font-medium text-stone-700">Horas Totales</label>
                         {Number(horasForm) > 0 && (
                           <button
                             type="button"
                             onClick={sincronizarHorasConConcepto}
-                            className="text-[10px] font-semibold text-violet-800 hover:underline cursor-pointer"
+                            className="text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer"
                           >
                             Pasar a uds
                           </button>
@@ -2881,12 +2975,12 @@ export default function InformesDiariosPage() {
                         placeholder="Ej. 8"
                         value={horasForm}
                         onChange={(e) => setHorasForm(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-[#eef1f5] border border-slate-300/80 rounded-xl focus:outline-none focus:border-pink-400 focus:bg-white text-slate-800"
+                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
                       />
                     </div>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-stone-700 font-medium cursor-pointer">
                     <input
                       type="checkbox"
                       checked={conMartilloForm}
@@ -2895,9 +2989,9 @@ export default function InformesDiariosPage() {
                     <span>Con martillo</span>
                   </label>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#eef1f5] p-3 rounded-xl border border-slate-200/80 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
                     <div className="space-y-1">
-                      <label className="font-medium text-slate-600">
+                      <label className="font-medium text-stone-500">
                         Tarifa referencia (€/h)
                       </label>
                       <input
@@ -2905,22 +2999,22 @@ export default function InformesDiariosPage() {
                         step="0.01"
                         value={precioHoraForm}
                         onChange={(e) => setPrecioHoraForm(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300/80 rounded-lg font-semibold text-slate-800"
+                        className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl font-semibold text-stone-900"
                       />
                     </div>
                     <div className="space-y-1">
-                      <span className="font-medium text-slate-600 block">
+                      <span className="font-medium text-stone-500 block">
                         Importe estimado horas
                       </span>
-                      <p className="px-2.5 py-1.5 font-bold text-slate-900">
+                      <p className="px-2.5 py-1.5 font-semibold text-stone-900">
                         {((Number(horasForm) || 0) * (Number(precioHoraForm) || 0)).toFixed(2)} €
                       </p>
                     </div>
                     <div className="space-y-1">
-                      <span className="font-medium text-slate-600 block">
+                      <span className="font-medium text-stone-500 block">
                         Mano de obra (30 €/h)
                       </span>
-                      <p className="px-2.5 py-1.5 font-bold text-[#4A4842]">
+                      <p className="px-2.5 py-1.5 font-semibold text-amber-900">
                         {((Number(horasForm) || 0) * 30).toFixed(2)} €
                       </p>
                     </div>
@@ -2928,21 +3022,21 @@ export default function InformesDiariosPage() {
 
                   <div className="space-y-3 pt-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">
+                      <label className="font-semibold text-stone-800 uppercase tracking-wider text-[11px]">
                         Conceptos y Trabajos Realizados
                       </label>
                       <button
                         type="button"
                         onClick={agregarLinea}
-                        className="font-semibold text-pink-800 hover:text-pink-950 flex items-center gap-1 cursor-pointer"
+                        className="font-semibold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" /> Añadir concepto
                       </button>
                     </div>
 
                     {conceptosSugeridos.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap bg-[#eef1f5]/80 p-2 rounded-xl border border-slate-200/80">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-900 mr-1">
+                      <div className="flex items-center gap-1.5 flex-wrap bg-white/95 p-2.5 rounded-2xl border border-stone-200/75">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-800 mr-1">
                           <Sparkles className="w-3 h-3" />
                           Autocompletar:
                         </span>
@@ -2951,7 +3045,7 @@ export default function InformesDiariosPage() {
                             key={sugerencia}
                             type="button"
                             onClick={() => aplicarSugerenciaConcepto(sugerencia)}
-                            className="text-[11px] bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-950 border border-slate-300/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer truncate max-w-[230px]"
+                            className="text-[11px] bg-[#FAF9F6] hover:bg-indigo-50 text-stone-700 hover:text-indigo-950 border border-stone-200/80 px-2.5 py-1 rounded-full transition-colors cursor-pointer truncate max-w-[230px]"
                           >
                             {sugerencia}
                           </button>
@@ -2963,7 +3057,7 @@ export default function InformesDiariosPage() {
                       {lineasForm.map((linea) => (
                         <div
                           key={linea.id}
-                          className="grid grid-cols-12 gap-2 items-center bg-[#eef1f5] p-2.5 rounded-xl border border-slate-300/75"
+                          className="grid grid-cols-12 gap-2 items-center bg-white/95 p-2.5 rounded-2xl border border-stone-200/75"
                         >
                           <div className="col-span-9">
                             <input
@@ -2973,7 +3067,7 @@ export default function InformesDiariosPage() {
                               onChange={(e) =>
                                 actualizarLinea(linea.id, "concepto", e.target.value)
                               }
-                              className="w-full px-3 py-1.5 bg-[#f8fafc] border border-slate-300/80 rounded-lg focus:outline-none focus:border-pink-400 focus:bg-white text-slate-800"
+                              className="w-full px-3 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
                             />
                           </div>
                           <div className="col-span-2">
@@ -2984,14 +3078,14 @@ export default function InformesDiariosPage() {
                               onChange={(e) =>
                                 actualizarLinea(linea.id, "cantidad", Number(e.target.value))
                               }
-                              className="w-full px-3 py-1.5 bg-[#f8fafc] border border-slate-300/80 rounded-lg focus:outline-none focus:border-pink-400 focus:bg-white text-center text-slate-800"
+                              className="w-full px-3 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-center text-stone-900"
                             />
                           </div>
                           <div className="col-span-1 text-center">
                             <button
                               type="button"
                               onClick={() => eliminarLinea(linea.id)}
-                              className="text-slate-400 hover:text-rose-700 transition-colors cursor-pointer"
+                              className="text-stone-400 hover:text-rose-700 transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -3016,12 +3110,12 @@ export default function InformesDiariosPage() {
                   )}
 
                   {anomaliasActuales.length > 0 && (
-                    <div className="rounded-xl border border-[#E5E3DC] bg-[#F9F8F5] p-3.5 space-y-2">
+                    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3.5 space-y-2">
                       <div className="flex items-center gap-1.5 font-semibold text-amber-950">
-                        <AlertTriangle className="w-4 h-4 text-[#4A4842] shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
                         <span>Revisión automática de anomalías antes de guardar:</span>
                       </div>
-                      <ul className="list-disc list-inside space-y-1 text-[#4A4842] text-[11px]">
+                      <ul className="list-disc list-inside space-y-1 text-amber-900 text-[11px]">
                         {anomaliasActuales.map((a) => (
                           <li key={a.id}>{a.mensaje}</li>
                         ))}
@@ -3037,17 +3131,17 @@ export default function InformesDiariosPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200/80">
+                  <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-stone-200/70">
                     <button
                       type="button"
                       onClick={() => setIsModalOpen(false)}
-                      className="px-4 py-2 font-medium text-slate-700 bg-slate-200/75 hover:bg-slate-300/70 rounded-xl transition-colors cursor-pointer"
+                      className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full transition-colors cursor-pointer"
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 font-semibold text-emerald-950 bg-emerald-100/90 hover:bg-emerald-200/85 border border-emerald-300/80 rounded-xl transition-colors cursor-pointer"
+                      className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors cursor-pointer"
                     >
                       {anomaliasActuales.some((a) => a.nivel === "aviso") &&
                       !anomaliasActuales.some((a) => a.nivel === "error") &&
@@ -3065,6 +3159,3 @@ export default function InformesDiariosPage() {
     </ModuloShell>
   );
 }
-
-
-

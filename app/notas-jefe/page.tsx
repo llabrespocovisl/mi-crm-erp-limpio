@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { createClient } from "@supabase/supabase-js";
 import ModuloShell from "../components/ModuloShell";
 import {
@@ -9,15 +10,123 @@ import {
   Trash2,
   CheckCircle2,
   Circle,
+  Calendar,
+  CalendarDays,
+  ListTodo,
+  Clock,
+  Share2,
+  Lock,
+  Users,
+  Bell,
+  Send,
+  Pencil,
+  X,
+  Search,
+  Building2,
+  Truck,
+  Link2,
+  ChevronLeft,
+  ChevronRight,
+  Check,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+type VisibilidadNota = "privada" | "equipo" | "compartida";
+type PrioridadNota = "normal" | "urgente" | "recordatorio";
+type PestanaAgenda = "mias" | "compartidas";
+type ModoVistaAgenda = "lista" | "calendario";
+
+interface SubtareaAgenda {
+  id: string;
+  texto: string;
+  hecha: boolean;
+}
+
+interface AvisoNota {
+  id: string;
+  mensaje: string;
+  enviadoA: string;
+  enviadoEn: string;
+}
 
 interface NotaPersonal {
   id: string;
+  autorId: string;
+  autorNombre: string;
   titulo: string;
   contenido: string;
+  fechaAgenda: string;
+  horaAgenda: string;
+  duracionMin: number;
+  obraVinculada: string;
+  vehiculoVinculado: string;
+  operarioVinculado: string;
+  subtareas: SubtareaAgenda[];
+  prioridad: PrioridadNota;
+  visibilidad: VisibilidadNota;
+  compartidaCon: string[];
+  avisoTexto: string;
+  avisosEnviados: AvisoNota[];
   fecha: string;
   completada: boolean;
 }
+
+const FECHA_BASE_ISO = "2026-12-23";
+const FECHA_BASE_CORTA = "23/12/2026";
+
+const OBRAS_CONECTADAS = [
+  "Sin obra vinculada",
+  "Excavación y Rebaje Solar Son Vida",
+  "Transporte Áridos Variante Inca",
+  "COD.23 · FELANITX",
+  "COD.24 · ALGAIDA",
+  "COD.27 · SON CARRIO",
+  "COD.31 · SON VERI",
+  "COD.32 · SA TAULERA",
+  "COD.34 · SOLLE",
+  "COD.00 · OFICINA",
+];
+
+const VEHICULOS_CONECTADOS = [
+  "Sin vehículo",
+  "3955MVC",
+  "8205LVX",
+  "9789JMP",
+  "5540KWT",
+  "TAKEUCHI",
+  "MIXTA",
+  "BOBCAT",
+  "MULTILIFT",
+];
+
+const OPERARIOS_CONECTADOS = [
+  "Sin asignar",
+  "Fran (OP.01)",
+  "Joan D. Orell Moreno (OP.02)",
+  "Juan Fernandez (OP.03)",
+  "Tomeu Ponce (OP.04)",
+  "Toni Ramis (OP.06)",
+  "Pedro Chofer (OP.13)",
+  "Noelia (Administración)",
+];
+
+const MIEMBROS_EQUIPO = [
+  "Noelia (Administración)",
+  "Fran (OP.01)",
+  "Pedro Chofer (OP.13)",
+  "Juan Fernandez (OP.03)",
+  "Joan D. Orell Moreno (OP.02)",
+  "Tomeu Ponce (OP.04)",
+  "Toni Ramis (OP.06)",
+];
+
+const STORAGE_COMPARTIDAS_KEY = "nexus_notas_compartidas_v1";
+const STORAGE_PARTES_LOCALES_KEY = "partes_horas_locales_v1";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -26,40 +135,225 @@ const supabase =
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
 
+function formatearFechaIso(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatearFechaCorta(date: Date): string {
+  return date.toLocaleDateString("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function leerCompartidasGlobal(): NotaPersonal[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_COMPARTIDAS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as NotaPersonal[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarCompartidasGlobal(notas: NotaPersonal[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_COMPARTIDAS_KEY,
+      JSON.stringify(notas.slice(0, 140))
+    );
+  } catch {
+    // Ignorar errores de cuota
+  }
+}
+
+function normalizarNota(
+  raw: Record<string, unknown>,
+  fallbackAutorId: string
+): NotaPersonal {
+  const compRaw = raw.compartidaCon;
+  const compartidaCon = Array.isArray(compRaw)
+    ? compRaw.map((item) => String(item))
+    : [];
+  const avisosRaw = raw.avisosEnviados;
+  const avisosEnviados = Array.isArray(avisosRaw)
+    ? (avisosRaw as AvisoNota[])
+    : [];
+  const subtareasRaw = raw.subtareas;
+  const subtareas = Array.isArray(subtareasRaw)
+    ? (subtareasRaw as SubtareaAgenda[])
+    : [];
+
+  const visRaw = String(raw.visibilidad ?? "privada");
+  const visibilidad: VisibilidadNota =
+    visRaw === "equipo" || visRaw === "compartida" ? visRaw : "privada";
+
+  const prioRaw = String(raw.prioridad ?? "normal");
+  const prioridad: PrioridadNota =
+    prioRaw === "urgente" || prioRaw === "recordatorio" ? prioRaw : "normal";
+
+  return {
+    id: String(raw.id ?? "nota-item"),
+    autorId: String(raw.autorId ?? fallbackAutorId),
+    autorNombre: String(raw.autorNombre ?? "Usuario"),
+    titulo: String(raw.titulo ?? "Anotación de agenda"),
+    contenido: String(raw.contenido ?? ""),
+    fechaAgenda: String(raw.fechaAgenda ?? FECHA_BASE_ISO),
+    horaAgenda: String(raw.horaAgenda ?? "09:00"),
+    duracionMin: Number(raw.duracionMin) > 0 ? Number(raw.duracionMin) : 60,
+    obraVinculada: String(raw.obraVinculada ?? "Sin obra vinculada"),
+    vehiculoVinculado: String(raw.vehiculoVinculado ?? "Sin vehículo"),
+    operarioVinculado: String(raw.operarioVinculado ?? "Sin asignar"),
+    subtareas,
+    prioridad,
+    visibilidad,
+    compartidaCon,
+    avisoTexto: String(raw.avisoTexto ?? ""),
+    avisosEnviados,
+    fecha: String(raw.fecha ?? FECHA_BASE_CORTA),
+    completada: Boolean(raw.completada),
+  };
+}
+
+function construirCeldasMes(anio: number, mesIdx0: number) {
+  const primerDia = new Date(anio, mesIdx0, 1);
+  const offsetLunes = (primerDia.getDay() + 6) % 7;
+  const diasEnMes = new Date(anio, mesIdx0 + 1, 0).getDate();
+  const celdas: Array<{ iso: string | null; dia: number | null }> = [];
+
+  for (let i = 0; i < offsetLunes; i++) {
+    celdas.push({ iso: null, dia: null });
+  }
+  for (let d = 1; d <= diasEnMes; d++) {
+    const iso = `${anio}-${String(mesIdx0 + 1).padStart(2, "0")}-${String(
+      d
+    ).padStart(2, "0")}`;
+    celdas.push({ iso, dia: d });
+  }
+  while (celdas.length % 7 !== 0) {
+    celdas.push({ iso: null, dia: null });
+  }
+  return celdas;
+}
+
 export default function PaginaNotasJefe() {
-  const [claveStorage, setClaveStorage] = useState("nexus_notas_jefe_general");
+  const [usuarioId, setUsuarioId] = useState("general");
+  const [usuarioNombre, setUsuarioNombre] = useState("Usuario actual");
+  const [claveStorage, setClaveStorage] = useState("nexus_notas_agenda_general");
+  const [hoyIso, setHoyIso] = useState<string>(FECHA_BASE_ISO);
+  const [fechaCortaHoy, setFechaCortaHoy] = useState<string>(FECHA_BASE_CORTA);
+
+  const [pestana, setPestana] = useState<PestanaAgenda>("mias");
+  const [modoVista, setModoVista] = useState<ModoVistaAgenda>("lista");
+  const [soloHoy, setSoloHoy] = useState(false);
+  const [soloPendientes, setSoloPendientes] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const [fechaCalendarioActiva, setFechaCalendarioActiva] =
+    useState<string>(FECHA_BASE_ISO);
+
+  const [mesCalendario, setMesCalendario] = useState({
+    anio: 2026,
+    mesIdx0: 11,
+  });
+
   const [notas, setNotas] = useState<NotaPersonal[]>([]);
+  const [notasCompartidasGlobales, setNotasCompartidasGlobales] = useState<
+    NotaPersonal[]
+  >([]);
+
+  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [tituloNota, setTituloNota] = useState("");
   const [contenidoNota, setContenidoNota] = useState("");
+  const [fechaAgenda, setFechaAgenda] = useState(FECHA_BASE_ISO);
+  const [horaAgenda, setHoraAgenda] = useState("09:00");
+  const [duracionMin, setDuracionMin] = useState("60");
+  const [obraVinculada, setObraVinculada] = useState(OBRAS_CONECTADAS[0]);
+  const [vehiculoVinculado, setVehiculoVinculado] = useState(
+    VEHICULOS_CONECTADOS[0]
+  );
+  const [operarioVinculado, setOperarioVinculado] = useState(
+    OPERARIOS_CONECTADOS[0]
+  );
+  const [subtareasForm, setSubtareasForm] = useState<SubtareaAgenda[]>([]);
+  const [nuevaSubtareaTexto, setNuevaSubtareaTexto] = useState("");
+
+  const [prioridad, setPrioridad] = useState<PrioridadNota>("normal");
+  const [visibilidad, setVisibilidad] = useState<VisibilidadNota>("privada");
+  const [compartidaCon, setCompartidaCon] = useState<string[]>([]);
+  const [avisoTexto, setAvisoTexto] = useState("");
+  const [enviarAvisoAlGuardar, setEnviarAvisoAlGuardar] = useState(true);
+
   const [cargado, setCargado] = useState(false);
+  const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
+
+  useEffect(() => {
+    const ahora = new Date();
+    const isoActual = formatearFechaIso(ahora);
+    const cortaActual = formatearFechaCorta(ahora);
+    setHoyIso(isoActual);
+    setFechaCortaHoy(cortaActual);
+    setFechaAgenda(isoActual);
+    setFechaCalendarioActiva(isoActual);
+    setMesCalendario({
+      anio: ahora.getFullYear(),
+      mesIdx0: ahora.getMonth(),
+    });
+  }, []);
 
   useEffect(() => {
     let activo = true;
 
-    async function iniciarNotas() {
-      let clave = "nexus_notas_jefe_general";
+    async function iniciarAgenda() {
+      let idActual = "general";
+      let nombreActual = "Usuario actual";
 
       if (supabase) {
         const { data } = await supabase.auth.getSession();
-        const userId = data.session?.user?.id;
-        if (userId) {
-          clave = `nexus_notas_jefe_${userId}`;
+        const user = data.session?.user;
+        if (user?.id) {
+          idActual = user.id;
+          nombreActual =
+            String(
+              user.user_metadata?.full_name || user.email || "Usuario"
+            ).trim() || "Usuario";
         }
       }
 
       if (!activo) return;
+      const clave = `nexus_notas_agenda_${idActual}`;
+      setUsuarioId(idActual);
+      setUsuarioNombre(nombreActual);
       setClaveStorage(clave);
+
+      const globales = leerCompartidasGlobal().map((n) =>
+        normalizarNota(n as unknown as Record<string, unknown>, idActual)
+      );
+      setNotasCompartidasGlobales(globales);
 
       try {
         const guardadas = window.localStorage.getItem(clave);
         if (guardadas) {
           const parsed = JSON.parse(guardadas);
           if (Array.isArray(parsed)) {
-            setNotas(parsed);
+            setNotas(
+              parsed.map((item) =>
+                normalizarNota(
+                  (item ?? {}) as Record<string, unknown>,
+                  idActual
+                )
+              )
+            );
           }
         }
       } catch {
-        // Ignorar errores de lectura de almacenamiento local
+        // Ignorar errores de lectura local
       }
 
       if (activo) {
@@ -67,8 +361,7 @@ export default function PaginaNotasJefe() {
       }
     }
 
-    iniciarNotas();
-
+    void iniciarAgenda();
     return () => {
       activo = false;
     };
@@ -79,32 +372,357 @@ export default function PaginaNotasJefe() {
     try {
       window.localStorage.setItem(claveStorage, JSON.stringify(notas));
     } catch {
-      // Ignorar errores de escritura en almacenamiento local
+      // Ignorar errores de escritura local
     }
-  }, [notas, claveStorage, cargado]);
+
+    setNotasCompartidasGlobales((prevGlobal) => {
+      const sinMias = prevGlobal.filter((n) => n.autorId !== usuarioId);
+      const misCompartibles = notas.filter(
+        (n) => n.visibilidad === "equipo" || n.visibilidad === "compartida"
+      );
+      const combinadas = [...misCompartibles, ...sinMias];
+      guardarCompartidasGlobal(combinadas);
+      return combinadas;
+    });
+  }, [notas, claveStorage, cargado, usuarioId]);
+
+  function alternarDestinatario(miembro: string) {
+    setCompartidaCon((prev) =>
+      prev.includes(miembro)
+        ? prev.filter((m) => m !== miembro)
+        : [...prev, miembro]
+    );
+  }
+
+  function agregarSubtareaForm() {
+    const limpio = nuevaSubtareaTexto.trim();
+    if (!limpio) return;
+    setSubtareasForm((prev) => [
+      ...prev,
+      { id: `sub-${prev.length}-${limpio.slice(0, 8)}`, texto: limpio, hecha: false },
+    ]);
+    setNuevaSubtareaTexto("");
+  }
+
+  function limpiarFormulario() {
+    setEditandoId(null);
+    setTituloNota("");
+    setContenidoNota("");
+    setHoraAgenda("09:00");
+    setDuracionMin("60");
+    setObraVinculada(OBRAS_CONECTADAS[0]);
+    setVehiculoVinculado(VEHICULOS_CONECTADOS[0]);
+    setOperarioVinculado(OPERARIOS_CONECTADOS[0]);
+    setSubtareasForm([]);
+    setNuevaSubtareaTexto("");
+    setPrioridad("normal");
+    setVisibilidad("privada");
+    setCompartidaCon([]);
+    setAvisoTexto("");
+  }
+
+  function cargarNotaParaEditar(nota: NotaPersonal) {
+    setEditandoId(nota.id);
+    setTituloNota(nota.titulo);
+    setContenidoNota(nota.contenido);
+    setFechaAgenda(nota.fechaAgenda);
+    setHoraAgenda(nota.horaAgenda);
+    setDuracionMin(String(nota.duracionMin || 60));
+    setObraVinculada(nota.obraVinculada || OBRAS_CONECTADAS[0]);
+    setVehiculoVinculado(nota.vehiculoVinculado || VEHICULOS_CONECTADOS[0]);
+    setOperarioVinculado(nota.operarioVinculado || OPERARIOS_CONECTADOS[0]);
+    setSubtareasForm(nota.subtareas || []);
+    setPrioridad(nota.prioridad);
+    setVisibilidad(nota.visibilidad);
+    setCompartidaCon(nota.compartidaCon || []);
+    setAvisoTexto(nota.avisoTexto || "");
+    setPestana("mias");
+  }
+
+  function importarDesdePartesYModulos() {
+    if (typeof window === "undefined") return;
+    const importadas: NotaPersonal[] = [];
+    const horaActual = formatearFechaIso(new Date())
+      ? new Date().toLocaleTimeString("es-ES", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "18:00";
+
+    try {
+      const rawPartes = window.localStorage.getItem(STORAGE_PARTES_LOCALES_KEY);
+      if (rawPartes) {
+        const parsed = JSON.parse(rawPartes);
+        if (Array.isArray(parsed)) {
+          parsed.slice(0, 5).forEach((p, idx) => {
+            const rec = p as Record<string, unknown>;
+            const empleado = String(
+              rec.operario || rec.empleado || "Empleado"
+            ).trim();
+            const obra = String(rec.obra || "Sin obra vinculada").trim();
+            const extra = Number(rec.horas_extra || 0);
+            const fecha = String(rec.fecha || hoyIso).slice(0, 10);
+            const yaExiste = notas.some((n) =>
+              n.titulo.includes(`Parte ${empleado} (${fecha})`)
+            );
+            if (!yaExiste) {
+              importadas.push({
+                id: `imp-parte-${fecha}-${empleado}-${idx}`,
+                autorId: usuarioId,
+                autorNombre: usuarioNombre,
+                titulo: `Revisar parte ${empleado} (${fecha})`,
+                contenido: `Horas: ${Number(rec.horas || 0)}h · Extra: ${extra}h${
+                  rec.pausas_salidas ? ` · Pausas: ${String(rec.pausas_salidas)}` : ""
+                }`,
+                fechaAgenda: fecha,
+                horaAgenda: "18:00",
+                duracionMin: 30,
+                obraVinculada: OBRAS_CONECTADAS.includes(obra)
+                  ? obra
+                  : OBRAS_CONECTADAS[0],
+                vehiculoVinculado: VEHICULOS_CONECTADOS[0],
+                operarioVinculado: OPERARIOS_CONECTADOS.includes(empleado)
+                  ? empleado
+                  : OPERARIOS_CONECTADOS[0],
+                subtareas: [
+                  {
+                    id: `st-${idx}-1`,
+                    texto: "Comprobar horas extra y pausas del día",
+                    hecha: false,
+                  },
+                ],
+                prioridad: extra > 0 ? "urgente" : "recordatorio",
+                visibilidad: "privada",
+                compartidaCon: [],
+                avisoTexto: "",
+                avisosEnviados: [],
+                fecha: fechaCortaHoy,
+                completada: false,
+              });
+            }
+          });
+        }
+      }
+    } catch {
+      // Ignorar errores de lectura
+    }
+
+    if (importadas.length === 0) {
+      importadas.push({
+        id: `imp-cierre-${hoyIso}-${notas.length + 1}`,
+        autorId: usuarioId,
+        autorNombre: usuarioNombre,
+        titulo: "Cierre de partes, obras y vehículos de la jornada",
+        contenido:
+          "Sincronizado desde módulos de Partes de horas, Informes diarios y Obras.",
+        fechaAgenda: hoyIso,
+        horaAgenda: "17:30",
+        duracionMin: 45,
+        obraVinculada: "COD.23 · FELANITX",
+        vehiculoVinculado: "3955MVC",
+        operarioVinculado: "Noelia (Administración)",
+        subtareas: [
+          {
+            id: `st-c1-${hoyIso}`,
+            texto: "Revisar partes pendientes del día",
+            hecha: false,
+          },
+          {
+            id: `st-c2-${hoyIso}`,
+            texto: "Verificar informes digitales y de bloc",
+            hecha: false,
+          },
+        ],
+        prioridad: "recordatorio",
+        visibilidad: "equipo",
+        compartidaCon: [],
+        avisoTexto: `Recordatorio (${horaActual}) de cierre diario de partes, informes y obras.`,
+        avisosEnviados: [],
+        fecha: fechaCortaHoy,
+        completada: false,
+      });
+    }
+
+    setNotas((prev) => [...importadas, ...prev]);
+    setMensajeEstado(
+      `Se añadieron ${importadas.length} entrada(s) conectadas desde Partes / Informes / Obras.`
+    );
+  }
 
   function agregarNota(e: React.FormEvent) {
     e.preventDefault();
     const tituloLimpio = tituloNota.trim();
     const contenidoLimpio = contenidoNota.trim();
+    const avisoLimpio = avisoTexto.trim();
 
     if (!tituloLimpio && !contenidoLimpio) return;
 
+    const horaEnvio = new Date().toLocaleTimeString("es-ES", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const destinosAviso =
+      visibilidad === "equipo"
+        ? "Todo el equipo"
+        : compartidaCon.length > 0
+        ? compartidaCon.join(", ")
+        : "Equipo / Selección";
+
+    const nuevoAviso: AvisoNota | null =
+      (visibilidad === "equipo" || visibilidad === "compartida") &&
+      enviarAvisoAlGuardar &&
+      (avisoLimpio || tituloLimpio)
+        ? {
+            id: `av-${fechaAgenda}-${horaEnvio}-${tituloLimpio.slice(0, 8)}`,
+            mensaje:
+              avisoLimpio || `Aviso de agenda: ${tituloLimpio || "Nueva nota"}`,
+            enviadoA: destinosAviso,
+            enviadoEn: horaEnvio,
+          }
+        : null;
+
+    const durNum = Number(duracionMin) > 0 ? Number(duracionMin) : 60;
+
+    if (editandoId) {
+      setNotas((prev) =>
+        prev.map((n) => {
+          if (n.id !== editandoId) return n;
+          return {
+            ...n,
+            titulo: tituloLimpio || "Anotación de agenda",
+            contenido: contenidoLimpio,
+            fechaAgenda,
+            horaAgenda,
+            duracionMin: durNum,
+            obraVinculada,
+            vehiculoVinculado,
+            operarioVinculado,
+            subtareas: subtareasForm,
+            prioridad,
+            visibilidad,
+            compartidaCon: visibilidad === "compartida" ? compartidaCon : [],
+            avisoTexto: avisoLimpio,
+            avisosEnviados: nuevoAviso
+              ? [nuevoAviso, ...(n.avisosEnviados || [])]
+              : n.avisosEnviados || [],
+          };
+        })
+      );
+      setMensajeEstado("Entrada de agenda actualizada.");
+      limpiarFormulario();
+      return;
+    }
+
     const nuevaNota: NotaPersonal = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      titulo: tituloLimpio || "Anotación rápida",
+      id: `nota-${fechaAgenda}-${horaAgenda.replace(":", "")}-${notas.length + 1}`,
+      autorId: usuarioId,
+      autorNombre: usuarioNombre,
+      titulo: tituloLimpio || "Anotación de agenda",
       contenido: contenidoLimpio,
-      fecha: new Date().toLocaleDateString("es-ES", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      }),
+      fechaAgenda,
+      horaAgenda,
+      duracionMin: durNum,
+      obraVinculada,
+      vehiculoVinculado,
+      operarioVinculado,
+      subtareas: subtareasForm,
+      prioridad,
+      visibilidad,
+      compartidaCon: visibilidad === "compartida" ? compartidaCon : [],
+      avisoTexto: avisoLimpio,
+      avisosEnviados: nuevoAviso ? [nuevoAviso] : [],
+      fecha: fechaCortaHoy,
       completada: false,
     };
 
     setNotas((prev) => [nuevaNota, ...prev]);
-    setTituloNota("");
-    setContenidoNota("");
+    setMensajeEstado(
+      nuevoAviso
+        ? `Guardado en agenda y aviso enviado a ${destinosAviso}.`
+        : "Guardado en tu agenda."
+    );
+    limpiarFormulario();
+  }
+
+  function alternarSubtarea(notaId: string, subId: string) {
+    setNotas((prev) =>
+      prev.map((n) => {
+        if (n.id !== notaId) return n;
+        return {
+          ...n,
+          subtareas: (n.subtareas || []).map((s) =>
+            s.id === subId ? { ...s, hecha: !s.hecha } : s
+          ),
+        };
+      })
+    );
+  }
+
+  function mandarAvisoDirecto(
+    nota: NotaPersonal,
+    canal: "interno" | "whatsapp" | "correo"
+  ) {
+    const textoBase =
+      nota.avisoTexto.trim() ||
+      `Aviso de agenda (${nota.fechaAgenda} ${nota.horaAgenda}): ${nota.titulo}${
+        nota.obraVinculada !== "Sin obra vinculada"
+          ? ` · ${nota.obraVinculada}`
+          : ""
+      }${nota.contenido ? ` — ${nota.contenido}` : ""}`;
+
+    if (canal === "whatsapp") {
+      window.open(
+        `https://wa.me/?text=${encodeURIComponent(textoBase)}`,
+        "_blank",
+        "noopener,noreferrer"
+      );
+      return;
+    }
+
+    if (canal === "correo") {
+      window.location.href = `mailto:?subject=${encodeURIComponent(
+        `Aviso agenda: ${nota.titulo}`
+      )}&body=${encodeURIComponent(textoBase)}`;
+      return;
+    }
+
+    const horaEnvio = new Date().toLocaleTimeString("es-ES", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const destinos =
+      nota.visibilidad === "equipo"
+        ? "Todo el equipo"
+        : nota.compartidaCon.length > 0
+        ? nota.compartidaCon.join(", ")
+        : "Equipo";
+
+    const evento: AvisoNota = {
+      id: `av-${nota.id}-${horaEnvio}`,
+      mensaje: textoBase,
+      enviadoA: destinos,
+      enviadoEn: horaEnvio,
+    };
+
+    setNotas((prev) =>
+      prev.map((n) =>
+        n.id === nota.id
+          ? { ...n, avisosEnviados: [evento, ...(n.avisosEnviados || [])] }
+          : n
+      )
+    );
+    setNotasCompartidasGlobales((prev) => {
+      const next = prev.map((n) =>
+        n.id === nota.id
+          ? { ...n, avisosEnviados: [evento, ...(n.avisosEnviados || [])] }
+          : n
+      );
+      guardarCompartidasGlobal(next);
+      return next;
+    });
+    setMensajeEstado(`Aviso enviado a ${destinos}.`);
   }
 
   function alternarCompletada(id: string) {
@@ -117,134 +735,937 @@ export default function PaginaNotasJefe() {
 
   function eliminarNota(id: string) {
     setNotas((prev) => prev.filter((nota) => nota.id !== id));
+    if (editandoId === id) {
+      limpiarFormulario();
+    }
   }
+
+  const notasCompartidasVisibles = useMemo(() => {
+    return notasCompartidasGlobales.filter((n) => {
+      if (n.autorId === usuarioId) return true;
+      if (n.visibilidad === "equipo") return true;
+      if (n.visibilidad === "compartida") {
+        return (
+          n.compartidaCon.length === 0 ||
+          n.compartidaCon.some((c) =>
+            c.toLowerCase().includes(usuarioNombre.toLowerCase())
+          )
+        );
+      }
+      return false;
+    });
+  }, [notasCompartidasGlobales, usuarioId, usuarioNombre]);
+
+  const fuenteActual = pestana === "mias" ? notas : notasCompartidasVisibles;
+
+  const notasMostradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return [...fuenteActual]
+      .filter((n) => {
+        if (soloHoy && n.fechaAgenda !== hoyIso) return false;
+        if (soloPendientes && n.completada) return false;
+        if (!q) return true;
+        return (
+          n.titulo.toLowerCase().includes(q) ||
+          n.contenido.toLowerCase().includes(q) ||
+          n.obraVinculada.toLowerCase().includes(q) ||
+          n.vehiculoVinculado.toLowerCase().includes(q) ||
+          n.operarioVinculado.toLowerCase().includes(q) ||
+          n.autorNombre.toLowerCase().includes(q) ||
+          n.compartidaCon.join(" ").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const keyA = `${a.fechaAgenda || "9999-99-99"} ${a.horaAgenda || "99:99"}`;
+        const keyB = `${b.fechaAgenda || "9999-99-99"} ${b.horaAgenda || "99:99"}`;
+        return keyA.localeCompare(keyB);
+      });
+  }, [fuenteActual, soloHoy, soloPendientes, busqueda, hoyIso]);
+
+  const notasPorFecha = useMemo(() => {
+    const mapa = new Map<string, NotaPersonal[]>();
+    for (const n of fuenteActual) {
+      const clave = n.fechaAgenda || hoyIso;
+      const lista = mapa.get(clave) || [];
+      lista.push(n);
+      mapa.set(clave, lista);
+    }
+    return mapa;
+  }, [fuenteActual, hoyIso]);
+
+  const celdasCalendario = useMemo(
+    () => construirCeldasMes(mesCalendario.anio, mesCalendario.mesIdx0),
+    [mesCalendario]
+  );
+
+  const etiquetaMesCalendario = useMemo(() => {
+    return new Date(mesCalendario.anio, mesCalendario.mesIdx0, 1).toLocaleDateString(
+      "es-ES",
+      { month: "long", year: "numeric" }
+    );
+  }, [mesCalendario]);
+
+  const notasDiaSeleccionadoCalendario = useMemo(() => {
+    return (notasPorFecha.get(fechaCalendarioActiva) || []).sort((a, b) =>
+      (a.horaAgenda || "99:99").localeCompare(b.horaAgenda || "99:99")
+    );
+  }, [notasPorFecha, fechaCalendarioActiva]);
+
+  const totalAvisosRecibidos = useMemo(() => {
+    return notasCompartidasVisibles.reduce(
+      (acc, n) => acc + (n.avisosEnviados?.length || 0),
+      0
+    );
+  }, [notasCompartidasVisibles]);
 
   return (
     <ModuloShell
-      titulo="Notas personales del Jefe"
-      descripcion="Espacio privado para anotaciones rápidas, recordatorios de obra o revisiones pendientes."
+      titulo="Notas y agenda personal"
+      descripcion="Agenda literal por usuario con calendario, subtareas, conexión con obras/vehículos/partes y envío de avisos."
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <form
-          onSubmit={agregarNota}
-          className="lg:col-span-5 bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] space-y-4 h-fit"
-        >
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] text-[#6E5B23]">
-              <NotebookPen className="w-4 h-4" />
-            </span>
-            <h2 className="text-sm font-semibold text-[#27272A]">
-              Nueva anotación
-            </h2>
+      <div
+        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
+      >
+        {mensajeEstado && (
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/80 text-xs font-medium">
+            <span>{mensajeEstado}</span>
+            <button
+              type="button"
+              onClick={() => setMensajeEstado(null)}
+              className="p-1 rounded-full hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#5A5A62]">
-              Título o asunto
-            </label>
-            <input
-              type="text"
-              value={tituloNota}
-              onChange={(e) => setTituloNota(e.target.value)}
-              placeholder="Ej. Revisar presupuesto obra norte"
-              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-[#E5E3DC]"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#5A5A62]">
-              Nota
-            </label>
-            <textarea
-              rows={4}
-              value={contenidoNota}
-              onChange={(e) => setContenidoNota(e.target.value)}
-              placeholder="Escribe aquí tus recordatorios o apuntes personales..."
-              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FCFBF8] text-xs text-[#27272A] focus:outline-none focus:border-[#E5E3DC]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold transition-colors cursor-pointer"
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Columna izquierda: formulario de agenda + conexión con otras páginas + compartir/avisos */}
+          <form
+            onSubmit={agregarNota}
+            className="lg:col-span-5 bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4 h-fit"
           >
-            <Plus className="w-4 h-4" />
-            <span>Guardar nota</span>
-          </button>
-        </form>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900">
+                  <NotebookPen className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-stone-900">
+                    {editandoId ? "Editar entrada" : "Nueva entrada en agenda"}
+                  </h2>
+                  <p className="text-[11px] text-stone-400">
+                    Agenda de {usuarioNombre}
+                  </p>
+                </div>
+              </div>
 
-        <div className="lg:col-span-7 space-y-3">
-          {notas.length === 0 ? (
-            <div className="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-1">
-              <p className="text-sm font-semibold text-[#27272A]">
-                Aún no tienes anotaciones guardadas
-              </p>
-              <p className="text-xs text-[#686870]">
-                Añade una nota en el formulario para tener tus recordatorios a mano.
-              </p>
-            </div>
-          ) : (
-            notas.map((nota) => (
-              <div
-                key={nota.id}
-                className="bg-white border border-stone-200 rounded-xl p-4 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex items-start justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={importarDesdePartesYModulos}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/70 px-2.5 py-1 rounded-full cursor-pointer"
+                  title="Traer avisos o revisiones desde Partes / Obras"
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>Conectar partes</span>
+                </button>
+                {editandoId && (
                   <button
                     type="button"
-                    onClick={() => alternarCompletada(nota.id)}
-                    className="mt-0.5 text-[#7D6A2A] hover:text-[#27272A] cursor-pointer shrink-0"
-                    aria-label="Marcar nota"
+                    onClick={limpiarFormulario}
+                    className="text-[11px] text-stone-500 hover:text-stone-900 px-2.5 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 cursor-pointer"
                   >
-                    {nota.completada ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700" />
-                    ) : (
-                      <Circle className="w-4 h-4" />
-                    )}
+                    Cancelar
                   </button>
+                )}
+              </div>
+            </div>
 
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3
-                        className={`text-xs font-semibold ${
-                          nota.completada
-                            ? "line-through text-[#8A8A93]"
-                            : "text-[#27272A]"
-                        }`}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-stone-700">
+                Título / cita / tarea de agenda
+              </label>
+              <input
+                type="text"
+                value={tituloNota}
+                onChange={(e) => setTituloNota(e.target.value)}
+                placeholder="Ej. Visita obra Felanitx · Revisar acopios"
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Fecha
+                </label>
+                <input
+                  type="date"
+                  value={fechaAgenda}
+                  onChange={(e) => setFechaAgenda(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Hora
+                </label>
+                <input
+                  type="time"
+                  value={horaAgenda}
+                  onChange={(e) => setHoraAgenda(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Duración (min)
+                </label>
+                <input
+                  type="number"
+                  step="15"
+                  min="15"
+                  value={duracionMin}
+                  onChange={(e) => setDuracionMin(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Prioridad
+                </label>
+                <select
+                  value={prioridad}
+                  onChange={(e) => setPrioridad(e.target.value as PrioridadNota)}
+                  className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                >
+                  <option value="normal">Normal</option>
+                  <option value="urgente">Urgente</option>
+                  <option value="recordatorio">Recordatorio</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Vincular a Obra
+                </label>
+                <select
+                  value={obraVinculada}
+                  onChange={(e) => setObraVinculada(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                >
+                  {OBRAS_CONECTADAS.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Vehículo / máquina
+                </label>
+                <select
+                  value={vehiculoVinculado}
+                  onChange={(e) => setVehiculoVinculado(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                >
+                  {VEHICULOS_CONECTADOS.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Operario / responsable
+                </label>
+                <select
+                  value={operarioVinculado}
+                  onChange={(e) => setOperarioVinculado(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                >
+                  {OPERARIOS_CONECTADOS.map((op) => (
+                    <option key={op} value={op}>
+                      {op}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-stone-700">
+                Detalle / notas de agenda
+              </label>
+              <textarea
+                rows={2}
+                value={contenidoNota}
+                onChange={(e) => setContenidoNota(e.target.value)}
+                placeholder="Apuntes de la cita, llamada o seguimiento..."
+                className="w-full px-3.5 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+
+            {/* Subtareas / checklist dentro de la entrada */}
+            <div className="bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3 space-y-2 text-xs">
+              <span className="font-semibold text-stone-800 block">
+                Checklist de pasos
+              </span>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={nuevaSubtareaTexto}
+                  onChange={(e) => setNuevaSubtareaTexto(e.target.value)}
+                  placeholder="Añadir paso..."
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs text-stone-900"
+                />
+                <button
+                  type="button"
+                  onClick={agregarSubtareaForm}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-800 cursor-pointer"
+                >
+                  Añadir
+                </button>
+              </div>
+              {subtareasForm.length > 0 && (
+                <ul className="space-y-1">
+                  {subtareasForm.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between gap-2 text-[11px] bg-white px-2.5 py-1 rounded-xl border border-stone-200/60"
+                    >
+                      <span className="text-stone-700">{s.texto}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSubtareasForm((prev) =>
+                            prev.filter((item) => item.id !== s.id)
+                          )
+                        }
+                        className="text-stone-400 hover:text-rose-700 cursor-pointer"
                       >
-                        {nota.titulo}
-                      </h3>
-                      <span className="text-[11px] text-[#8A8A93]">
-                        {nota.fecha}
-                      </span>
-                    </div>
-                    {nota.contenido && (
-                      <p
-                        className={`text-xs leading-relaxed whitespace-pre-line ${
-                          nota.completada ? "text-[#8A8A93]" : "text-[#5A5A62]"
-                        }`}
-                      >
-                        {nota.contenido}
-                      </p>
-                    )}
+                        <X className="w-3 h-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Visibilidad, compartir con personas y avisos */}
+            <div className="bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5 space-y-3 text-xs">
+              <span className="font-semibold text-stone-800 inline-flex items-center gap-1.5">
+                <Share2 className="w-3.5 h-3.5 text-indigo-600" />
+                Visibilidad y avisos
+              </span>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "privada", label: "Solo yo", icon: Lock },
+                    { id: "equipo", label: "Equipo", icon: Users },
+                    { id: "compartida", label: "Personas", icon: Share2 },
+                  ] as const
+                ).map((op) => {
+                  const Icono = op.icon;
+                  const activa = visibilidad === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setVisibilidad(op.id)}
+                      className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-medium border transition-colors cursor-pointer ${
+                        activa
+                          ? "bg-stone-900 text-white border-stone-900"
+                          : "bg-white text-stone-700 border-stone-200/80 hover:bg-stone-100"
+                      }`}
+                    >
+                      <Icono className="w-3 h-3 shrink-0" />
+                      <span>{op.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {visibilidad === "compartida" && (
+                <div className="space-y-1.5 pt-1">
+                  <span className="text-[11px] text-stone-500 block">
+                    Compartir con:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MIEMBROS_EQUIPO.map((miembro) => {
+                      const marcada = compartidaCon.includes(miembro);
+                      return (
+                        <button
+                          key={miembro}
+                          type="button"
+                          onClick={() => alternarDestinatario(miembro)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                            marcada
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white text-stone-700 border-stone-200/80 hover:bg-stone-100"
+                          }`}
+                        >
+                          {miembro}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {(visibilidad === "equipo" || visibilidad === "compartida") && (
+                <div className="space-y-2 pt-2 border-t border-stone-200/70">
+                  <label className="text-[11px] font-medium text-stone-700 inline-flex items-center gap-1">
+                    <Bell className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Mensaje de aviso</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={avisoTexto}
+                    onChange={(e) => setAvisoTexto(e.target.value)}
+                    placeholder="Ej. Confirmar hora de entrada o revisar parte..."
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/80 text-xs text-stone-900"
+                  />
+                  <label className="inline-flex items-center gap-2 text-[11px] text-stone-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={enviarAvisoAlGuardar}
+                      onChange={(e) => setEnviarAvisoAlGuardar(e.target.checked)}
+                    />
+                    <span>Enviar aviso al guardar</span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{editandoId ? "Guardar cambios" : "Añadir a la agenda"}</span>
+            </button>
+          </form>
+
+          {/* Columna derecha: pestañas, vista lista / calendario y entradas */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setPestana("mias")}
+                    className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      pestana === "mias"
+                        ? "bg-stone-900 text-white"
+                        : "bg-[#FAF9F6] text-stone-600 border border-stone-200/80 hover:bg-stone-100"
+                    }`}
+                  >
+                    Mi agenda ({notas.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPestana("compartidas")}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      pestana === "compartidas"
+                        ? "bg-stone-900 text-white"
+                        : "bg-[#FAF9F6] text-stone-600 border border-stone-200/80 hover:bg-stone-100"
+                    }`}
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>
+                      Compartidas y avisos ({notasCompartidasVisibles.length} ·{" "}
+                      {totalAvisosRecibidos} avisos)
+                    </span>
+                  </button>
+                </div>
+
+                <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-[11px] self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setModoVista("lista")}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-medium cursor-pointer ${
+                      modoVista === "lista"
+                        ? "bg-stone-900 text-white"
+                        : "text-stone-600"
+                    }`}
+                  >
+                    <ListTodo className="w-3 h-3" />
+                    <span>Agenda</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModoVista("calendario")}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-medium cursor-pointer ${
+                      modoVista === "calendario"
+                        ? "bg-stone-900 text-white"
+                        : "text-stone-600"
+                    }`}
+                  >
+                    <CalendarDays className="w-3 h-3" />
+                    <span>Calendario</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    placeholder="Buscar por título, obra, vehículo, persona o aviso..."
+                    className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSoloHoy((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-medium border cursor-pointer ${
+                      soloHoy
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "bg-[#FAF9F6] border-stone-200/80 text-stone-600"
+                    }`}
+                  >
+                    Hoy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoloPendientes((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-medium border cursor-pointer ${
+                      soloPendientes
+                        ? "bg-amber-100 border-amber-300 text-amber-950"
+                        : "bg-[#FAF9F6] border-stone-200/80 text-stone-600"
+                    }`}
+                  >
+                    Pendientes
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {modoVista === "calendario" && (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-stone-900 capitalize">
+                    {etiquetaMesCalendario}
+                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMesCalendario((prev) => {
+                          const d = new Date(prev.anio, prev.mesIdx0 - 1, 1);
+                          return { anio: d.getFullYear(), mesIdx0: d.getMonth() };
+                        })
+                      }
+                      className="p-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 hover:bg-stone-100 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const h = new Date();
+                        setMesCalendario({
+                          anio: h.getFullYear(),
+                          mesIdx0: h.getMonth(),
+                        });
+                        setFechaCalendarioActiva(hoyIso);
+                      }}
+                      className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-[11px] font-medium text-stone-700 cursor-pointer"
+                    >
+                      Hoy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMesCalendario((prev) => {
+                          const d = new Date(prev.anio, prev.mesIdx0 + 1, 1);
+                          return { anio: d.getFullYear(), mesIdx0: d.getMonth() };
+                        })
+                      }
+                      className="p-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 hover:bg-stone-100 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => eliminarNota(nota.id)}
-                  className="p-1.5 rounded-lg text-[#8A8A93] hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                  aria-label="Eliminar nota"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-stone-400">
+                  {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
+                    <span key={d}>{d}</span>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5 text-xs">
+                  {celdasCalendario.map((c, idx) => {
+                    if (!c.iso || !c.dia) {
+                      return <div key={`empty-${idx}`} className="h-12" />;
+                    }
+                    const itemsDia = notasPorFecha.get(c.iso) || [];
+                    const esSeleccionado = fechaCalendarioActiva === c.iso;
+                    const esHoy = c.iso === hoyIso;
+                    return (
+                      <button
+                        key={c.iso}
+                        type="button"
+                        onClick={() => {
+                          setFechaCalendarioActiva(c.iso!);
+                          setFechaAgenda(c.iso!);
+                        }}
+                        className={`h-14 rounded-2xl border p-1.5 flex flex-col items-start justify-between transition-colors cursor-pointer ${
+                          esSeleccionado
+                            ? "bg-stone-900 text-white border-stone-900"
+                            : esHoy
+                            ? "bg-indigo-50/70 text-stone-900 border-indigo-200"
+                            : "bg-[#FAF9F6] text-stone-800 border-stone-200/70 hover:bg-white"
+                        }`}
+                      >
+                        <span className="text-[11px] font-semibold">{c.dia}</span>
+                        {itemsDia.length > 0 && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                              esSeleccionado
+                                ? "bg-white/20 text-white"
+                                : "bg-amber-100 text-amber-950"
+                            }`}
+                          >
+                            {itemsDia.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-3 border-t border-stone-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-stone-800">
+                      Agenda del {fechaCalendarioActiva} (
+                      {notasDiaSeleccionadoCalendario.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFechaAgenda(fechaCalendarioActiva);
+                        setModoVista("lista");
+                      }}
+                      className="text-[11px] font-medium text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      Ver en lista
+                    </button>
+                  </div>
+                  {notasDiaSeleccionadoCalendario.length === 0 ? (
+                    <p className="text-xs text-stone-400">
+                      Sin entradas programadas este día.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {notasDiaSeleccionadoCalendario.map((n) => (
+                        <div
+                          key={n.id}
+                          className="flex items-center justify-between gap-2 bg-[#FAF9F6] px-3 py-2 rounded-2xl border border-stone-200/70 text-xs"
+                        >
+                          <span>
+                            <strong>{n.horaAgenda}</strong> · {n.titulo}
+                          </span>
+                          <span className="text-[11px] text-stone-500">
+                            {n.obraVinculada !== "Sin obra vinculada"
+                              ? n.obraVinculada
+                              : n.autorNombre}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            ))
-          )}
+            )}
+
+            {modoVista === "lista" && (
+              <>
+                {notasMostradas.length === 0 ? (
+                  <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-10 text-center space-y-1">
+                    <p className="text-sm font-semibold text-stone-900">
+                      {pestana === "mias"
+                        ? "Aún no tienes entradas en tu agenda"
+                        : "No hay notas compartidas ni avisos con este filtro"}
+                    </p>
+                    <p className="text-xs text-stone-400">
+                      Crea una cita o tarea a la izquierda, conecta con partes/obras o comparte con el equipo.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {notasMostradas.map((nota) => {
+                      const esPropia = nota.autorId === usuarioId;
+                      const badgePrioridad =
+                        nota.prioridad === "urgente"
+                          ? "bg-rose-50 text-rose-800 border-rose-200/80"
+                          : nota.prioridad === "recordatorio"
+                          ? "bg-amber-50 text-amber-900 border-amber-200/80"
+                          : "bg-[#FAF9F6] text-stone-600 border-stone-200/80";
+
+                      return (
+                        <div
+                          key={nota.id}
+                          className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-3 hover:bg-[#FAF9F6] transition-colors"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0">
+                              {esPropia ? (
+                                <button
+                                  type="button"
+                                  onClick={() => alternarCompletada(nota.id)}
+                                  className="mt-0.5 text-amber-800 hover:text-stone-950 cursor-pointer shrink-0"
+                                  aria-label="Marcar entrada"
+                                >
+                                  {nota.completada ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                                  ) : (
+                                    <Circle className="w-4 h-4" />
+                                  )}
+                                </button>
+                              ) : (
+                                <Users className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
+                              )}
+
+                              <div className="min-w-0 space-y-1.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h3
+                                    className={`text-xs sm:text-sm font-semibold ${
+                                      nota.completada
+                                        ? "line-through text-stone-400"
+                                        : "text-stone-900"
+                                    }`}
+                                  >
+                                    {nota.titulo}
+                                  </h3>
+
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border capitalize ${badgePrioridad}`}
+                                  >
+                                    {nota.prioridad}
+                                  </span>
+
+                                  {nota.visibilidad !== "privada" && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-800 border border-indigo-200/70">
+                                      {nota.visibilidad === "equipo"
+                                        ? "Visible equipo"
+                                        : `Compartida (${nota.compartidaCon.length})`}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-3 text-[11px] text-stone-500 flex-wrap">
+                                  {nota.fechaAgenda && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Calendar className="w-3 h-3 text-stone-400" />
+                                      {nota.fechaAgenda}
+                                    </span>
+                                  )}
+                                  {nota.horaAgenda && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Clock className="w-3 h-3 text-stone-400" />
+                                      {nota.horaAgenda} ({nota.duracionMin} min)
+                                    </span>
+                                  )}
+                                  <span>De: {nota.autorNombre}</span>
+                                </div>
+
+                                {(nota.obraVinculada !== "Sin obra vinculada" ||
+                                  nota.vehiculoVinculado !== "Sin vehículo" ||
+                                  nota.operarioVinculado !== "Sin asignar") && (
+                                  <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                                    {nota.obraVinculada !== "Sin obra vinculada" && (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700">
+                                        <Building2 className="w-3 h-3 text-stone-400" />
+                                        {nota.obraVinculada}
+                                      </span>
+                                    )}
+                                    {nota.vehiculoVinculado !== "Sin vehículo" && (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700">
+                                        <Truck className="w-3 h-3 text-stone-400" />
+                                        {nota.vehiculoVinculado}
+                                      </span>
+                                    )}
+                                    {nota.operarioVinculado !== "Sin asignar" && (
+                                      <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600">
+                                        {nota.operarioVinculado}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                                {nota.contenido && (
+                                  <p
+                                    className={`text-xs leading-relaxed whitespace-pre-line ${
+                                      nota.completada
+                                        ? "text-stone-400"
+                                        : "text-stone-600"
+                                    }`}
+                                  >
+                                    {nota.contenido}
+                                  </p>
+                                )}
+
+                                {nota.subtareas && nota.subtareas.length > 0 && (
+                                  <ul className="space-y-1 pt-1">
+                                    {nota.subtareas.map((st) => (
+                                      <li key={st.id} className="text-[11px]">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            esPropia &&
+                                            alternarSubtarea(nota.id, st.id)
+                                          }
+                                          className={`inline-flex items-center gap-1.5 text-left ${
+                                            esPropia ? "cursor-pointer" : ""
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                                              st.hecha
+                                                ? "bg-emerald-600 border-emerald-600 text-white"
+                                                : "bg-white border-stone-300"
+                                            }`}
+                                          >
+                                            {st.hecha && (
+                                              <Check className="w-2.5 h-2.5" />
+                                            )}
+                                          </span>
+                                          <span
+                                            className={
+                                              st.hecha
+                                                ? "line-through text-stone-400"
+                                                : "text-stone-700"
+                                            }
+                                          >
+                                            {st.texto}
+                                          </span>
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+
+                                {nota.compartidaCon.length > 0 && (
+                                  <p className="text-[11px] text-stone-500">
+                                    Compartida con:{" "}
+                                    <strong className="text-stone-700">
+                                      {nota.compartidaCon.join(", ")}
+                                    </strong>
+                                  </p>
+                                )}
+
+                                {nota.avisosEnviados &&
+                                  nota.avisosEnviados.length > 0 && (
+                                    <div className="pt-1 space-y-1">
+                                      {nota.avisosEnviados.slice(0, 2).map((av) => (
+                                        <div
+                                          key={av.id}
+                                          className="text-[11px] bg-amber-50/90 text-amber-950 border border-amber-200/70 rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2"
+                                        >
+                                          <span>
+                                            <strong>Aviso ({av.enviadoA}):</strong>{" "}
+                                            {av.mensaje}
+                                          </span>
+                                          <span className="text-[10px] text-amber-800 shrink-0">
+                                            {av.enviadoEn}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                              </div>
+                            </div>
+
+                            {esPropia && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => cargarNotaParaEditar(nota)}
+                                  className="p-1.5 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
+                                  aria-label="Editar entrada"
+                                  title="Editar"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => eliminarNota(nota.id)}
+                                  className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  aria-label="Eliminar entrada"
+                                  title="Eliminar"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {esPropia && nota.visibilidad !== "privada" && (
+                            <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                              <span className="text-stone-400">Mandar aviso:</span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    mandarAvisoDirecto(nota, "interno")
+                                  }
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200/70 font-medium cursor-pointer"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  <span>Aviso interno</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    mandarAvisoDirecto(nota, "whatsapp")
+                                  }
+                                  className="px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/70 font-medium cursor-pointer"
+                                >
+                                  WhatsApp
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    mandarAvisoDirecto(nota, "correo")
+                                  }
+                                  className="px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/70 font-medium cursor-pointer"
+                                >
+                                  Correo
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </ModuloShell>
   );
 }
-
-
