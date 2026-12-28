@@ -1,7 +1,9 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Plus_Jakarta_Sans } from "next/font/google";
+import { createClient } from "@supabase/supabase-js";
 import ModuloShell from "../components/ModuloShell";
 import {
   Clock,
@@ -10,15 +12,71 @@ import {
   Camera,
   ArrowUpRight,
   CheckCircle2,
+  Plus,
+  Trash2,
+  FileText,
+  Building2,
+  UserCheck,
+  X,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 interface AccesoRapido {
   titulo: string;
   descripcion: string;
-  href?: string;
+  href: string;
   estadoNota: string;
   icono: React.ComponentType<{ className?: string }>;
 }
+
+interface SolicitudVacacion {
+  id: string;
+  empleado: string;
+  tipo: "Vacaciones" | "Asuntos propios" | "Ausencia médica";
+  fechaInicio: string;
+  fechaFin: string;
+  motivo: string;
+  estado: "Pendiente" | "Aprobada";
+}
+
+interface AlbaranSubido {
+  id: string;
+  empleado: string;
+  referencia: string;
+  obra: string;
+  nombreArchivo: string;
+  tipoArchivo: string;
+  previewUrl: string;
+  fechaSubida: string;
+}
+
+const FECHA_BASE_ISO = "2026-12-23";
+const FECHA_BASE_CORTA = "23/12/2026";
+
+const EMPLEADOS_PORTAL = [
+  "Fran (OP.01)",
+  "Joan D. Orell Moreno (OP.02)",
+  "Juan Fernandez (OP.03)",
+  "Tomeu Ponce (OP.04)",
+  "Toni Ramis (OP.06)",
+  "Pedro Chofer (OP.13)",
+];
+
+const OBRAS_ALBARAN = [
+  "Excavación y Rebaje Solar Son Vida",
+  "Transporte Áridos Variante Inca",
+  "COD.23 · FELANITX",
+  "COD.24 · ALGAIDA",
+  "COD.27 · SON CARRIO",
+  "COD.31 · SON VERI",
+  "COD.32 · SA TAULERA",
+  "COD.34 · SOLLE",
+];
 
 const ACCESOS_EMPLEADO: AccesoRapido[] = [
   {
@@ -44,8 +102,231 @@ const ACCESOS_EMPLEADO: AccesoRapido[] = [
   },
 ];
 
+const STORAGE_VACACIONES_KEY = "nexus_portal_vacaciones_v1";
+const STORAGE_ALBARANES_KEY = "nexus_portal_albaranes_v1";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
+
+function formatearFechaIso(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export default function PaginaSeccion() {
+  const [empleadoActivo, setEmpleadoActivo] = useState<string>(
+    EMPLEADOS_PORTAL[0]
+  );
+  const [hoyIso, setHoyIso] = useState<string>(FECHA_BASE_ISO);
+  const [fechaCortaHoy, setFechaCortaHoy] = useState<string>(FECHA_BASE_CORTA);
+
+  const [panelAbierto, setPanelAbierto] = useState<
+    "ninguno" | "vacaciones" | "albaranes"
+  >("ninguno");
   const [avisoSeccion, setAvisoSeccion] = useState<string | null>(null);
+
+  // Estado vacaciones
+  const [vacaciones, setVacaciones] = useState<SolicitudVacacion[]>([]);
+  const [tipoVacacion, setTipoVacacion] =
+    useState<SolicitudVacacion["tipo"]>("Vacaciones");
+  const [fechaInicio, setFechaInicio] = useState<string>(FECHA_BASE_ISO);
+  const [fechaFin, setFechaFin] = useState<string>(FECHA_BASE_ISO);
+  const [motivoVacacion, setMotivoVacacion] = useState<string>("");
+
+  // Estado albaranes (sin importes ni facturación)
+  const [albaranes, setAlbaranes] = useState<AlbaranSubido[]>([]);
+  const [referenciaAlbaran, setReferenciaAlbaran] = useState<string>("");
+  const [obraAlbaran, setObraAlbaran] = useState<string>(OBRAS_ALBARAN[0]);
+  const [archivoAlbaran, setArchivoAlbaran] = useState<{
+    nombre: string;
+    tipo: string;
+    dataUrl: string;
+  } | null>(null);
+
+  const [cargado, setCargado] = useState(false);
+
+  useEffect(() => {
+    const ahora = new Date();
+    const iso = formatearFechaIso(ahora);
+    const corta = ahora.toLocaleDateString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    setHoyIso(iso);
+    setFechaCortaHoy(corta);
+    setFechaInicio(iso);
+    setFechaFin(iso);
+  }, []);
+
+  useEffect(() => {
+    let activo = true;
+
+    async function cargarDatosPortal() {
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        const emailOrName = String(
+          data.session?.user?.user_metadata?.full_name ||
+            data.session?.user?.email ||
+            ""
+        ).toLowerCase();
+        if (activo && emailOrName) {
+          const coincidente = EMPLEADOS_PORTAL.find((emp) =>
+            emailOrName.includes(emp.split(" ")[0].toLowerCase())
+          );
+          if (coincidente) {
+            setEmpleadoActivo(coincidente);
+          }
+        }
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const rawVac = window.localStorage.getItem(STORAGE_VACACIONES_KEY);
+          if (rawVac) {
+            const parsedVac = JSON.parse(rawVac);
+            if (Array.isArray(parsedVac) && activo) {
+              setVacaciones(parsedVac as SolicitudVacacion[]);
+            }
+          }
+        } catch {
+          // Ignorar errores de lectura
+        }
+
+        try {
+          const rawAlb = window.localStorage.getItem(STORAGE_ALBARANES_KEY);
+          if (rawAlb) {
+            const parsedAlb = JSON.parse(rawAlb);
+            if (Array.isArray(parsedAlb) && activo) {
+              setAlbaranes(parsedAlb as AlbaranSubido[]);
+            }
+          }
+        } catch {
+          // Ignorar errores de lectura
+        }
+      }
+
+      if (activo) {
+        setCargado(true);
+      }
+    }
+
+    void cargarDatosPortal();
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cargado || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_VACACIONES_KEY,
+        JSON.stringify(vacaciones)
+      );
+    } catch {
+      // Ignorar errores de escritura
+    }
+  }, [vacaciones, cargado]);
+
+  useEffect(() => {
+    if (!cargado || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_ALBARANES_KEY,
+        JSON.stringify(albaranes.slice(0, 40))
+      );
+    } catch {
+      // Ignorar errores de cuota si hay imágenes pesadas
+    }
+  }, [albaranes, cargado]);
+
+  const vacacionesEmpleado = useMemo(
+    () => vacaciones.filter((v) => v.empleado === empleadoActivo),
+    [vacaciones, empleadoActivo]
+  );
+
+  const albaranesEmpleado = useMemo(
+    () => albaranes.filter((a) => a.empleado === empleadoActivo),
+    [albaranes, empleadoActivo]
+  );
+
+  function crearSolicitudVacacion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!fechaInicio || !fechaFin) return;
+
+    const nueva: SolicitudVacacion = {
+      id: `vac-${fechaInicio}-${vacaciones.length + 1}`,
+      empleado: empleadoActivo,
+      tipo: tipoVacacion,
+      fechaInicio,
+      fechaFin: fechaFin < fechaInicio ? fechaInicio : fechaFin,
+      motivo: motivoVacacion.trim() || "Solicitud registrada desde el portal",
+      estado: "Pendiente",
+    };
+
+    setVacaciones((prev) => [nueva, ...prev]);
+    setMotivoVacacion("");
+    setAvisoSeccion(
+      `Solicitud de ${tipoVacacion.toLowerCase()} registrada para ${empleadoActivo}.`
+    );
+  }
+
+  function eliminarSolicitudVacacion(id: string) {
+    setVacaciones((prev) => prev.filter((v) => v.id !== id));
+  }
+
+  function manejarArchivoAlbaran(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const resultado = typeof reader.result === "string" ? reader.result : "";
+      setArchivoAlbaran({
+        nombre: file.name,
+        tipo: file.type || "documento",
+        dataUrl: resultado,
+      });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function guardarAlbaran(e: React.FormEvent) {
+    e.preventDefault();
+    const refLimpia =
+      referenciaAlbaran.trim() ||
+      `ALB-${hoyIso.replaceAll("-", "")}-${albaranes.length + 1}`;
+    const nombreDoc = archivoAlbaran?.nombre || "Albaran_sin_adjunto.jpg";
+
+    const nuevo: AlbaranSubido = {
+      id: `alb-${hoyIso}-${albaranes.length + 1}`,
+      empleado: empleadoActivo,
+      referencia: refLimpia,
+      obra: obraAlbaran,
+      nombreArchivo: nombreDoc,
+      tipoArchivo: archivoAlbaran?.tipo || "image/jpeg",
+      previewUrl: archivoAlbaran?.dataUrl || "",
+      fechaSubida: fechaCortaHoy,
+    };
+
+    setAlbaranes((prev) => [nuevo, ...prev]);
+    setReferenciaAlbaran("");
+    setArchivoAlbaran(null);
+    setAvisoSeccion(
+      `Albarán ${refLimpia} guardado para ${obraAlbaran} (sin importes ni facturación).`
+    );
+  }
+
+  function eliminarAlbaran(id: string) {
+    setAlbaranes((prev) => prev.filter((a) => a.id !== id));
+  }
 
   return (
     <ModuloShell
@@ -53,7 +334,65 @@ export default function PaginaSeccion() {
       descripcion="Tu espacio de trabajo: fichajes, partes de horas, informes diarios, vacaciones y subida de albaranes."
       soloOperarioPermitido={true}
     >
-      <div className="space-y-5">
+      <div
+        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
+      >
+        {/* Barra superior de empleado activo y resumen rápido */}
+        <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900">
+              <UserCheck className="w-4 h-4" />
+            </span>
+            <div>
+              <p className="text-[11px] font-medium text-stone-400">
+                Empleado activo · {fechaCortaHoy}
+              </p>
+              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                <select
+                  value={empleadoActivo}
+                  onChange={(e) => setEmpleadoActivo(e.target.value)}
+                  aria-label="Seleccionar empleado"
+                  className="px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                >
+                  {EMPLEADOS_PORTAL.map((emp) => (
+                    <option key={emp} value={emp}>
+                      {emp}
+                    </option>
+                  ))}
+                </select>
+                <Link
+                  href="/notas-jefe"
+                  className="text-[11px] font-medium text-stone-600 hover:text-stone-900 px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80"
+                >
+                  Mi agenda y avisos
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-center sm:min-w-[320px]">
+            <div className="bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2">
+              <p className="text-[10px] text-stone-400">Vacaciones</p>
+              <p className="text-sm font-semibold text-stone-900">
+                {vacacionesEmpleado.length}
+              </p>
+            </div>
+            <div className="bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2">
+              <p className="text-[10px] text-stone-400">Albaranes</p>
+              <p className="text-sm font-semibold text-stone-900">
+                {albaranesEmpleado.length}
+              </p>
+            </div>
+            <div className="bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2">
+              <p className="text-[10px] text-stone-400">Jornada</p>
+              <p className="text-xs font-semibold text-emerald-800 mt-0.5">
+                Activa
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Accesos rápidos a módulos operativos */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {ACCESOS_EMPLEADO.map((item) => {
             const Icono = item.icono;
@@ -61,29 +400,29 @@ export default function PaginaSeccion() {
             return (
               <Link
                 key={item.titulo}
-                href={item.href || "/portal-empleado"}
-                className="group bg-white border border-stone-200 hover:border-[#E5E3DC] rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] transition-colors flex flex-col justify-between gap-4"
+                href={item.href}
+                className="group bg-white/95 border border-stone-200/75 hover:bg-[#FAF9F6] rounded-[28px] p-5 transition-colors flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FCF9EE] border border-[#E5D6A3] text-[#6E5B23]">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900">
                       <Icono className="w-4 h-4" />
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-0.5 rounded-lg">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
                       <CheckCircle2 className="w-3 h-3" />
                       {item.estadoNota}
                     </span>
                   </div>
 
-                  <h2 className="text-sm font-semibold text-[#27272A] pt-1">
+                  <h2 className="text-sm font-semibold text-stone-900 pt-1">
                     {item.titulo}
                   </h2>
-                  <p className="text-xs leading-relaxed text-[#686870]">
+                  <p className="text-xs leading-relaxed text-stone-500">
                     {item.descripcion}
                   </p>
                 </div>
 
-                <div className="inline-flex items-center gap-1 text-xs font-semibold text-[#5C4D1E] group-hover:text-[#27272A]">
+                <div className="inline-flex items-center gap-1 text-xs font-semibold text-stone-800 group-hover:text-indigo-700">
                   <span>Abrir apartado</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </div>
@@ -92,39 +431,50 @@ export default function PaginaSeccion() {
           })}
         </div>
 
+        {/* Tarjetas de Vacaciones y Subida de Albaranes */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A]">
-                <CalendarDays className="w-4 h-4 text-[#7D6A2A]" />
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-stone-900">
+                <CalendarDays className="w-4 h-4 text-amber-800" />
                 <span>Vacaciones y ausencias</span>
               </div>
-              <p className="text-xs leading-relaxed text-[#686870]">
+              <p className="text-xs leading-relaxed text-stone-500">
                 Consulta tus días solicitados o envía una petición de vacaciones desde tu espacio personal.
               </p>
             </div>
-            <div>
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() =>
-                  setAvisoSeccion(
-                    "El apartado de vacaciones está listo para conectarse a tu tabla o formulario cuando lo indiques."
+                  setPanelAbierto((prev) =>
+                    prev === "vacaciones" ? "ninguno" : "vacaciones"
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                <span>Solicitar o ver vacaciones</span>
+                <span>
+                  {panelAbierto === "vacaciones"
+                    ? "Ocultar vacaciones"
+                    : "Solicitar o ver vacaciones"}
+                </span>
               </button>
+              <Link
+                href="/vacaciones"
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 text-xs font-medium"
+              >
+                <span>Ver calendario general</span>
+              </Link>
             </div>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-xl p-5 shadow-[0_2px_10px_-4px_rgba(39,39,42,0.06)] flex flex-col justify-between gap-4">
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#27272A]">
-                <Camera className="w-4 h-4 text-[#7D6A2A]" />
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-stone-900">
+                <Camera className="w-4 h-4 text-amber-800" />
                 <span>Subir albarán (foto o escaneo)</span>
               </div>
-              <p className="text-xs leading-relaxed text-[#686870]">
+              <p className="text-xs leading-relaxed text-stone-500">
                 Adjunta una foto o documento escaneado de tus albaranes de entrega sin ver importes ni facturación.
               </p>
             </div>
@@ -132,27 +482,310 @@ export default function PaginaSeccion() {
               <button
                 type="button"
                 onClick={() =>
-                  setAvisoSeccion(
-                    "La subida de albaranes por foto o escaneo está preparada para conectarse a tu almacenamiento cuando quieras."
+                  setPanelAbierto((prev) =>
+                    prev === "albaranes" ? "ninguno" : "albaranes"
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F1DC] hover:bg-[#EFE5C2] text-[#27272A] border border-[#E5D6A3] text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FAF9F6] hover:bg-stone-100 text-stone-900 border border-stone-200/80 text-xs font-semibold transition-colors cursor-pointer"
               >
-                <span>Subir foto o escaneo</span>
+                <span>
+                  {panelAbierto === "albaranes"
+                    ? "Ocultar subida de albarán"
+                    : "Subir foto o escaneo"}
+                </span>
               </button>
             </div>
           </div>
         </div>
 
+        {/* Panel interactivo de Vacaciones */}
+        {panelAbierto === "vacaciones" && (
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-stone-900">
+                Vacaciones y ausencias · {empleadoActivo}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPanelAbierto("ninguno")}
+                className="p-1.5 rounded-full hover:bg-stone-100 text-stone-500 cursor-pointer"
+                aria-label="Cerrar panel de vacaciones"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={crearSolicitudVacacion}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs"
+            >
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Tipo
+                </label>
+                <select
+                  value={tipoVacacion}
+                  onChange={(e) =>
+                    setTipoVacacion(
+                      e.target.value as SolicitudVacacion["tipo"]
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                >
+                  <option value="Vacaciones">Vacaciones</option>
+                  <option value="Asuntos propios">Asuntos propios</option>
+                  <option value="Ausencia médica">Ausencia médica</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={fechaInicio}
+                  onChange={(e) => setFechaInicio(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={fechaFin}
+                  onChange={(e) => setFechaFin(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Motivo / nota
+                </label>
+                <input
+                  type="text"
+                  value={motivoVacacion}
+                  onChange={(e) => setMotivoVacacion(e.target.value)}
+                  placeholder="Opcional"
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Solicitar</span>
+                </button>
+              </div>
+            </form>
+
+            {vacacionesEmpleado.length === 0 ? (
+              <p className="text-xs text-stone-400">
+                No hay solicitudes registradas para {empleadoActivo}.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {vacacionesEmpleado.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center justify-between gap-3 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-4 py-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-stone-900">
+                        {v.tipo} · {v.fechaInicio} a {v.fechaFin}
+                      </p>
+                      <p className="text-[11px] text-stone-500">{v.motivo}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-900 border border-amber-200/80">
+                        {v.estado}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => eliminarSolicitudVacacion(v.id)}
+                        className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        aria-label="Eliminar solicitud"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Panel interactivo de Subida de Albaranes */}
+        {panelAbierto === "albaranes" && (
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-stone-900">
+                  Subir albarán (foto o escaneo) · {empleadoActivo}
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  Vista operativa sin importes ni datos de facturación.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPanelAbierto("ninguno")}
+                className="p-1.5 rounded-full hover:bg-stone-100 text-stone-500 cursor-pointer"
+                aria-label="Cerrar panel de albaranes"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={guardarAlbaran}
+              className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+            >
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Nº o referencia albarán
+                </label>
+                <input
+                  type="text"
+                  value={referenciaAlbaran}
+                  onChange={(e) => setReferenciaAlbaran(e.target.value)}
+                  placeholder="Ej. ALB-204"
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Obra / destino
+                </label>
+                <select
+                  value={obraAlbaran}
+                  onChange={(e) => setObraAlbaran(e.target.value)}
+                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
+                >
+                  {OBRAS_ALBARAN.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-500">
+                  Foto o documento escaneado
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={manejarArchivoAlbaran}
+                  className="w-full px-2.5 py-1.5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-[11px] text-stone-700 file:mr-2 file:px-2.5 file:py-1 file:rounded-full file:border-0 file:bg-amber-50 file:text-amber-900 file:font-medium"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Guardar albarán</span>
+                </button>
+              </div>
+            </form>
+
+            {archivoAlbaran?.dataUrl &&
+              archivoAlbaran.tipo.startsWith("image/") && (
+                <div className="bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3 flex items-center gap-3">
+                  <img
+                    src={archivoAlbaran.dataUrl}
+                    alt={archivoAlbaran.nombre}
+                    className="w-16 h-16 object-cover rounded-xl border border-stone-200"
+                  />
+                  <div className="text-xs">
+                    <p className="font-semibold text-stone-900">
+                      Vista previa: {archivoAlbaran.nombre}
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      Listo para guardar en el registro operativo.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+            {albaranesEmpleado.length === 0 ? (
+              <p className="text-xs text-stone-400">
+                Aún no has subido albaranes para {empleadoActivo}.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {albaranesEmpleado.map((alb) => (
+                  <div
+                    key={alb.id}
+                    className="flex items-center justify-between gap-3 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {alb.previewUrl &&
+                      alb.tipoArchivo.startsWith("image/") ? (
+                        <img
+                          src={alb.previewUrl}
+                          alt={alb.referencia}
+                          className="w-12 h-12 object-cover rounded-xl border border-stone-200 shrink-0"
+                        />
+                      ) : (
+                        <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white border border-stone-200 text-stone-600 shrink-0">
+                          <FileText className="w-5 h-5" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-stone-900 truncate">
+                          {alb.referencia} · {alb.nombreArchivo}
+                        </p>
+                        <p className="text-[11px] text-stone-500 inline-flex items-center gap-1 truncate">
+                          <Building2 className="w-3 h-3 shrink-0" />
+                          <span>
+                            {alb.obra} · {alb.fechaSubida}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => eliminarAlbaran(alb.id)}
+                      className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer shrink-0"
+                      aria-label="Eliminar albarán"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {avisoSeccion && (
-          <div className="bg-[#FCF9EE] border border-[#E5D6A3] rounded-xl px-4 py-3 text-xs text-[#5C4D1E]">
-            {avisoSeccion}
+          <div className="bg-amber-50/90 border border-amber-200/80 rounded-full px-4 py-2.5 text-xs text-amber-950 flex items-center justify-between gap-2">
+            <span>{avisoSeccion}</span>
+            <button
+              type="button"
+              onClick={() => setAvisoSeccion(null)}
+              className="p-1 rounded-full hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
       </div>
     </ModuloShell>
   );
 }
-
-
-
