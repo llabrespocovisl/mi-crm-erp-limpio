@@ -747,6 +747,12 @@ export default function InformesDiariosPage() {
   }, [rolSesionOperario, operarioSesionNombre]);
 
   useEffect(() => {
+    if (origenForm === "digital_app") {
+      setAdjuntoUrlForm("");
+    }
+  }, [origenForm]);
+
+  useEffect(() => {
     if (informeSeleccionado) {
       setFirmadoPorDetalle(informeSeleccionado.firma?.firmadoPor || "");
       setTieneTrazoDetalle(Boolean(informeSeleccionado.firma?.imagenDataUrl));
@@ -1145,6 +1151,8 @@ export default function InformesDiariosPage() {
     const costeManoObra = Number((horasNum * 30).toFixed(2));
     const obraLimpia =
       obraSeleccionadaForm === "Sin obra" ? "" : obraSeleccionadaForm;
+    const adjuntoFinal =
+      origenEfectivo === "talonario_bloc" ? adjuntoUrlForm || undefined : undefined;
 
     const nuevoInformeItem: InformeDiario = {
       id: Date.now().toString(),
@@ -1172,7 +1180,7 @@ export default function InformesDiariosPage() {
         ),
       ],
       firma: firmaCapturada,
-      adjuntoUrl: adjuntoUrlForm || undefined,
+      adjuntoUrl: adjuntoFinal,
     };
 
     if (supabase) {
@@ -2863,58 +2871,60 @@ export default function InformesDiariosPage() {
                   className="hidden"
                 />
 
-                <div className="bg-white/95 p-4 rounded-2xl border border-dashed border-stone-300 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-200/70 flex items-center justify-center shrink-0">
-                        <Camera className="w-5 h-5" />
+                {origenForm === "talonario_bloc" && (
+                  <div className="bg-white/95 p-4 rounded-2xl border border-dashed border-stone-300 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-200/70 flex items-center justify-center shrink-0">
+                          <Camera className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-stone-900">
+                            Escanear talonario desde cámara o subir foto
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            Usa la cámara del dispositivo o elige una imagen guardada.
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-semibold text-stone-900">
-                          Escanear talonario desde cámara o subir foto
-                        </p>
-                        <p className="text-[11px] text-stone-500">
-                          Usa la cámara del dispositivo o elige una imagen guardada.
-                        </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => cameraInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5 text-indigo-600" />
+                          Cámara
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-amber-700" />
+                          Subir foto
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => cameraInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5 text-indigo-600" />
-                        Cámara
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
-                      >
-                        <Upload className="w-3.5 h-3.5 text-amber-700" />
-                        Subir foto
-                      </button>
-                    </div>
-                  </div>
 
-                  {adjuntoUrlForm && (
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-stone-100">
-                      <img
-                        src={adjuntoUrlForm}
-                        alt="Vista previa del parte escaneado"
-                        className="h-24 rounded-xl border border-stone-200/80 object-contain bg-[#FAF9F6] p-1"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setAdjuntoUrlForm("")}
-                        className="text-[11px] text-rose-700 hover:underline cursor-pointer"
-                      >
-                        Quitar captura
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    {adjuntoUrlForm && (
+                      <div className="flex items-center justify-between gap-3 pt-2 border-t border-stone-100">
+                        <img
+                          src={adjuntoUrlForm}
+                          alt="Vista previa del parte escaneado"
+                          className="h-24 rounded-xl border border-stone-200/80 object-contain bg-[#FAF9F6] p-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setAdjuntoUrlForm("")}
+                          className="text-[11px] text-rose-700 hover:underline cursor-pointer"
+                        >
+                          Quitar captura
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <form
                   onSubmit={(e) => void handleCrearInforme(e)}
