@@ -2107,7 +2107,9 @@ export default function InformesDiariosPage() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
+                  {!rolSesionOperario && (
+{!rolSesionOperario && (
+<div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
                     <button
                       type="button"
                       onClick={() => setRolActual("operario")}
@@ -2155,6 +2157,8 @@ export default function InformesDiariosPage() {
                           Facturar ({seleccionadosFactura.length})
                         </button>
                       </div>
+)}
+)}
                     )}
 
                   <button
@@ -2925,7 +2929,15 @@ export default function InformesDiariosPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
                       <label className="font-medium text-stone-700">Operario / Chófer</label>
-                      <select
+                      {rolSesionOperario ? (
+  <input
+    type="text"
+    disabled
+    value={operarioForm || "Operario"}
+    className="w-full px-3 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
+  />
+) : (
+  <select
                         value={operarioForm}
                         onChange={(e) => handleCambiarOperario(e.target.value)}
                         className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
@@ -2940,6 +2952,7 @@ export default function InformesDiariosPage() {
                           ))
                         )}
                       </select>
+)}
                     </div>
 
                     <div className="space-y-1.5">
