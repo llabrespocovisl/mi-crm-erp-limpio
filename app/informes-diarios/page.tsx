@@ -623,7 +623,8 @@ export default function InformesDiariosPage() {
           .filter(Boolean);
 
         if (!etiquetaCoincidente && esOperarioSesion && pistasUsuario.length > 0) {
-          const pistaNombre = pistasUsuario.find((p) => !p.includes("@")) || pistasUsuario[0];
+          const pistaNombre =
+            pistasUsuario.find((p) => !p.includes("@")) || pistasUsuario[0];
           etiquetaCoincidente = pistaNombre;
         }
 
@@ -740,13 +741,10 @@ export default function InformesDiariosPage() {
   }, [obrasCatalogoBase, vehiculosCatalogoBase]);
 
   useEffect(() => {
-    if (rolActual === "operario") {
-      setOrigenForm("digital_app");
-    }
     if (rolSesionOperario && operarioSesionNombre) {
       setOperarioForm(operarioSesionNombre);
     }
-  }, [rolActual, rolSesionOperario, operarioSesionNombre]);
+  }, [rolSesionOperario, operarioSesionNombre]);
 
   useEffect(() => {
     if (informeSeleccionado) {
@@ -839,8 +837,7 @@ export default function InformesDiariosPage() {
 
   const detectarAnomalias = (): AnomaliaDetectada[] => {
     const lista: AnomaliaDetectada[] = [];
-    const origenEfectivo: OrigenInforme =
-      rolActual === "operario" ? "digital_app" : origenForm;
+    const origenEfectivo: OrigenInforme = origenForm;
 
     const numeroCandidato =
       origenEfectivo === "digital_app"
@@ -908,7 +905,6 @@ export default function InformesDiariosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       informes,
-      rolActual,
       origenForm,
       numBlocManualForm,
       horasForm,
@@ -1119,8 +1115,7 @@ export default function InformesDiariosPage() {
     const ahora = new Date();
     const hoyIso = ahora.toISOString().slice(0, 10);
 
-    const origenEfectivo: OrigenInforme =
-      rolActual === "operario" ? "digital_app" : origenForm;
+    const origenEfectivo: OrigenInforme = origenForm;
 
     const operarioAsignado =
       rolSesionOperario && operarioSesionNombre
@@ -1282,9 +1277,7 @@ export default function InformesDiariosPage() {
     };
     reader.readAsDataURL(file);
 
-    if (rolActual !== "operario") {
-      setOrigenForm("talonario_bloc");
-    }
+    setOrigenForm("talonario_bloc");
     setLineasForm([
       {
         id: `ocr-${Date.now()}`,
@@ -2186,7 +2179,7 @@ export default function InformesDiariosPage() {
                   </p>
                   <p className="text-xs text-stone-500 mt-0.5">
                     {rolActual === "operario"
-                      ? "Vista operario: creación digital con numeración automática, firma y borrado de partes no facturados."
+                      ? "Vista operario: creación digital o en bloc físico, firma y borrado de partes no facturados."
                       : "Vista dirección: numeración digital en app, número manual en bloc físico, estados, historial, resumen y conversión."}
                   </p>
                 </div>
@@ -2840,8 +2833,8 @@ export default function InformesDiariosPage() {
                       Nuevo Informe Diario
                     </h3>
                     <p className="text-xs text-stone-500">
-                      {rolActual === "operario"
-                        ? "Como operario solo puedes crear informes digitales con numeración de app (9...)."
+                      {rolSesionOperario
+                        ? "Sesión de operario vinculada; puedes crear Digital en App (9...) o Bloc físico."
                         : "Digital App con numeración automática (9...) o Bloc físico con numeración manual."}
                     </p>
                   </div>
@@ -2930,36 +2923,27 @@ export default function InformesDiariosPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="font-medium text-stone-700">Tipo de informe</label>
-                      {rolActual === "operario" ? (
-                        <input
-                          type="text"
-                          disabled
-                          value={`Digital en App (${siguienteNumeroApp()})`}
-                          className="w-full px-3.5 py-2.5 bg-white text-stone-700 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
-                        />
-                      ) : (
-                        <select
-                          value={origenForm}
-                          onChange={(e) => setOrigenForm(e.target.value as OrigenInforme)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
-                        >
-                          <option value="digital_app">
-                            Digital en App ({siguienteNumeroApp()})
-                          </option>
-                          <option value="talonario_bloc">
-                            Talonario en Bloc físico (numeración manual)
-                          </option>
-                        </select>
-                      )}
+                      <select
+                        value={origenForm}
+                        onChange={(e) => setOrigenForm(e.target.value as OrigenInforme)}
+                        className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
+                      >
+                        <option value="digital_app">
+                          Digital en App ({siguienteNumeroApp()})
+                        </option>
+                        <option value="talonario_bloc">
+                          Talonario en Bloc físico (numeración manual)
+                        </option>
+                      </select>
                     </div>
 
                     <div className="space-y-1.5">
                       <label className="font-medium text-stone-700">
-                        {rolActual === "operario" || origenForm === "digital_app"
+                        {origenForm === "digital_app"
                           ? "Número correlativo App (serie 9...)"
                           : "Numeración manual del bloc físico"}
                       </label>
-                      {rolActual === "operario" || origenForm === "digital_app" ? (
+                      {origenForm === "digital_app" ? (
                         <input
                           type="text"
                           disabled
@@ -3211,7 +3195,7 @@ export default function InformesDiariosPage() {
                     </div>
                   </div>
 
-                  {(rolActual === "operario" || origenForm === "digital_app") && (
+                  {origenForm === "digital_app" && (
                     <PadFirma
                       canvasRef={firmaFormCanvasRef}
                       tieneTrazo={tieneTrazoForm}
