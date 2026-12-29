@@ -193,6 +193,7 @@ function esErrorTablaInexistente(mensaje: string, codigo?: string): boolean {
 
 export default function PartesPage() {
   const [rolActual, setRolActual] = useState<RolInterno>("admin");
+  const [usuarioEmail, setUsuarioEmail] = useState<string>("");
   const [vista, setVista] = useState<VistaPartes>("diario");
   const [partes, setPartes] = useState<ParteHoras[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -234,6 +235,8 @@ export default function PartesPage() {
 
   const inputFotoRef = useRef<HTMLInputElement | null>(null);
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
+  const esOperario = rolActual === "operario";
+  useEffect(() => { if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail); }, [esOperario, usuarioEmail]);
 
   const cargarPartes = useCallback(async () => {
     setCargando(true);
@@ -248,13 +251,18 @@ export default function PartesPage() {
 
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
+    let rolDetectado: RolInterno = "admin";
+    let emailDetectado = "";
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("rol")
+        .select("rol, email")
         .eq("id", user.id)
         .single();
-      setRolActual(normalizarRol(profile?.rol));
+      rolDetectado = normalizarRol(profile?.rol);
+      emailDetectado = String(profile?.email || user.email || "").trim().toLowerCase();
+      setRolActual(rolDetectado);
+      setUsuarioEmail(emailDetectado);
     }
 
     const { data, error } = await supabase
@@ -271,7 +279,15 @@ export default function PartesPage() {
           .filter((l) => l.foto_parte)
           .map((l) => [l.id, { foto: l.foto_parte, nombre: l.nombre_archivo_foto }])
       );
-      const combinadas = remotas.map((r) => {
+      const alias = emailDetectado.split("@")[0];
+      const remotasFiltradas =
+        rolDetectado === "operario" && emailDetectado
+          ? remotas.filter((r) => {
+              const nom = String(r.operario || r.empleado || "").toLowerCase();
+              return nom === emailDetectado || nom.includes(emailDetectado) || (alias && nom.includes(alias));
+            })
+          : remotas;
+      const combinadas = remotasFiltradas.map((r) => {
         const extraFoto = mapaFotosLocales.get(r.id);
         return extraFoto && !r.foto_parte
           ? {
@@ -328,10 +344,19 @@ export default function PartesPage() {
     reader.readAsDataURL(archivo);
   }
 
+  const partesVisibles = useMemo(() => {
+    if (rolActual !== "operario" || !usuarioEmail) return partes;
+    const alias = usuarioEmail.split("@")[0].toLowerCase();
+    return partes.filter((p) => {
+      const nom = String(p.operario || p.empleado || "").toLowerCase();
+      return nom === usuarioEmail || nom.includes(usuarioEmail) || (alias && nom.includes(alias));
+    });
+  }, [partes, rolActual, usuarioEmail]);
+
   const partesDelMes = useMemo(() => {
-    if (!mesFiltro) return partes;
-    return partes.filter((p) => extraerClaveMes(p) === mesFiltro);
-  }, [partes, mesFiltro]);
+    if (!mesFiltro) return partesVisibles;
+    return partesVisibles.filter((p) => extraerClaveMes(p) === mesFiltro);
+  }, [partesVisibles, mesFiltro]);
 
   const partesFiltradas = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
@@ -1049,17 +1074,26 @@ export default function PartesPage() {
                     <label className="font-medium text-stone-700">
                       Empleado
                     </label>
-                    <select
-                      value={formEmpleado}
-                      onChange={(e) => setFormEmpleado(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
-                    >
-                      {EMPLEADOS_SUGERIDOS.map((nombre) => (
-                        <option key={nombre} value={nombre}>
-                          {nombre}
-                        </option>
-                      ))}
-                    </select>
+                    {esOperario ? (
+                      <input
+                        type="text"
+                        disabled
+                        value={formEmpleado || usuarioEmail}
+                        className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
+                      />
+                    ) : (
+                      <select
+                        value={formEmpleado}
+                        onChange={(e) => setFormEmpleado(e.target.value)}
+                        className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
+                      >
+                        {EMPLEADOS_SUGERIDOS.map((nombre) => (
+                          <option key={nombre} value={nombre}>
+                            {nombre}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div className="space-y-1">
