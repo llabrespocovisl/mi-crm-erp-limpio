@@ -155,6 +155,7 @@ function guardarAjustesLocales(mapa: Record<string, AjusteEmpleadoLocal>) {
 
 export default function VacacionesPage() {
   const [rolActual, setRolActual] = useState<RolInterno>("admin");
+  const [usuarioEmail, setUsuarioEmail] = useState<string>("");
   const [vista, setVista] = useState<VistaVacaciones>("resumen");
   const [formatoResumen, setFormatoResumen] = useState<"tabla" | "tarjetas">(
     "tarjetas"
@@ -190,6 +191,8 @@ export default function VacacionesPage() {
   const [formNotas, setFormNotas] = useState<string>("");
 
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
+  const esOperario = rolActual === "operario";
+  useEffect(() => { if (esOperario && vista !== "resumen") setVista("resumen"); }, [esOperario, vista]);
 
   useEffect(() => {
     const hoy = new Date();
@@ -216,19 +219,41 @@ export default function VacacionesPage() {
 
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
+    let rolDetectado: RolInterno = "admin";
+    let emailDetectado = "";
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("rol")
+        .select("rol, email, fecha_ingreso, vacaciones_anticipadas")
         .eq("id", user.id)
         .single();
-      setRolActual(normalizarRol(profile?.rol));
+      rolDetectado = normalizarRol(profile?.rol);
+      emailDetectado = String(profile?.email || user.email || "").trim().toLowerCase();
+      setRolActual(rolDetectado);
+      setUsuarioEmail(emailDetectado);
+      if (emailDetectado && (profile?.fecha_ingreso || profile?.vacaciones_anticipadas !== undefined)) {
+        setAjustesEmpleados((prev) => ({
+          ...prev,
+          [emailDetectado]: {
+            ...(prev[emailDetectado] || {}),
+            ...(profile?.fecha_ingreso ? { fechaIngreso: String(profile.fecha_ingreso).slice(0, 10) } : {}),
+            ...(profile?.vacaciones_anticipadas !== undefined && profile?.vacaciones_anticipadas !== null
+              ? { anticipadas: Number(profile.vacaciones_anticipadas) || 0 }
+              : {}),
+          },
+        }));
+      }
     }
 
-    const res = await supabase
+    let query = supabase
       .from("vacaciones_ausencias")
       .select("*")
       .order("fecha_inicio", { ascending: false });
+    if (rolDetectado === "operario" && emailDetectado) {
+      const alias = emailDetectado.split("@")[0];
+      query = query.or(`empleado.ilike.%${emailDetectado}%,empleado.ilike.%${alias}%`);
+    }
+    const res = await query;
 
     if (res.error) {
       const msg = String(res.error.message || "").toLowerCase();
@@ -309,13 +334,23 @@ export default function VacacionesPage() {
       });
     }
 
-    return Array.from(mapa.values());
+    const todos = Array.from(mapa.values());
+    if (rolActual === "operario" && usuarioEmail) {
+      const alias = usuarioEmail.split("@")[0].toLowerCase();
+      const propios = todos.filter((e) => {
+        const nom = e.nombre.toLowerCase();
+        return nom === usuarioEmail || nom.includes(usuarioEmail) || (alias && nom.includes(alias));
+      });
+      return propios.length > 0 ? propios : [{ nombre: usuarioEmail, fechaIngreso: "", anticipadas: 0 }];
+    }
+    return todos;
   }, [ajustesEmpleados, registros]);
 
   useEffect(() => {
     if (!empleadoFicha && listaEmpleados.length > 0) {
       setEmpleadoFicha(listaEmpleados[0].nombre);
     }
+    if (rolActual === "operario" && usuarioEmail) { setFormEmpleado(listaEmpleados[0]?.nombre || usuarioEmail); return; }
     if (!formEmpleado && listaEmpleados.length > 0) {
       setFormEmpleado(listaEmpleados[0].nombre);
     }
@@ -716,13 +751,14 @@ export default function VacacionesPage() {
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["resumen", "Por empleado"],
-                ["registro", "Registro de ausencias"],
-                ["calendario", "Calendario"],
-                ["ficha", "Ficha individual"],
-              ] as const
+            {(rolActual === "operario"
+              ? ([["resumen", "Mi resumen"]] as const)
+              : ([
+                  ["resumen", "Por empleado"],
+                  ["registro", "Registro de ausencias"],
+                  ["calendario", "Calendario"],
+                  ["ficha", "Ficha individual"],
+                ] as const)
             ).map(([clave, etiqueta]) => (
               <button
                 key={clave}
@@ -777,12 +813,12 @@ export default function VacacionesPage() {
               className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2 rounded-full transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Registrar ausencia</span>
+              <span>{esOperario ? "Solicitar vacaciones / justificación" : "Registrar ausencia"}</span>
             </button>
           </div>
         </div>
 
-        {(vista === "resumen" || vista === "registro") && (
+        {!esOperario && (vista === "resumen" || vista === "registro") && (
           <div className="bg-white/95 p-3.5 sm:p-4 rounded-[26px] border border-stone-200/75 space-y-2.5 text-xs">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="relative w-full sm:w-96">
@@ -1466,11 +1502,12 @@ export default function VacacionesPage() {
                   <input
                     type="text"
                     required
-                    list="lista-empleados-vacaciones"
+                    disabled={esOperario}
+                    list={esOperario ? undefined : "lista-empleados-vacaciones"}
                     placeholder="Nombre del empleado"
                     value={formEmpleado}
                     onChange={(e) => setFormEmpleado(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
+                    className="w-full px-3.5 py-2.5 bg-white disabled:bg-[#FAF9F6] disabled:text-stone-600 border border-stone-200/80 rounded-2xl text-stone-900"
                   />
                   <datalist id="lista-empleados-vacaciones">
                     {listaEmpleados.map((emp) => (
@@ -1510,10 +1547,20 @@ export default function VacacionesPage() {
                       onChange={(e) => setFormTipo(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
                     >
-                      <option value="Libre">Libre</option>
-                      <option value="Vacaciones">Vacaciones</option>
-                      <option value="Asuntos propios">Asuntos propios</option>
-                      <option value="Baja / Médico">Baja / Médico</option>
+                      {esOperario ? (
+                        <>
+                          <option value="Vacaciones">Solicitar vacaciones</option>
+                          <option value="Justificación">Solicitar justificación</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Libre">Libre</option>
+                          <option value="Vacaciones">Vacaciones</option>
+                          <option value="Asuntos propios">Asuntos propios</option>
+                          <option value="Baja / Médico">Baja / Médico</option>
+                          <option value="Justificación">Justificación</option>
+                        </>
+                      )}
                     </select>
                   </div>
 

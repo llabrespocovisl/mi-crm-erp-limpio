@@ -2985,6 +2985,7 @@ export default function InformesDiariosPage() {
                     <span>Con martillo</span>
                   </label>
 
+                  {rolActual !== "operario" && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
                     <div className="space-y-1">
                       <label className="font-medium text-stone-500">
@@ -3018,6 +3019,7 @@ export default function InformesDiariosPage() {
                       </p>
                     </div>
                   </div>
+                  )}
 
                   <div className="space-y-3 pt-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
