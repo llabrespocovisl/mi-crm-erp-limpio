@@ -2108,33 +2108,33 @@ export default function InformesDiariosPage() {
 
                 <div className="flex items-center gap-2 flex-wrap">
                   {!rolSesionOperario && (
-{!rolSesionOperario && (
-<div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setRolActual("operario")}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
-                        rolActual === "operario"
-                          ? "bg-stone-900 text-white"
-                          : "text-stone-600 hover:text-stone-900"
-                      }`}
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      Operario
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRolActual("direccion")}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
-                        rolActual === "direccion"
-                          ? "bg-stone-900 text-white"
-                          : "text-stone-600 hover:text-stone-900"
-                      }`}
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      Dirección
-                    </button>
-                  </div>
+                    <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setRolActual("operario")}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
+                          rolActual === "operario"
+                            ? "bg-stone-900 text-white"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        Operario
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRolActual("direccion")}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
+                          rolActual === "direccion"
+                            ? "bg-stone-900 text-white"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Dirección
+                      </button>
+                    </div>
+                  )}
 
                   {rolActual === "direccion" &&
                     verPrecios &&
@@ -2157,8 +2157,6 @@ export default function InformesDiariosPage() {
                           Facturar ({seleccionadosFactura.length})
                         </button>
                       </div>
-)}
-)}
                     )}
 
                   <button
@@ -2930,29 +2928,29 @@ export default function InformesDiariosPage() {
                     <div className="space-y-1.5">
                       <label className="font-medium text-stone-700">Operario / Chófer</label>
                       {rolSesionOperario ? (
-  <input
-    type="text"
-    disabled
-    value={operarioForm || "Operario"}
-    className="w-full px-3 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
-  />
-) : (
-  <select
-                        value={operarioForm}
-                        onChange={(e) => handleCambiarOperario(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
-                      >
-                        {operariosDisponibles.length === 0 ? (
-                          <option value="">Sin operarios en BD</option>
-                        ) : (
-                          operariosDisponibles.map((op, idx) => (
-                            <option key={idx} value={op}>
-                              {op}
-                            </option>
-                          ))
-                        )}
-                      </select>
-)}
+                        <input
+                          type="text"
+                          disabled
+                          value={operarioForm || "Operario"}
+                          className="w-full px-3 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
+                        />
+                      ) : (
+                        <select
+                          value={operarioForm}
+                          onChange={(e) => handleCambiarOperario(e.target.value)}
+                          className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
+                        >
+                          {operariosDisponibles.length === 0 ? (
+                            <option value="">Sin operarios en BD</option>
+                          ) : (
+                            operariosDisponibles.map((op, idx) => (
+                              <option key={idx} value={op}>
+                                {op}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -3018,39 +3016,39 @@ export default function InformesDiariosPage() {
                   </label>
 
                   {!rolSesionOperario && rolActual !== "operario" && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
-                    <div className="space-y-1">
-                      <label className="font-medium text-stone-500">
-                        Tarifa referencia (€/h)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={precioHoraForm}
-                        onChange={(e) => setPrecioHoraForm(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl font-semibold text-stone-900"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
+                      <div className="space-y-1">
+                        <label className="font-medium text-stone-500">
+                          Tarifa referencia (€/h)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={precioHoraForm}
+                          onChange={(e) => setPrecioHoraForm(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl font-semibold text-stone-900"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <span className="font-medium text-stone-500 block">
+                          Importe estimado horas
+                        </span>
+                        <p className="px-2.5 py-1.5 font-semibold text-stone-900">
+                          {(
+                            (Number(horasForm) || 0) * (Number(precioHoraForm) || 0)
+                          ).toFixed(2)}{" "}
+                          €
+                        </p>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="font-medium text-stone-500 block">
+                          Mano de obra (30 €/h)
+                        </span>
+                        <p className="px-2.5 py-1.5 font-semibold text-amber-900">
+                          {((Number(horasForm) || 0) * 30).toFixed(2)} €
+                        </p>
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <span className="font-medium text-stone-500 block">
-                        Importe estimado horas
-                      </span>
-                      <p className="px-2.5 py-1.5 font-semibold text-stone-900">
-                        {(
-                          (Number(horasForm) || 0) * (Number(precioHoraForm) || 0)
-                        ).toFixed(2)}{" "}
-                        €
-                      </p>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="font-medium text-stone-500 block">
-                        Mano de obra (30 €/h)
-                      </span>
-                      <p className="px-2.5 py-1.5 font-semibold text-amber-900">
-                        {((Number(horasForm) || 0) * 30).toFixed(2)} €
-                      </p>
-                    </div>
-                  </div>
                   )}
 
                   <div className="space-y-3 pt-2">
