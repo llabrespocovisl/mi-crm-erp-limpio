@@ -159,73 +159,91 @@ export default function ModuloShell({
   const pathname = usePathname();
   const router = useRouter();
   const [rolActual, setRolActual] = useState<RolInterno>("operario");
-  const [cargandoRol, setCargandoRol] = useState<boolean>(true);
+  const [cargandoRol, setCargandoRol] = useState<boolean>(Boolean(supabase));
   const [cerrandoSesion, setCerrandoSesion] = useState<boolean>(false);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
   const ultimoUserIdRef = useRef<string | null>(null);
+  const rolResueltoRef = useRef<boolean>(false);
 
   useEffect(() => {
     let activo = true;
 
-    async function cargarRolSesion(esCambioDeRuta = false) {
-      if (!supabase) {
-        if (activo) {
-          ultimoUserIdRef.current = null;
-          setRolActual("operario");
-          setCargandoRol(false);
-        }
-        return;
-      }
-
-      if (!esCambioDeRuta && !ultimoUserIdRef.current) {
-        setCargandoRol(true);
-      }
-
-      const { data: sessionData } = await supabase.auth.getSession();
-      const user = sessionData.session?.user;
-
-      if (!user || !activo) {
-        if (activo) {
-          ultimoUserIdRef.current = null;
-          setRolActual("operario");
-          setCargandoRol(false);
-        }
-        return;
-      }
-
-      const cambioUsuario = ultimoUserIdRef.current !== user.id;
-      if (cambioUsuario) {
-        ultimoUserIdRef.current = user.id;
-        setCargandoRol(true);
-      }
+    async function resolverPerfil(userId: string) {
+      if (!supabase) return;
 
       const { data: profile } = await supabase
         .from("profiles")
         .select("rol")
-        .eq("id", user.id)
+        .eq("id", userId)
         .single();
 
       if (!activo) return;
 
       setRolActual(normalizarRol(profile?.rol));
+      rolResueltoRef.current = true;
       setCargandoRol(false);
     }
 
-    cargarRolSesion(true);
+    async function iniciarSesionYRol() {
+      if (!supabase) {
+        if (activo) {
+          ultimoUserIdRef.current = null;
+          rolResueltoRef.current = true;
+          setRolActual("operario");
+          setCargandoRol(false);
+        }
+        return;
+      }
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+
+      if (!activo) return;
+
+      if (!user) {
+        ultimoUserIdRef.current = null;
+        rolResueltoRef.current = true;
+        setRolActual("operario");
+        setCargandoRol(false);
+        return;
+      }
+
+      const esMismoUsuario =
+        ultimoUserIdRef.current === user.id && rolResueltoRef.current;
+      ultimoUserIdRef.current = user.id;
+
+      if (!esMismoUsuario) {
+        setCargandoRol(true);
+      }
+
+      await resolverPerfil(user.id);
+    }
+
+    iniciarSesionYRol();
 
     const { data: authListener } = supabase
       ? supabase.auth.onAuthStateChange((_event, session) => {
           const nextUserId = session?.user?.id ?? null;
-          if (nextUserId !== ultimoUserIdRef.current) {
-            ultimoUserIdRef.current = nextUserId;
-            if (!nextUserId) {
+
+          if (!nextUserId) {
+            ultimoUserIdRef.current = null;
+            rolResueltoRef.current = true;
+            if (activo) {
               setRolActual("operario");
               setCargandoRol(false);
-              return;
             }
-            setCargandoRol(true);
+            return;
           }
-          cargarRolSesion(false);
+
+          if (ultimoUserIdRef.current !== nextUserId) {
+            ultimoUserIdRef.current = nextUserId;
+            rolResueltoRef.current = false;
+            if (activo) {
+              setCargandoRol(true);
+            }
+          }
+
+          resolverPerfil(nextUserId);
         })
       : { data: null };
 
@@ -233,7 +251,7 @@ export default function ModuloShell({
       activo = false;
       authListener?.subscription.unsubscribe();
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     setMenuMovilAbierto(false);
@@ -248,6 +266,7 @@ export default function ModuloShell({
         await supabase.auth.signOut();
       }
       ultimoUserIdRef.current = null;
+      rolResueltoRef.current = false;
       setMenuMovilAbierto(false);
       router.replace("/iniciar-sesion");
       router.refresh();
@@ -257,7 +276,7 @@ export default function ModuloShell({
   }
 
   const itemsVisibles = NAVEGACION_EMPRESA.filter((item) => {
-    if (cargandoRol && !ultimoUserIdRef.current) {
+    if (cargandoRol && !rolResueltoRef.current) {
       return Boolean(item.soloOperario);
     }
     if (rolActual === "operario") {
@@ -267,7 +286,7 @@ export default function ModuloShell({
   });
 
   const tieneAcceso =
-    !cargandoRol &&
+    (!cargandoRol || rolResueltoRef.current) &&
     (rolActual !== "operario" || Boolean(soloOperarioPermitido));
 
   function estaActivo(href: string) {
@@ -277,7 +296,7 @@ export default function ModuloShell({
 
   const textoRolVisible = cerrandoSesion
     ? "Saliendo..."
-    : cargandoRol
+    : cargandoRol && !rolResueltoRef.current
     ? "Comprobando..."
     : etiquetaRol(rolActual);
 
@@ -534,7 +553,7 @@ export default function ModuloShell({
               >
                 Cerrando sesión...
               </div>
-            ) : cargandoRol ? (
+            ) : cargandoRol && !rolResueltoRef.current ? (
               <div
                 style={{
                   boxShadow:
