@@ -1841,7 +1841,7 @@ export default function InformesDiariosPage() {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                     <img
-                      src="/logo.png"
+                      src="/LOGO.png"
                       alt="Llabrés Pocoví S.L."
                       style={{ height: "48px", objectFit: "contain" }}
                     />
