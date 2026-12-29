@@ -63,148 +63,9 @@ const EMPLEADOS_BASE: Array<{
   nombre: string;
   fechaIngreso: string;
   anticipadas?: number;
-}> = [
-  { nombre: "MONICA HEREDIA CORTES", fechaIngreso: "" },
-  { nombre: "NOELIA CONTRERAS CARRION", fechaIngreso: "2026-07-22" },
-  { nombre: "ANTONIO RAMIS NADAL", fechaIngreso: "2025-12-02" },
-  { nombre: "PEDRO CANTERO MEDINA", fechaIngreso: "2026-10-19" },
-  { nombre: "JEAN GBAYORO", fechaIngreso: "" },
-  { nombre: "JOAN DIDAD ORELL MORENO", fechaIngreso: "2026-01-14", anticipadas: 15 },
-  { nombre: "JUNIOR", fechaIngreso: "" },
-  { nombre: "MARCELL", fechaIngreso: "" },
-  { nombre: "MARCK", fechaIngreso: "" },
-  { nombre: "BARTOLOME DIEGOPONCE GARCIA", fechaIngreso: "" },
-  { nombre: "JUAN DAVID LEON ZAMBRANO", fechaIngreso: "" },
-];
+}> = [];
 
-const REGISTROS_INICIALES: AusenciaRegistro[] = [
-  {
-    id: "reg-1",
-    empleado: "JOAN DIDAD ORELL MORENO",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-30",
-    fecha_fin: "2026-11-30",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-2",
-    empleado: "JOAN DIDAD ORELL MORENO",
-    tipo_ausencia: "Vacaciones",
-    fecha_inicio: "2026-11-09",
-    fecha_fin: "2026-11-20",
-    dias_descontar: 12,
-    notas: "",
-  },
-  {
-    id: "reg-3",
-    empleado: "JOAN DIDAD ORELL MORENO",
-    tipo_ausencia: "Vacaciones",
-    fecha_inicio: "2026-12-17",
-    fecha_fin: "2026-12-31",
-    dias_descontar: 15,
-    notas: "",
-  },
-  {
-    id: "reg-4",
-    empleado: "JUAN DAVID LEON ZAMBRANO",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-24",
-    fecha_fin: "2026-11-24",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-5",
-    empleado: "MARCK",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-23",
-    fecha_fin: "2026-11-23",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-6",
-    empleado: "MARCK",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-04",
-    fecha_fin: "2026-11-04",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-7",
-    empleado: "PEDRO CANTERO MEDINA",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-04",
-    fecha_fin: "2026-11-04",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-8",
-    empleado: "ANTONIO RAMIS NADAL",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-03",
-    fecha_fin: "2026-11-03",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-9",
-    empleado: "PEDRO CANTERO MEDINA",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-03",
-    fecha_fin: "2026-11-03",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-10",
-    empleado: "ANTONIO RAMIS NADAL",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-20",
-    fecha_fin: "2026-11-20",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-11",
-    empleado: "PEDRO CANTERO MEDINA",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-20",
-    fecha_fin: "2026-11-20",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-12",
-    empleado: "BARTOLOME DIEGOPONCE GARCIA",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-20",
-    fecha_fin: "2026-11-20",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-13",
-    empleado: "JUAN DAVID LEON ZAMBRANO",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-20",
-    fecha_fin: "2026-11-20",
-    dias_descontar: 1,
-    notas: "",
-  },
-  {
-    id: "reg-14",
-    empleado: "BARTOLOME DIEGOPONCE GARCIA",
-    tipo_ausencia: "Libre",
-    fecha_inicio: "2026-11-19",
-    fecha_fin: "2026-11-19",
-    dias_descontar: 1,
-    notas: "",
-  },
-];
+const REGISTROS_INICIALES: AusenciaRegistro[] = [];
 
 function normalizarRol(valorRol: string | null | undefined): RolInterno {
   const limpio = (valorRol || "").trim().toLowerCase();
@@ -235,13 +96,6 @@ function calcularMesesTrabajados(
   if (!inicio || !ref || ref < inicio) return 0;
   const diffDias = (ref.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24);
   return Number((diffDias / 30.4375).toFixed(2));
-}
-
-function calcularDiasEntreFechas(inicioISO: string, finISO: string): number {
-  const d1 = parsearFechaISO(inicioISO);
-  const d2 = parsearFechaISO(finISO);
-  if (!d1 || !d2 || d2 < d1) return 1;
-  return Math.floor((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 }
 
 function hayCruceFechas(
@@ -315,11 +169,9 @@ export default function VacacionesPage() {
   const [filtroTipoAusencia, setFiltroTipoAusencia] = useState<string>("TODOS");
   const [soloSolapados, setSoloSolapados] = useState<boolean>(false);
 
-  const [empleadoFicha, setEmpleadoFicha] = useState<string>(
-    "JOAN DIDAD ORELL MORENO"
-  );
-  const [fechaReferencia, setFechaReferencia] = useState<string>("2026-12-12");
-  const [mesCalendario, setMesCalendario] = useState<string>("2026-12");
+  const [empleadoFicha, setEmpleadoFicha] = useState<string>("");
+  const [fechaReferencia, setFechaReferencia] = useState<string>("");
+  const [mesCalendario, setMesCalendario] = useState<string>("");
 
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardando, setGuardando] = useState<boolean>(false);
@@ -330,18 +182,26 @@ export default function VacacionesPage() {
   } | null>(null);
 
   const [modalAbierto, setModalAbierto] = useState<boolean>(false);
-  const [formEmpleado, setFormEmpleado] = useState<string>(
-    EMPLEADOS_BASE[0].nombre
-  );
+  const [formEmpleado, setFormEmpleado] = useState<string>("");
   const [formTipo, setFormTipo] = useState<string>("Libre");
-  const [formInicio, setFormInicio] = useState<string>("2026-12-12");
-  const [formFin, setFormFin] = useState<string>("2026-12-12");
-  const [formDias, setFormDias] = useState<string>("1");
+  const [formInicio, setFormInicio] = useState<string>("");
+  const [formFin, setFormFin] = useState<string>("");
+  const [formDias, setFormDias] = useState<string>("0");
   const [formNotas, setFormNotas] = useState<string>("");
 
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
 
   useEffect(() => {
+    const hoy = new Date();
+    const yyyy = hoy.getFullYear();
+    const mm = String(hoy.getMonth() + 1).padStart(2, "0");
+    const dd = String(hoy.getDate()).padStart(2, "0");
+    const hoyIso = `${yyyy}-${mm}-${dd}`;
+
+    setFechaReferencia(hoyIso);
+    setMesCalendario(`${yyyy}-${mm}`);
+    setFormInicio(hoyIso);
+    setFormFin(hoyIso);
     setAjustesEmpleados(leerAjustesLocales());
   }, []);
 
@@ -380,7 +240,7 @@ export default function VacacionesPage() {
           texto: `Error al cargar ausencias: ${res.error.message}`,
         });
       }
-    } else if (Array.isArray(res.data) && res.data.length > 0) {
+    } else if (Array.isArray(res.data)) {
       setTablaPendiente(false);
       setRegistros(
         res.data.map((row, idx) => {
@@ -391,7 +251,7 @@ export default function VacacionesPage() {
             tipo_ausencia: String(r.tipo_ausencia || "Libre"),
             fecha_inicio: String(r.fecha_inicio || ""),
             fecha_fin: String(r.fecha_fin || r.fecha_inicio || ""),
-            dias_descontar: Number(r.dias_descontar ?? 1) || 1,
+            dias_descontar: Number(r.dias_descontar ?? 0) || 0,
             notas: String(r.notas || ""),
           };
         })
@@ -405,28 +265,78 @@ export default function VacacionesPage() {
     void cargarDatos();
   }, [cargarDatos]);
 
+  const listaEmpleados = useMemo(() => {
+    const mapa = new Map<
+      string,
+      { nombre: string; fechaIngreso: string; anticipadas: number }
+    >();
+
+    for (const emp of EMPLEADOS_BASE) {
+      const clave = emp.nombre.trim().toUpperCase();
+      if (!clave) continue;
+      mapa.set(clave, {
+        nombre: emp.nombre.trim(),
+        fechaIngreso: emp.fechaIngreso || "",
+        anticipadas: emp.anticipadas ?? 0,
+      });
+    }
+
+    for (const [nombreKey, ajuste] of Object.entries(ajustesEmpleados)) {
+      const clave = nombreKey.trim().toUpperCase();
+      if (!clave) continue;
+      const previo = mapa.get(clave);
+      mapa.set(clave, {
+        nombre: previo?.nombre || nombreKey.trim(),
+        fechaIngreso:
+          ajuste?.fechaIngreso !== undefined
+            ? ajuste.fechaIngreso
+            : previo?.fechaIngreso || "",
+        anticipadas:
+          ajuste?.anticipadas !== undefined
+            ? ajuste.anticipadas
+            : previo?.anticipadas ?? 0,
+      });
+    }
+
+    for (const reg of registros) {
+      const nombre = reg.empleado.trim();
+      const clave = nombre.toUpperCase();
+      if (!clave || mapa.has(clave)) continue;
+      mapa.set(clave, {
+        nombre,
+        fechaIngreso: "",
+        anticipadas: 0,
+      });
+    }
+
+    return Array.from(mapa.values());
+  }, [ajustesEmpleados, registros]);
+
+  useEffect(() => {
+    if (!empleadoFicha && listaEmpleados.length > 0) {
+      setEmpleadoFicha(listaEmpleados[0].nombre);
+    }
+    if (!formEmpleado && listaEmpleados.length > 0) {
+      setFormEmpleado(listaEmpleados[0].nombre);
+    }
+  }, [empleadoFicha, formEmpleado, listaEmpleados]);
+
   const resumenEmpleados = useMemo<EmpleadoVacaciones[]>(() => {
-    return EMPLEADOS_BASE.map((emp) => {
-      const ajuste = ajustesEmpleados[emp.nombre];
-      const fechaIngreso =
-        ajuste?.fechaIngreso !== undefined
-          ? ajuste.fechaIngreso
-          : emp.fechaIngreso;
-      const vacacionesAnticipadas =
-        ajuste?.anticipadas !== undefined
-          ? ajuste.anticipadas
-          : emp.anticipadas ?? 0;
+    return listaEmpleados.map((emp) => {
+      const fechaIngreso = emp.fechaIngreso;
+      const vacacionesAnticipadas = emp.anticipadas ?? 0;
 
       const ausenciasEmp = registros.filter(
-        (r) => r.empleado.toUpperCase() === emp.nombre.toUpperCase()
+        (r) => r.empleado.trim().toUpperCase() === emp.nombre.toUpperCase()
       );
       const diasDisfrutados = ausenciasEmp.reduce(
         (acc, r) => acc + (Number(r.dias_descontar) || 0),
         0
       );
-      const mesesTrabajados = fechaIngreso
-        ? calcularMesesTrabajados(fechaIngreso, fechaReferencia)
-        : 0;
+      const mesesTrabajados =
+        fechaIngreso && fechaReferencia
+          ? calcularMesesTrabajados(fechaIngreso, fechaReferencia)
+          : 0;
       const diasGenerados = fechaIngreso
         ? Number((mesesTrabajados * 2.5).toFixed(2))
         : 0;
@@ -469,7 +379,7 @@ export default function VacacionesPage() {
         tonoEstado,
       };
     });
-  }, [registros, fechaReferencia, ajustesEmpleados]);
+  }, [listaEmpleados, registros, fechaReferencia]);
 
   const registrosConSolapamiento = useMemo(() => {
     return registros.map((reg, idx) => {
@@ -500,7 +410,7 @@ export default function VacacionesPage() {
 
   const simulacionSaldoFormulario = useMemo(() => {
     const emp = resumenEmpleados.find(
-      (e) => e.nombre.toUpperCase() === formEmpleado.toUpperCase()
+      (e) => e.nombre.toUpperCase() === formEmpleado.trim().toUpperCase()
     );
     const dias = Number(formDias) || 0;
     if (!emp || !emp.fechaIngreso) return null;
@@ -554,9 +464,10 @@ export default function VacacionesPage() {
   }, [registrosConSolapamiento, busqueda, filtroTipoAusencia, soloSolapados]);
 
   const fichaSeleccionada = useMemo(() => {
+    if (resumenEmpleados.length === 0) return null;
     return (
       resumenEmpleados.find(
-        (e) => e.nombre.toUpperCase() === empleadoFicha.toUpperCase()
+        (e) => e.nombre.toUpperCase() === empleadoFicha.trim().toUpperCase()
       ) || resumenEmpleados[0]
     );
   }, [resumenEmpleados, empleadoFicha]);
@@ -564,14 +475,14 @@ export default function VacacionesPage() {
   const historialEmpleado = useMemo(() => {
     if (!fichaSeleccionada) return [];
     return registros.filter(
-      (r) => r.empleado.toUpperCase() === fichaSeleccionada.nombre.toUpperCase()
+      (r) => r.empleado.trim().toUpperCase() === fichaSeleccionada.nombre.toUpperCase()
     );
   }, [registros, fichaSeleccionada]);
 
   const diasDelCalendario = useMemo(() => {
-    const [anioStr, mesStr] = mesCalendario.split("-");
+    const [anioStr, mesStr] = (mesCalendario || "2026-01").split("-");
     const anio = Number(anioStr) || 2026;
-    const mes0 = (Number(mesStr) || 12) - 1;
+    const mes0 = (Number(mesStr) || 1) - 1;
     const totalDias = new Date(Date.UTC(anio, mes0 + 1, 0)).getUTCDate();
     const primerDiaSemana =
       (new Date(Date.UTC(anio, mes0, 1)).getUTCDay() + 6) % 7;
@@ -598,15 +509,22 @@ export default function VacacionesPage() {
   }, [mesCalendario, registros]);
 
   const abrirModalRegistro = (empleadoPreseleccionado?: string) => {
+    const hoy = new Date();
+    const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(hoy.getDate()).padStart(2, "0")}`;
+
     setFormEmpleado(
       empleadoPreseleccionado ||
         fichaSeleccionada?.nombre ||
-        EMPLEADOS_BASE[0].nombre
+        listaEmpleados[0]?.nombre ||
+        ""
     );
     setFormTipo("Libre");
-    setFormInicio("2026-12-12");
-    setFormFin("2026-12-12");
-    setFormDias("1");
+    setFormInicio(fechaReferencia || hoyIso);
+    setFormFin(fechaReferencia || hoyIso);
+    setFormDias("0");
     setFormNotas("");
     setModalAbierto(true);
   };
@@ -614,16 +532,22 @@ export default function VacacionesPage() {
   const handleCrearAusencia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (guardando) return;
+    const nombreLimpio = formEmpleado.trim();
+    if (!nombreLimpio) {
+      setAviso({
+        tipo: "error",
+        texto: "Indica el nombre del empleado antes de guardar.",
+      });
+      return;
+    }
+
     setGuardando(true);
     setAviso(null);
 
-    const diasNum =
-      Number(formDias) > 0
-        ? Number(formDias)
-        : calcularDiasEntreFechas(formInicio, formFin || formInicio);
+    const diasNum = Number(formDias) || 0;
 
     const payload = {
-      empleado: formEmpleado,
+      empleado: nombreLimpio,
       tipo_ausencia: formTipo,
       fecha_inicio: formInicio,
       fecha_fin: formFin || formInicio,
@@ -650,6 +574,7 @@ export default function VacacionesPage() {
       }
 
       setRegistros((prev) => [{ ...payload, id: idCreado }, ...prev]);
+      setEmpleadoFicha(nombreLimpio);
       setModalAbierto(false);
       setAviso({
         tipo: "ok",
@@ -789,7 +714,6 @@ export default function VacacionesPage() {
           </div>
         )}
 
-        {/* Cabecera de pestañas y acciones */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -858,7 +782,6 @@ export default function VacacionesPage() {
           </div>
         </div>
 
-        {/* Barra de búsqueda y filtros */}
         {(vista === "resumen" || vista === "registro") && (
           <div className="bg-white/95 p-3.5 sm:p-4 rounded-[26px] border border-stone-200/75 space-y-2.5 text-xs">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -951,93 +874,107 @@ export default function VacacionesPage() {
           </div>
         )}
 
-        {/* VISTA 1: POR EMPLEADO (TARJETAS) */}
         {vista === "resumen" && formatoResumen === "tarjetas" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {empleadosFiltrados.map((emp) => (
-              <div
-                key={emp.nombre}
-                className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+          <>
+            {empleadosFiltrados.length === 0 ? (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-10 text-center space-y-2">
+                <p className="text-xs font-semibold text-stone-800">
+                  No hay empleados cargados todavía
+                </p>
+                <p className="text-xs text-stone-500">
+                  Usa &ldquo;Registrar ausencia&rdquo; para introducir un
+                  empleado y su registro o carga datos desde Supabase.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                {empleadosFiltrados.map((emp) => (
+                  <div
+                    key={emp.nombre}
+                    className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmpleadoFicha(emp.nombre);
+                              setVista("ficha");
+                            }}
+                            className="font-semibold text-stone-900 hover:text-indigo-700 text-xs sm:text-sm text-left cursor-pointer"
+                          >
+                            {emp.nombre}
+                          </button>
+                          <p className="text-[11px] text-stone-400 mt-0.5">
+                            {emp.fechaIngreso
+                              ? `Ingreso: ${emp.fechaIngreso} · ${formatearNumero(emp.mesesTrabajados)} meses`
+                              : "Pendiente de fecha de ingreso"}
+                          </p>
+                        </div>
+                        <span className="text-xs font-medium shrink-0">
+                          {emp.estadoTexto}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-[11px]">
+                        <div>
+                          <span className="text-stone-400 block">Generados</span>
+                          <strong className="text-stone-800">
+                            {emp.fechaIngreso
+                              ? formatearNumero(emp.diasGenerados)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-stone-400 block">
+                            Disfrutados
+                          </span>
+                          <strong className="text-stone-800">
+                            {emp.fechaIngreso
+                              ? formatearNumero(emp.diasDisfrutados)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-stone-400 block">
+                            Saldo {emp.nombre.split(" ")[0].toLowerCase()}
+                          </span>
+                          <strong className="text-indigo-700 font-semibold">
+                            {emp.fechaIngreso
+                              ? `${formatearNumero(emp.saldoDisponible)} d`
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-[11px]">
                       <button
                         type="button"
                         onClick={() => {
                           setEmpleadoFicha(emp.nombre);
                           setVista("ficha");
                         }}
-                        className="font-semibold text-stone-900 hover:text-indigo-700 text-xs sm:text-sm text-left cursor-pointer"
+                        className="px-3 py-1 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-stone-700 font-medium cursor-pointer"
                       >
-                        {emp.nombre}
+                        Ver ficha
                       </button>
-                      <p className="text-[11px] text-stone-400 mt-0.5">
-                        {emp.fechaIngreso
-                          ? `Ingreso: ${emp.fechaIngreso} · ${formatearNumero(emp.mesesTrabajados)} meses`
-                          : "Pendiente de fecha de ingreso"}
-                      </p>
-                    </div>
-                    <span className="text-xs font-medium shrink-0">
-                      {emp.estadoTexto}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-[11px]">
-                    <div>
-                      <span className="text-stone-400 block">Generados</span>
-                      <strong className="text-stone-800">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.diasGenerados)
-                          : "—"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-stone-400 block">Disfrutados</span>
-                      <strong className="text-stone-800">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.diasDisfrutados)
-                          : "—"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-stone-400 block">
-                        Saldo {emp.nombre.split(" ")[0].toLowerCase()}
-                      </span>
-                      <strong className="text-indigo-700 font-semibold">
-                        {emp.fechaIngreso
-                          ? `${formatearNumero(emp.saldoDisponible)} d`
-                          : "—"}
-                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => abrirModalRegistro(emp.nombre)}
+                        className="px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium cursor-pointer"
+                      >
+                        + Ausencia
+                      </button>
                     </div>
                   </div>
-                </div>
-
-                <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmpleadoFicha(emp.nombre);
-                      setVista("ficha");
-                    }}
-                    className="px-3 py-1 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-stone-700 font-medium cursor-pointer"
-                  >
-                    Ver ficha
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => abrirModalRegistro(emp.nombre)}
-                    className="px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium cursor-pointer"
-                  >
-                    + Ausencia
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
 
-        {/* VISTA 1: POR EMPLEADO (TABLA) */}
         {vista === "resumen" && formatoResumen === "tabla" && (
           <div className="bg-white/95 rounded-[28px] border border-stone-200/75 overflow-hidden">
             <div className="overflow-x-auto">
@@ -1055,56 +992,68 @@ export default function VacacionesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {empleadosFiltrados.map((emp) => (
-                    <tr
-                      key={emp.nombre}
-                      onClick={() => {
-                        setEmpleadoFicha(emp.nombre);
-                        setVista("ficha");
-                      }}
-                      className="hover:bg-[#FAF9F6] cursor-pointer transition-colors"
-                    >
-                      <td className="py-3 px-4 font-semibold text-stone-900">
-                        {emp.nombre}
+                  {empleadosFiltrados.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="py-6 px-4 text-center text-stone-400"
+                      >
+                        No hay empleados cargados todavía.
                       </td>
-                      <td className="py-3 px-4 text-stone-500">
-                        {emp.fechaIngreso || "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right text-stone-600">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.mesesTrabajados)
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right text-stone-600">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.diasGenerados)
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right text-stone-600">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.diasDisfrutados)
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right text-stone-600">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.vacacionesAnticipadas)
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold text-stone-900">
-                        {emp.fechaIngreso
-                          ? formatearNumero(emp.saldoDisponible)
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 font-medium">{emp.estadoTexto}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    empleadosFiltrados.map((emp) => (
+                      <tr
+                        key={emp.nombre}
+                        onClick={() => {
+                          setEmpleadoFicha(emp.nombre);
+                          setVista("ficha");
+                        }}
+                        className="hover:bg-[#FAF9F6] cursor-pointer transition-colors"
+                      >
+                        <td className="py-3 px-4 font-semibold text-stone-900">
+                          {emp.nombre}
+                        </td>
+                        <td className="py-3 px-4 text-stone-500">
+                          {emp.fechaIngreso || "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right text-stone-600">
+                          {emp.fechaIngreso
+                            ? formatearNumero(emp.mesesTrabajados)
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right text-stone-600">
+                          {emp.fechaIngreso
+                            ? formatearNumero(emp.diasGenerados)
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right text-stone-600">
+                          {emp.fechaIngreso
+                            ? formatearNumero(emp.diasDisfrutados)
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right text-stone-600">
+                          {emp.fechaIngreso
+                            ? formatearNumero(emp.vacacionesAnticipadas)
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-semibold text-stone-900">
+                          {emp.fechaIngreso
+                            ? formatearNumero(emp.saldoDisponible)
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 font-medium">
+                          {emp.estadoTexto}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
-        {/* VISTA 2: REGISTRO DE AUSENCIAS Y SOLAPAMIENTOS */}
         {vista === "registro" && (
           <div className="bg-white/95 rounded-[28px] border border-stone-200/75 overflow-hidden">
             <div className="overflow-x-auto">
@@ -1124,58 +1073,70 @@ export default function VacacionesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {registrosFiltrados.map((reg) => (
-                    <tr key={reg.id} className="hover:bg-[#FAF9F6]">
-                      <td className="py-3 px-4 font-semibold text-stone-900">
-                        {reg.empleado}
+                  {registrosFiltrados.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={puedeGestionar ? 8 : 7}
+                        className="py-6 px-4 text-center text-stone-400"
+                      >
+                        Sin ausencias registradas.
                       </td>
-                      <td className="py-3 px-4 text-stone-600">
-                        {reg.tipo_ausencia}
-                      </td>
-                      <td className="py-3 px-4 text-stone-600">
-                        {reg.fecha_inicio}
-                      </td>
-                      <td className="py-3 px-4 text-stone-600">
-                        {reg.fecha_fin}
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold text-stone-900">
-                        {formatearNumero(reg.dias_descontar)}
-                      </td>
-                      <td className="py-3 px-4 text-stone-500">
-                        {reg.notas || "—"}
-                      </td>
-                      <td className="py-3 px-4 font-medium">
-                        {reg.cruces > 0 ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50/90 text-amber-800 border border-amber-200/80 text-[11px]">
-                            ⚠️ COINCIDE CON {reg.cruces} MÁS
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/80 text-[11px]">
-                            ✅ Sin cruce
-                          </span>
-                        )}
-                      </td>
-                      {puedeGestionar && (
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void handleEliminarRegistro(reg.id)}
-                            className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
-                            title="Eliminar ausencia"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      )}
                     </tr>
-                  ))}
+                  ) : (
+                    registrosFiltrados.map((reg) => (
+                      <tr key={reg.id} className="hover:bg-[#FAF9F6]">
+                        <td className="py-3 px-4 font-semibold text-stone-900">
+                          {reg.empleado}
+                        </td>
+                        <td className="py-3 px-4 text-stone-600">
+                          {reg.tipo_ausencia}
+                        </td>
+                        <td className="py-3 px-4 text-stone-600">
+                          {reg.fecha_inicio}
+                        </td>
+                        <td className="py-3 px-4 text-stone-600">
+                          {reg.fecha_fin}
+                        </td>
+                        <td className="py-3 px-4 text-right font-semibold text-stone-900">
+                          {formatearNumero(reg.dias_descontar)}
+                        </td>
+                        <td className="py-3 px-4 text-stone-500">
+                          {reg.notas || "—"}
+                        </td>
+                        <td className="py-3 px-4 font-medium">
+                          {reg.cruces > 0 ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-50/90 text-amber-800 border border-amber-200/80 text-[11px]">
+                              ⚠️ COINCIDE CON {reg.cruces} MÁS
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/80 text-[11px]">
+                              ✅ Sin cruce
+                            </span>
+                          )}
+                        </td>
+                        {puedeGestionar && (
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleEliminarRegistro(reg.id)
+                              }
+                              className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                              title="Eliminar ausencia"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
-        {/* VISTA 3: CALENDARIO MENSUAL DE AUSENCIAS */}
         {vista === "calendario" && (
           <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1256,206 +1217,222 @@ export default function VacacionesPage() {
           </div>
         )}
 
-        {/* VISTA 4: FICHA INDIVIDUAL DE EMPLEADO */}
-        {vista === "ficha" && fichaSeleccionada && (
-          <div className="space-y-5">
-            <div className="bg-white/95 p-5 rounded-[28px] border border-stone-200/75 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 flex items-center justify-center text-indigo-600">
-                  <UserCheck className="w-5 h-5" />
+        {vista === "ficha" && (
+          <>
+            {!fichaSeleccionada ? (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-10 text-center space-y-2">
+                <p className="text-xs font-semibold text-stone-800">
+                  Sin ficha individual disponible todavía
+                </p>
+                <p className="text-xs text-stone-500">
+                  Registra una ausencia o carga empleados para consultar su ficha.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div className="bg-white/95 p-5 rounded-[28px] border border-stone-200/75 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 flex items-center justify-center text-indigo-600">
+                      <UserCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-stone-400">
+                        Seleccione empleado
+                      </p>
+                      <select
+                        value={fichaSeleccionada.nombre}
+                        onChange={(e) => setEmpleadoFicha(e.target.value)}
+                        className="mt-1 px-3.5 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900"
+                      >
+                        {listaEmpleados.map((emp) => (
+                          <option key={emp.nombre} value={emp.nombre}>
+                            {emp.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="text-stone-500">
+                      Estado:{" "}
+                      <strong className="text-stone-900">
+                        {fichaSeleccionada.estadoTexto}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => abrirModalRegistro(fichaSeleccionada.nombre)}
+                      className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+                    >
+                      + Registrar ausencia
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[11px] font-medium text-stone-400">
-                    Seleccione empleado
-                  </p>
-                  <select
-                    value={fichaSeleccionada.nombre}
-                    onChange={(e) => setEmpleadoFicha(e.target.value)}
-                    className="mt-1 px-3.5 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900"
-                  >
-                    {EMPLEADOS_BASE.map((emp) => (
-                      <option key={emp.nombre} value={emp.nombre}>
-                        {emp.nombre}
-                      </option>
-                    ))}
-                  </select>
+
+                <div className="bg-white/95 p-4 rounded-[26px] border border-stone-200/75 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-stone-600">
+                    <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                    <span>
+                      Ajuste de devengo para {fichaSeleccionada.nombre}:
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-full px-3 py-1">
+                      <span className="text-stone-500">Ingreso:</span>
+                      <input
+                        type="date"
+                        value={fichaSeleccionada.fechaIngreso}
+                        onChange={(e) =>
+                          actualizarAjusteEmpleado(
+                            fichaSeleccionada.nombre,
+                            "fechaIngreso",
+                            e.target.value
+                          )
+                        }
+                        className="bg-transparent text-stone-900 font-medium focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="inline-flex items-center gap-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-full px-3 py-1">
+                      <span className="text-stone-500">Anticipadas:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={fichaSeleccionada.vacacionesAnticipadas}
+                        onChange={(e) =>
+                          actualizarAjusteEmpleado(
+                            fichaSeleccionada.nombre,
+                            "anticipadas",
+                            Number(e.target.value) || 0
+                          )
+                        }
+                        className="w-16 bg-transparent text-stone-900 font-medium focus:outline-none"
+                      />
+                    </label>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-stone-500">
-                  Estado:{" "}
-                  <strong className="text-stone-900">
-                    {fichaSeleccionada.estadoTexto}
-                  </strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => abrirModalRegistro(fichaSeleccionada.nombre)}
-                  className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
-                >
-                  + Registrar ausencia
-                </button>
-              </div>
-            </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
+                  <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
+                    <p className="text-[11px] font-medium text-stone-400">
+                      Fecha de ingreso
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {fichaSeleccionada.fechaIngreso || "—"}
+                    </p>
+                  </div>
+                  <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
+                    <p className="text-[11px] font-medium text-stone-400">
+                      Meses trabajados
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {fichaSeleccionada.fechaIngreso
+                        ? formatearNumero(fichaSeleccionada.mesesTrabajados)
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
+                    <p className="text-[11px] font-medium text-stone-400">
+                      Días generados
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {fichaSeleccionada.fechaIngreso
+                        ? formatearNumero(fichaSeleccionada.diasGenerados)
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
+                    <p className="text-[11px] font-medium text-stone-400">
+                      Días disfrutados
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {formatearNumero(fichaSeleccionada.diasDisfrutados)}
+                    </p>
+                  </div>
+                  <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
+                    <p className="text-[11px] font-medium text-stone-400">
+                      Vac. anticipadas
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {formatearNumero(fichaSeleccionada.vacacionesAnticipadas)}
+                    </p>
+                  </div>
+                  <div className="bg-[#FAF9F6] p-4 rounded-[24px] border border-indigo-200/80">
+                    <p className="text-[11px] font-medium text-indigo-700">
+                      Saldo disponible
+                    </p>
+                    <p className="text-sm font-semibold text-stone-900 mt-1">
+                      {fichaSeleccionada.fechaIngreso
+                        ? formatearNumero(fichaSeleccionada.saldoDisponible)
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="bg-white/95 p-4 rounded-[26px] border border-stone-200/75 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-stone-600">
-                <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
-                <span>Ajuste de devengo para {fichaSeleccionada.nombre}:</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-full px-3 py-1">
-                  <span className="text-stone-500">Ingreso:</span>
-                  <input
-                    type="date"
-                    value={fichaSeleccionada.fechaIngreso}
-                    onChange={(e) =>
-                      actualizarAjusteEmpleado(
-                        fichaSeleccionada.nombre,
-                        "fechaIngreso",
-                        e.target.value
-                      )
-                    }
-                    className="bg-transparent text-stone-900 font-medium focus:outline-none"
-                  />
-                </label>
-
-                <label className="inline-flex items-center gap-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-full px-3 py-1">
-                  <span className="text-stone-500">Anticipadas:</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={fichaSeleccionada.vacacionesAnticipadas}
-                    onChange={(e) =>
-                      actualizarAjusteEmpleado(
-                        fichaSeleccionada.nombre,
-                        "anticipadas",
-                        Number(e.target.value) || 0
-                      )
-                    }
-                    className="w-16 bg-transparent text-stone-900 font-medium focus:outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-              <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
-                <p className="text-[11px] font-medium text-stone-400">
-                  Fecha de ingreso
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {fichaSeleccionada.fechaIngreso || "—"}
-                </p>
-              </div>
-              <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
-                <p className="text-[11px] font-medium text-stone-400">
-                  Meses trabajados
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {fichaSeleccionada.fechaIngreso
-                    ? formatearNumero(fichaSeleccionada.mesesTrabajados)
-                    : "—"}
-                </p>
-              </div>
-              <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
-                <p className="text-[11px] font-medium text-stone-400">
-                  Días generados
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {fichaSeleccionada.fechaIngreso
-                    ? formatearNumero(fichaSeleccionada.diasGenerados)
-                    : "—"}
-                </p>
-              </div>
-              <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
-                <p className="text-[11px] font-medium text-stone-400">
-                  Días disfrutados
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {formatearNumero(fichaSeleccionada.diasDisfrutados)}
-                </p>
-              </div>
-              <div className="bg-white/95 p-4 rounded-[24px] border border-stone-200/75">
-                <p className="text-[11px] font-medium text-stone-400">
-                  Vac. anticipadas
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {formatearNumero(fichaSeleccionada.vacacionesAnticipadas)}
-                </p>
-              </div>
-              <div className="bg-[#FAF9F6] p-4 rounded-[24px] border border-indigo-200/80">
-                <p className="text-[11px] font-medium text-indigo-700">
-                  Saldo disponible
-                </p>
-                <p className="text-sm font-semibold text-stone-900 mt-1">
-                  {fichaSeleccionada.fechaIngreso
-                    ? formatearNumero(fichaSeleccionada.saldoDisponible)
-                    : "—"}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white/95 rounded-[28px] border border-stone-200/75 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-stone-100 flex items-center gap-2">
-                <CalendarDays className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-xs font-semibold text-stone-900">
-                  Historial de vacaciones y ausencias del empleado
-                </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse tabular-nums">
-                  <thead>
-                    <tr className="bg-[#FAF9F6] border-b border-stone-200/75 text-stone-400 uppercase text-[10px]">
-                      <th className="py-2.5 px-4">Tipo de ausencia</th>
-                      <th className="py-2.5 px-4">Fecha inicio</th>
-                      <th className="py-2.5 px-4">Fecha fin</th>
-                      <th className="py-2.5 px-4 text-right">Días a descontar</th>
-                      <th className="py-2.5 px-4">Notas</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100">
-                    {historialEmpleado.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-6 px-4 text-center text-stone-400"
-                        >
-                          Sin ausencias ni vacaciones registradas para este empleado.
-                        </td>
-                      </tr>
-                    ) : (
-                      historialEmpleado.map((h) => (
-                        <tr key={h.id}>
-                          <td className="py-2.5 px-4 font-semibold text-stone-900">
-                            {h.tipo_ausencia}
-                          </td>
-                          <td className="py-2.5 px-4 text-stone-600">
-                            {h.fecha_inicio}
-                          </td>
-                          <td className="py-2.5 px-4 text-stone-600">
-                            {h.fecha_fin}
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-semibold text-stone-900">
-                            {formatearNumero(h.dias_descontar)}
-                          </td>
-                          <td className="py-2.5 px-4 text-stone-500">
-                            {h.notas || "—"}
-                          </td>
+                <div className="bg-white/95 rounded-[28px] border border-stone-200/75 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-stone-100 flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-indigo-600" />
+                    <h3 className="text-xs font-semibold text-stone-900">
+                      Historial de vacaciones y ausencias del empleado
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse tabular-nums">
+                      <thead>
+                        <tr className="bg-[#FAF9F6] border-b border-stone-200/75 text-stone-400 uppercase text-[10px]">
+                          <th className="py-2.5 px-4">Tipo de ausencia</th>
+                          <th className="py-2.5 px-4">Fecha inicio</th>
+                          <th className="py-2.5 px-4">Fecha fin</th>
+                          <th className="py-2.5 px-4 text-right">
+                            Días a descontar
+                          </th>
+                          <th className="py-2.5 px-4">Notas</th>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {historialEmpleado.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={5}
+                              className="py-6 px-4 text-center text-stone-400"
+                            >
+                              Sin ausencias ni vacaciones registradas para este
+                              empleado.
+                            </td>
+                          </tr>
+                        ) : (
+                          historialEmpleado.map((h) => (
+                            <tr key={h.id}>
+                              <td className="py-2.5 px-4 font-semibold text-stone-900">
+                                {h.tipo_ausencia}
+                              </td>
+                              <td className="py-2.5 px-4 text-stone-600">
+                                {h.fecha_inicio}
+                              </td>
+                              <td className="py-2.5 px-4 text-stone-600">
+                                {h.fecha_fin}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-semibold text-stone-900">
+                                {formatearNumero(h.dias_descontar)}
+                              </td>
+                              <td className="py-2.5 px-4 text-stone-500">
+                                {h.notas || "—"}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            )}
+          </>
         )}
 
-        {/* MODAL NUEVA AUSENCIA */}
         {modalAbierto && (
           <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
             <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] max-w-lg w-full p-6 sm:p-7 space-y-4">
@@ -1465,7 +1442,8 @@ export default function VacacionesPage() {
                     Registrar ausencia o vacaciones
                   </h3>
                   <p className="text-xs text-stone-500">
-                    Simula el saldo del empleado elegido y comprueba cruces de fechas.
+                    Simula el saldo del empleado elegido y comprueba cruces de
+                    fechas.
                   </p>
                 </div>
                 <button
@@ -1485,17 +1463,20 @@ export default function VacacionesPage() {
                   <label className="font-medium text-stone-700">
                     Empleado
                   </label>
-                  <select
+                  <input
+                    type="text"
+                    required
+                    list="lista-empleados-vacaciones"
+                    placeholder="Nombre del empleado"
                     value={formEmpleado}
                     onChange={(e) => setFormEmpleado(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
-                  >
-                    {EMPLEADOS_BASE.map((emp) => (
-                      <option key={emp.nombre} value={emp.nombre}>
-                        {emp.nombre}
-                      </option>
+                  />
+                  <datalist id="lista-empleados-vacaciones">
+                    {listaEmpleados.map((emp) => (
+                      <option key={emp.nombre} value={emp.nombre} />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
 
                 {simulacionSaldoFormulario && (
@@ -1513,7 +1494,8 @@ export default function VacacionesPage() {
                           : "text-indigo-700"
                       }`}
                     >
-                      Estimado: {formatearNumero(simulacionSaldoFormulario.estimado)} d
+                      Estimado:{" "}
+                      {formatearNumero(simulacionSaldoFormulario.estimado)} d
                     </span>
                   </div>
                 )}
@@ -1542,7 +1524,7 @@ export default function VacacionesPage() {
                     <input
                       type="number"
                       step="0.5"
-                      min="0.5"
+                      min="0"
                       value={formDias}
                       onChange={(e) => setFormDias(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
@@ -1567,9 +1549,6 @@ export default function VacacionesPage() {
                             : formFin;
                         setFormInicio(nuevaInicio);
                         setFormFin(nuevaFin);
-                        setFormDias(
-                          String(calcularDiasEntreFechas(nuevaInicio, nuevaFin))
-                        );
                       }}
                       className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
                     />
@@ -1583,15 +1562,7 @@ export default function VacacionesPage() {
                       type="date"
                       required
                       value={formFin}
-                      onChange={(e) => {
-                        const nuevaFin = e.target.value;
-                        setFormFin(nuevaFin);
-                        if (formInicio) {
-                          setFormDias(
-                            String(calcularDiasEntreFechas(formInicio, nuevaFin))
-                          );
-                        }
-                      }}
+                      onChange={(e) => setFormFin(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900"
                     />
                   </div>

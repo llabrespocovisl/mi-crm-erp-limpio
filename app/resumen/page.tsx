@@ -43,20 +43,10 @@ const supabase =
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
 
-const FECHA_BASE_ISO = "2026-12-27";
-const ANIO_BASE = 2026;
 const STORAGE_MENSAJES_KEY = "nexus_resumen_mensajes_v2";
 const STORAGE_SEMANA_KEY = "nexus_resumen_semana_v2";
 
-const PLANTILLA_BASE = [
-  "Fran",
-  "Hibra",
-  "Joan D. Orell Moreno",
-  "Juan Fernandez",
-  "Tomeu Ponce",
-  "Toni Ramis",
-  "Pedro Chofer",
-];
+const PLANTILLA_BASE: string[] = [];
 
 const DIAS_SEMANA = [
   { key: "lunes", label: "Lun" },
@@ -157,59 +147,38 @@ function guardarMensajesLocales(items: MensajeRecordatorio[]) {
   }
 }
 
-function leerPlanSemanaLocal(): Record<DiaSemanaKey, PlanDiaSemana> {
-  const porDefecto: Record<DiaSemanaKey, PlanDiaSemana> = {
-    lunes: {
-      obra: "Excavación y Rebaje Solar Son Vida",
-      equipo: "Fran · Excavadora",
-      nota: "Rebaje zona norte y carga de áridos",
-    },
-    martes: {
-      obra: "Transporte Áridos Variante Inca",
-      equipo: "Pedro Chofer · Joan D.",
-      nota: "Ciclos de transporte y revisión de balanzas",
-    },
-    miercoles: {
-      obra: "COD.23 · FELANITX",
-      equipo: "Juan Fernandez · Tomeu",
-      nota: "Acondicionamiento de acceso y zanja",
-      alerta: "Revisar albaranes pendientes antes de certificar",
-    },
-    jueves: {
-      obra: "COD.24 · ALGAIDA",
-      equipo: "Toni Ramis · Hibra",
-      nota: "Compactación y nivelación de plataforma",
-    },
-    viernes: {
-      obra: "Cierre semanal y repaso flota",
-      equipo: "Todo el equipo",
-      nota: "Entrega de partes diarios, facturación semanal y revisión de máquinas",
-    },
-    sabado: {
-      obra: "Retén / incidencias",
-      equipo: "A confirmar",
-      nota: "Disponible para urgencias de obra",
-    },
-    domingo: {
-      obra: "Descanso semanal",
-      equipo: "—",
-      nota: "Sin actividad programada",
-    },
+function crearPlanSemanaVacio(): Record<DiaSemanaKey, PlanDiaSemana> {
+  return {
+    lunes: { obra: "", equipo: "", nota: "" },
+    martes: { obra: "", equipo: "", nota: "" },
+    miercoles: { obra: "", equipo: "", nota: "" },
+    jueves: { obra: "", equipo: "", nota: "" },
+    viernes: { obra: "", equipo: "", nota: "" },
+    sabado: { obra: "", equipo: "", nota: "" },
+    domingo: { obra: "", equipo: "", nota: "" },
   };
+}
+
+function leerPlanSemanaLocal(): Record<DiaSemanaKey, PlanDiaSemana> {
+  const porDefecto = crearPlanSemanaVacio();
 
   if (typeof window === "undefined") return porDefecto;
   try {
     const raw = window.localStorage.getItem(STORAGE_SEMANA_KEY);
     if (!raw) return porDefecto;
-    const parsed = JSON.parse(raw) as Partial<Record<DiaSemanaKey, PlanDiaSemana>>;
+    const parsed = JSON.parse(raw) as Partial<
+      Record<DiaSemanaKey, PlanDiaSemana>
+    >;
     const merged = { ...porDefecto };
     for (const d of DIAS_SEMANA) {
       if (parsed[d.key]) {
         merged[d.key] = {
-          obra: String(parsed[d.key]?.obra || porDefecto[d.key].obra),
-          equipo: String(parsed[d.key]?.equipo || porDefecto[d.key].equipo),
-          nota: String(parsed[d.key]?.nota || porDefecto[d.key].nota),
-          alerta: parsed[d.key]?.alerta ? String(parsed[d.key]?.alerta) : undefined,
+          obra: String(parsed[d.key]?.obra ?? ""),
+          equipo: String(parsed[d.key]?.equipo ?? ""),
+          nota: String(parsed[d.key]?.nota ?? ""),
+          alerta: parsed[d.key]?.alerta
+            ? String(parsed[d.key]?.alerta)
+            : undefined,
         };
       }
     }
@@ -228,7 +197,6 @@ function guardarPlanSemanaLocal(plan: Record<DiaSemanaKey, PlanDiaSemana>) {
   }
 }
 
-/** Tarjeta con inclinación 3D sutil e iluminación reactiva al puntero */
 function Tarjeta3D({
   children,
   className = "",
@@ -236,7 +204,12 @@ function Tarjeta3D({
   children: React.ReactNode;
   className?: string;
 }) {
-  const [tilt, setTilt] = useState<{ rx: number; ry: number; mx: number; my: number }>({
+  const [tilt, setTilt] = useState<{
+    rx: number;
+    ry: number;
+    mx: number;
+    my: number;
+  }>({
     rx: 0,
     ry: 0,
     mx: 50,
@@ -281,9 +254,9 @@ function Tarjeta3D({
 
 export default function ResumenPage() {
   const [cargando, setCargando] = useState(true);
-  const [hoyIso, setHoyIso] = useState<string>(FECHA_BASE_ISO);
-  const [anioEjercicio, setAnioEjercicio] = useState<number>(ANIO_BASE);
-  const [horaActual, setHoraActual] = useState<string>("09:00");
+  const [hoyIso, setHoyIso] = useState<string>("");
+  const [anioEjercicio, setAnioEjercicio] = useState<number>(0);
+  const [horaActual, setHoraActual] = useState<string>("00:00");
 
   const [totalObras, setTotalObras] = useState<number>(0);
   const [totalVehiculos, setTotalVehiculos] = useState<number>(0);
@@ -293,26 +266,27 @@ export default function ResumenPage() {
   const [obrasRecientes, setObrasRecientes] = useState<ObraResumen[]>([]);
   const [vehiculosLista, setVehiculosLista] = useState<VehiculoResumen[]>([]);
 
-  const [empleadosFichadosHoy, setEmpleadosFichadosHoy] = useState<string[]>([]);
-  const [empleadosConParteHoy, setEmpleadosConParteHoy] = useState<string[]>([]);
+  const [empleadosFichadosHoy, setEmpleadosFichadosHoy] = useState<string[]>(
+    []
+  );
+  const [empleadosConParteHoy, setEmpleadosConParteHoy] = useState<string[]>(
+    []
+  );
   const [plantillaNombres, setPlantillaNombres] =
     useState<string[]>(PLANTILLA_BASE);
 
-  // Tarjetas emergentes de Avisos y Mensajes
   const [popupActivo, setPopupActivo] = useState<
     "ninguno" | "avisos" | "mensajes"
   >("ninguno");
   const [pasoAviso, setPasoAviso] = useState<number>(0);
   const [mensajes, setMensajes] = useState<MensajeRecordatorio[]>([]);
-  const [destinatarioMensaje, setDestinatarioMensaje] =
-    useState<string>(PLANTILLA_BASE[0]);
+  const [destinatarioMensaje, setDestinatarioMensaje] = useState<string>("");
   const [textoMensaje, setTextoMensaje] = useState<string>("");
 
-  // Semana planificada
   const [diaSeleccionado, setDiaSeleccionado] = useState<DiaSemanaKey>("lunes");
   const [planSemana, setPlanSemana] = useState<
     Record<DiaSemanaKey, PlanDiaSemana>
-  >(() => leerPlanSemanaLocal());
+  >(crearPlanSemanaVacio);
   const [editandoDia, setEditandoDia] = useState<boolean>(false);
 
   const [avisoToast, setAvisoToast] = useState<string | null>(null);
@@ -325,11 +299,18 @@ export default function ResumenPage() {
       ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
     );
     setMensajes(leerMensajesLocales());
+    setPlanSemana(leerPlanSemanaLocal());
   }, []);
 
   useEffect(() => {
     guardarPlanSemanaLocal(planSemana);
   }, [planSemana]);
+
+  useEffect(() => {
+    if (!destinatarioMensaje && plantillaNombres.length > 0) {
+      setDestinatarioMensaje(plantillaNombres[0]);
+    }
+  }, [destinatarioMensaje, plantillaNombres]);
 
   const cargarResumen = useCallback(async () => {
     setCargando(true);
@@ -420,9 +401,9 @@ export default function ResumenPage() {
       const extraidos = rows
         .map((r) => String(r.nombre || r.operario || r.empleado || "").trim())
         .filter(Boolean);
-      if (extraidos.length > 0) {
-        setPlantillaNombres(Array.from(new Set(extraidos)));
-      }
+      setPlantillaNombres(Array.from(new Set(extraidos)));
+    } else {
+      setPlantillaNombres([]);
     }
 
     const fichadosHoy = new Set<string>();
@@ -540,10 +521,11 @@ export default function ResumenPage() {
 
   function enviarMensajeDirecto(e: React.FormEvent) {
     e.preventDefault();
-    if (!textoMensaje.trim()) return;
+    const destinoLimpio = destinatarioMensaje.trim();
+    if (!textoMensaje.trim() || !destinoLimpio) return;
     const nuevo: MensajeRecordatorio = {
       id: `msg-${mensajes.length + 1}`,
-      destinatario: destinatarioMensaje,
+      destinatario: destinoLimpio,
       texto: textoMensaje.trim(),
       tipo: "mensaje",
       hora: horaActual,
@@ -555,7 +537,7 @@ export default function ResumenPage() {
       return next;
     });
     setTextoMensaje("");
-    setAvisoToast(`Mensaje enviado a ${destinatarioMensaje}.`);
+    setAvisoToast(`Mensaje enviado a ${destinoLimpio}.`);
   }
 
   function archivarAvisoEnMensajes(aviso: AvisoProgramado) {
@@ -591,7 +573,7 @@ export default function ResumenPage() {
   const kpis = [
     {
       titulo: "Obras registradas",
-      valor: cargando ? "—" : String(totalObras),
+      valor: cargando ? "0" : String(totalObras),
       subtexto: "Datos en tiempo real",
       href: "/obras",
       icono: Shovel,
@@ -599,7 +581,7 @@ export default function ResumenPage() {
     },
     {
       titulo: "Vehículos y maquinaria",
-      valor: cargando ? "—" : String(totalVehiculos),
+      valor: cargando ? "0" : String(totalVehiculos),
       subtexto: "Control de flota",
       href: "/vehiculos",
       icono: Truck,
@@ -608,7 +590,7 @@ export default function ResumenPage() {
     {
       titulo: "Facturación acumulada",
       valor: cargando
-        ? "—"
+        ? "0,00 €"
         : `${totalFacturacion.toLocaleString("es-ES", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
@@ -623,7 +605,7 @@ export default function ResumenPage() {
     },
     {
       titulo: "Empresas en directorio",
-      valor: cargando ? "—" : String(totalClientes),
+      valor: cargando ? "0" : String(totalClientes),
       subtexto: "Clientes y proveedores",
       href: "/clientes",
       icono: Users,
@@ -643,7 +625,6 @@ export default function ResumenPage() {
       <div
         className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
       >
-        {/* Cabecera ejecutiva con interacción 3D + botones emergentes */}
         <Tarjeta3D className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
@@ -660,7 +641,7 @@ export default function ResumenPage() {
                 </span>
               </div>
               <p className="text-xs text-stone-500 mt-0.5">
-                Fecha: {hoyIso} · Ejercicio {anioEjercicio} · Mueve el cursor sobre las tarjetas para ver profundidad 3D
+                Fecha: {hoyIso || "—"} · Ejercicio {anioEjercicio || "—"} · Mueve el cursor sobre las tarjetas para ver profundidad 3D
               </p>
             </div>
           </div>
@@ -721,14 +702,13 @@ export default function ResumenPage() {
           </div>
         </Tarjeta3D>
 
-        {/* Tarjeta emergente de AVISOS (facturación semanal, fin de mes, fichajes y partes) */}
         {popupActivo === "avisos" && (
           <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-3">
               <div className="flex items-center gap-2">
                 <Bell className="w-4 h-4 text-amber-900" />
                 <h3 className="text-sm font-semibold text-stone-900">
-                  Avisos emergentes de gestión y control diario ({hoyIso})
+                  Avisos emergentes de gestión y control diario ({hoyIso || "—"})
                 </h3>
               </div>
               <button
@@ -741,7 +721,6 @@ export default function ResumenPage() {
               </button>
             </div>
 
-            {/* Tarjeta emergente destacada tipo paso/recordatorio (facturación semanal / fin de mes) */}
             <div className="bg-white/95 border border-amber-200/80 rounded-[28px] p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-950 border border-amber-200/80">
@@ -813,8 +792,8 @@ export default function ResumenPage() {
                   <span>Faltan por fichar hoy ({faltaPorFicharHoy.length})</span>
                 </p>
                 {faltaPorFicharHoy.length === 0 ? (
-                  <p className="text-emerald-800 text-xs">
-                    Todos los empleados han fichado hoy.
+                  <p className="text-stone-500 text-xs">
+                    No hay empleados pendientes de fichar hoy.
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -857,8 +836,8 @@ export default function ResumenPage() {
                   <span>Sin parte diario hoy ({sinParteDiarioHoy.length})</span>
                 </p>
                 {sinParteDiarioHoy.length === 0 ? (
-                  <p className="text-emerald-800 text-xs">
-                    Todos los partes diarios están registrados.
+                  <p className="text-stone-500 text-xs">
+                    No hay partes diarios pendientes hoy.
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -885,7 +864,6 @@ export default function ResumenPage() {
           </div>
         )}
 
-        {/* Tarjeta emergente de MENSAJES y RECORDATORIOS */}
         {popupActivo === "mensajes" && (
           <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-3">
@@ -921,17 +899,19 @@ export default function ResumenPage() {
                 <label className="block text-[11px] font-medium text-stone-500">
                   Empleado / destinatario
                 </label>
-                <select
+                <input
+                  type="text"
+                  list="lista-destinatarios-resumen"
                   value={destinatarioMensaje}
                   onChange={(e) => setDestinatarioMensaje(e.target.value)}
+                  placeholder="Destinatario"
                   className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
-                >
+                />
+                <datalist id="lista-destinatarios-resumen">
                   {plantillaNombres.map((emp) => (
-                    <option key={emp} value={emp}>
-                      {emp}
-                    </option>
+                    <option key={emp} value={emp} />
                   ))}
-                </select>
+                </datalist>
               </div>
 
               <div className="sm:col-span-2 space-y-1">
@@ -942,7 +922,7 @@ export default function ResumenPage() {
                   type="text"
                   value={textoMensaje}
                   onChange={(e) => setTextoMensaje(e.target.value)}
-                  placeholder="Ej. Recuerda fichar, entregar parte diario o revisar facturación..."
+                  placeholder="Escribe un mensaje o recordatorio"
                   className="w-full px-3.5 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
                 />
               </div>
@@ -1001,7 +981,6 @@ export default function ResumenPage() {
           </div>
         )}
 
-        {/* KPIs principales con efecto 3D */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {kpis.map((kpi) => {
             const Icono = kpi.icono;
@@ -1037,7 +1016,6 @@ export default function ResumenPage() {
           })}
         </div>
 
-        {/* Control diario: Quién falta por fichar + Quién no ha puesto su parte diario */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Tarjeta3D className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
             <div className="flex items-center justify-between gap-2">
@@ -1056,8 +1034,8 @@ export default function ResumenPage() {
             </div>
 
             {faltaPorFicharHoy.length === 0 ? (
-              <p className="text-xs text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-2xl p-3.5">
-                Todo el personal ha fichado hoy.
+              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3.5">
+                0 registros pendientes de fichaje hoy.
               </p>
             ) : (
               <div className="space-y-2 text-xs">
@@ -1116,8 +1094,8 @@ export default function ResumenPage() {
             </div>
 
             {sinParteDiarioHoy.length === 0 ? (
-              <p className="text-xs text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-2xl p-3.5">
-                Todos los partes diarios están completados hoy.
+              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3.5">
+                0 partes diarios pendientes hoy.
               </p>
             ) : (
               <div className="space-y-2 text-xs">
@@ -1145,7 +1123,6 @@ export default function ResumenPage() {
           </Tarjeta3D>
         </div>
 
-        {/* Semana planificada */}
         <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -1298,7 +1275,7 @@ export default function ResumenPage() {
                   Obra / actividad
                 </p>
                 <p className="font-semibold text-stone-900 mt-0.5">
-                  {planDiaActual.obra}
+                  {planDiaActual.obra || "—"}
                 </p>
               </div>
               <div>
@@ -1306,20 +1283,21 @@ export default function ResumenPage() {
                   Equipo asignado
                 </p>
                 <p className="font-semibold text-stone-900 mt-0.5">
-                  {planDiaActual.equipo}
+                  {planDiaActual.equipo || "—"}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] uppercase font-semibold text-stone-400">
                   Observaciones
                 </p>
-                <p className="text-stone-600 mt-0.5">{planDiaActual.nota}</p>
+                <p className="text-stone-600 mt-0.5">
+                  {planDiaActual.nota || "—"}
+                </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* Bloques inferiores: Obras recientes y Estado de flota */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -1344,10 +1322,10 @@ export default function ResumenPage() {
             ) : obrasRecientes.length === 0 ? (
               <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
                 <p className="text-xs font-semibold text-stone-900">
-                  No hay obras registradas todavía
+                  0 obras registradas
                 </p>
                 <p className="text-xs text-stone-500">
-                  Los registros aparecerán aquí automáticamente al crearlos en Obras.
+                  Los registros aparecerán aquí al crearlos en Obras.
                 </p>
               </div>
             ) : (
@@ -1406,7 +1384,7 @@ export default function ResumenPage() {
             ) : entradasFlota.length === 0 ? (
               <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
                 <p className="text-xs font-semibold text-stone-900">
-                  Sin vehículos registrados
+                  0 vehículos registrados
                 </p>
                 <p className="text-xs text-stone-500">
                   Añade vehículos o maquinaria en el módulo Vehículos.

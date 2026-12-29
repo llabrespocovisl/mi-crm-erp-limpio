@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { createClient } from "@supabase/supabase-js";
 import ModuloShell from "../components/ModuloShell";
@@ -76,54 +76,9 @@ interface NotaPersonal {
   completada: boolean;
 }
 
-const FECHA_BASE_ISO = "2026-12-23";
-const FECHA_BASE_CORTA = "23/12/2026";
-
-const OBRAS_CONECTADAS = [
-  "Sin obra vinculada",
-  "Excavación y Rebaje Solar Son Vida",
-  "Transporte Áridos Variante Inca",
-  "COD.23 · FELANITX",
-  "COD.24 · ALGAIDA",
-  "COD.27 · SON CARRIO",
-  "COD.31 · SON VERI",
-  "COD.32 · SA TAULERA",
-  "COD.34 · SOLLE",
-  "COD.00 · OFICINA",
-];
-
-const VEHICULOS_CONECTADOS = [
-  "Sin vehículo",
-  "3955MVC",
-  "8205LVX",
-  "9789JMP",
-  "5540KWT",
-  "TAKEUCHI",
-  "MIXTA",
-  "BOBCAT",
-  "MULTILIFT",
-];
-
-const OPERARIOS_CONECTADOS = [
-  "Sin asignar",
-  "Fran (OP.01)",
-  "Joan D. Orell Moreno (OP.02)",
-  "Juan Fernandez (OP.03)",
-  "Tomeu Ponce (OP.04)",
-  "Toni Ramis (OP.06)",
-  "Pedro Chofer (OP.13)",
-  "Noelia (Administración)",
-];
-
-const MIEMBROS_EQUIPO = [
-  "Noelia (Administración)",
-  "Fran (OP.01)",
-  "Pedro Chofer (OP.13)",
-  "Juan Fernandez (OP.03)",
-  "Joan D. Orell Moreno (OP.02)",
-  "Tomeu Ponce (OP.04)",
-  "Toni Ramis (OP.06)",
-];
+const OPCION_SIN_OBRA = "Sin obra vinculada";
+const OPCION_SIN_VEHICULO = "Sin vehículo";
+const OPCION_SIN_OPERARIO = "Sin asignar";
 
 const STORAGE_COMPARTIDAS_KEY = "nexus_notas_compartidas_v1";
 const STORAGE_PARTES_LOCALES_KEY = "partes_horas_locales_v1";
@@ -176,7 +131,9 @@ function guardarCompartidasGlobal(notas: NotaPersonal[]) {
 
 function normalizarNota(
   raw: Record<string, unknown>,
-  fallbackAutorId: string
+  fallbackAutorId: string,
+  hoyIsoFallback: string,
+  fechaCortaFallback: string
 ): NotaPersonal {
   const compRaw = raw.compartidaCon;
   const compartidaCon = Array.isArray(compRaw)
@@ -205,19 +162,19 @@ function normalizarNota(
     autorNombre: String(raw.autorNombre ?? "Usuario"),
     titulo: String(raw.titulo ?? "Anotación de agenda"),
     contenido: String(raw.contenido ?? ""),
-    fechaAgenda: String(raw.fechaAgenda ?? FECHA_BASE_ISO),
+    fechaAgenda: String(raw.fechaAgenda ?? hoyIsoFallback),
     horaAgenda: String(raw.horaAgenda ?? "09:00"),
     duracionMin: Number(raw.duracionMin) > 0 ? Number(raw.duracionMin) : 60,
-    obraVinculada: String(raw.obraVinculada ?? "Sin obra vinculada"),
-    vehiculoVinculado: String(raw.vehiculoVinculado ?? "Sin vehículo"),
-    operarioVinculado: String(raw.operarioVinculado ?? "Sin asignar"),
+    obraVinculada: String(raw.obraVinculada ?? OPCION_SIN_OBRA),
+    vehiculoVinculado: String(raw.vehiculoVinculado ?? OPCION_SIN_VEHICULO),
+    operarioVinculado: String(raw.operarioVinculado ?? OPCION_SIN_OPERARIO),
     subtareas,
     prioridad,
     visibilidad,
     compartidaCon,
     avisoTexto: String(raw.avisoTexto ?? ""),
     avisosEnviados,
-    fecha: String(raw.fecha ?? FECHA_BASE_CORTA),
+    fecha: String(raw.fecha ?? fechaCortaFallback),
     completada: Boolean(raw.completada),
   };
 }
@@ -245,10 +202,21 @@ function construirCeldasMes(anio: number, mesIdx0: number) {
 
 export default function PaginaNotasJefe() {
   const [usuarioId, setUsuarioId] = useState("general");
-  const [usuarioNombre, setUsuarioNombre] = useState("Usuario actual");
+  const [usuarioNombre, setUsuarioNombre] = useState("Usuario");
   const [claveStorage, setClaveStorage] = useState("nexus_notas_agenda_general");
-  const [hoyIso, setHoyIso] = useState<string>(FECHA_BASE_ISO);
-  const [fechaCortaHoy, setFechaCortaHoy] = useState<string>(FECHA_BASE_CORTA);
+  const [hoyIso, setHoyIso] = useState<string>("");
+  const [fechaCortaHoy, setFechaCortaHoy] = useState<string>("");
+
+  const [obrasConectadas, setObrasConectadas] = useState<string[]>([
+    OPCION_SIN_OBRA,
+  ]);
+  const [vehiculosConectados, setVehiculosConectados] = useState<string[]>([
+    OPCION_SIN_VEHICULO,
+  ]);
+  const [operariosConectados, setOperariosConectados] = useState<string[]>([
+    OPCION_SIN_OPERARIO,
+  ]);
+  const [miembrosEquipo, setMiembrosEquipo] = useState<string[]>([]);
 
   const [pestana, setPestana] = useState<PestanaAgenda>("mias");
   const [modoVista, setModoVista] = useState<ModoVistaAgenda>("lista");
@@ -256,11 +224,11 @@ export default function PaginaNotasJefe() {
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [fechaCalendarioActiva, setFechaCalendarioActiva] =
-    useState<string>(FECHA_BASE_ISO);
+    useState<string>("");
 
   const [mesCalendario, setMesCalendario] = useState({
     anio: 2026,
-    mesIdx0: 11,
+    mesIdx0: 0,
   });
 
   const [notas, setNotas] = useState<NotaPersonal[]>([]);
@@ -271,15 +239,15 @@ export default function PaginaNotasJefe() {
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [tituloNota, setTituloNota] = useState("");
   const [contenidoNota, setContenidoNota] = useState("");
-  const [fechaAgenda, setFechaAgenda] = useState(FECHA_BASE_ISO);
+  const [fechaAgenda, setFechaAgenda] = useState("");
   const [horaAgenda, setHoraAgenda] = useState("09:00");
   const [duracionMin, setDuracionMin] = useState("60");
-  const [obraVinculada, setObraVinculada] = useState(OBRAS_CONECTADAS[0]);
+  const [obraVinculada, setObraVinculada] = useState(OPCION_SIN_OBRA);
   const [vehiculoVinculado, setVehiculoVinculado] = useState(
-    VEHICULOS_CONECTADOS[0]
+    OPCION_SIN_VEHICULO
   );
   const [operarioVinculado, setOperarioVinculado] = useState(
-    OPERARIOS_CONECTADOS[0]
+    OPCION_SIN_OPERARIO
   );
   const [subtareasForm, setSubtareasForm] = useState<SubtareaAgenda[]>([]);
   const [nuevaSubtareaTexto, setNuevaSubtareaTexto] = useState("");
@@ -293,6 +261,91 @@ export default function PaginaNotasJefe() {
   const [cargado, setCargado] = useState(false);
   const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
 
+  const cargarCatalogosSupabase = useCallback(async () => {
+    if (!supabase) return;
+
+    const [obrasRes, vehiculosRes, operariosRes, profilesRes] =
+      await Promise.allSettled([
+        supabase.from("obras").select("*").limit(200),
+        supabase.from("vehiculos").select("*").limit(200),
+        supabase.from("operarios").select("*").limit(200),
+        supabase.from("profiles").select("*").limit(200),
+      ]);
+
+    const nombresObras = new Set<string>();
+    if (obrasRes.status === "fulfilled" && !obrasRes.value.error) {
+      for (const row of (obrasRes.value.data ?? []) as Record<
+        string,
+        unknown
+      >[]) {
+        const codigo = String(row.codigo || "").trim();
+        const nombre = String(row.nombre || row.titulo || "").trim();
+        const etiqueta =
+          codigo && nombre && !nombre.includes(codigo)
+            ? `${codigo} · ${nombre}`
+            : nombre || codigo;
+        if (etiqueta) nombresObras.add(etiqueta);
+      }
+    }
+    setObrasConectadas([OPCION_SIN_OBRA, ...Array.from(nombresObras)]);
+
+    const nombresVehiculos = new Set<string>();
+    if (vehiculosRes.status === "fulfilled" && !vehiculosRes.value.error) {
+      for (const row of (vehiculosRes.value.data ?? []) as Record<
+        string,
+        unknown
+      >[]) {
+        const matricula = String(row.matricula || "").trim();
+        const modelo = String(
+          row.nombre || row.tipo || row.modelo || ""
+        ).trim();
+        const etiqueta = matricula || modelo;
+        if (etiqueta) nombresVehiculos.add(etiqueta);
+      }
+    }
+    setVehiculosConectados([
+      OPCION_SIN_VEHICULO,
+      ...Array.from(nombresVehiculos),
+    ]);
+
+    const nombresOperarios = new Set<string>();
+    if (operariosRes.status === "fulfilled" && !operariosRes.value.error) {
+      for (const row of (operariosRes.value.data ?? []) as Record<
+        string,
+        unknown
+      >[]) {
+        const nombre = String(
+          row.nombre || row.operario || row.empleado || ""
+        ).trim();
+        const codigo = String(row.codigo || "").trim();
+        const etiqueta =
+          nombre && codigo && !nombre.includes(codigo)
+            ? `${nombre} (${codigo})`
+            : nombre || codigo;
+        if (etiqueta) nombresOperarios.add(etiqueta);
+      }
+    }
+
+    if (profilesRes.status === "fulfilled" && !profilesRes.value.error) {
+      for (const row of (profilesRes.value.data ?? []) as Record<
+        string,
+        unknown
+      >[]) {
+        const nombre = String(row.nombre || row.email || "").trim();
+        const codigo = String(row.codigo || "").trim();
+        const etiqueta =
+          nombre && codigo && !nombre.includes(codigo)
+            ? `${nombre} (${codigo})`
+            : nombre || codigo;
+        if (etiqueta) nombresOperarios.add(etiqueta);
+      }
+    }
+
+    const listaPersonas = Array.from(nombresOperarios);
+    setOperariosConectados([OPCION_SIN_OPERARIO, ...listaPersonas]);
+    setMiembrosEquipo(listaPersonas);
+  }, []);
+
   useEffect(() => {
     const ahora = new Date();
     const isoActual = formatearFechaIso(ahora);
@@ -305,14 +358,18 @@ export default function PaginaNotasJefe() {
       anio: ahora.getFullYear(),
       mesIdx0: ahora.getMonth(),
     });
-  }, []);
+    void cargarCatalogosSupabase();
+  }, [cargarCatalogosSupabase]);
 
   useEffect(() => {
     let activo = true;
+    const ahoraRef = new Date();
+    const isoRef = formatearFechaIso(ahoraRef);
+    const cortaRef = formatearFechaCorta(ahoraRef);
 
     async function iniciarAgenda() {
       let idActual = "general";
-      let nombreActual = "Usuario actual";
+      let nombreActual = "Usuario";
 
       if (supabase) {
         const { data } = await supabase.auth.getSession();
@@ -333,7 +390,12 @@ export default function PaginaNotasJefe() {
       setClaveStorage(clave);
 
       const globales = leerCompartidasGlobal().map((n) =>
-        normalizarNota(n as unknown as Record<string, unknown>, idActual)
+        normalizarNota(
+          n as unknown as Record<string, unknown>,
+          idActual,
+          isoRef,
+          cortaRef
+        )
       );
       setNotasCompartidasGlobales(globales);
 
@@ -346,7 +408,9 @@ export default function PaginaNotasJefe() {
               parsed.map((item) =>
                 normalizarNota(
                   (item ?? {}) as Record<string, unknown>,
-                  idActual
+                  idActual,
+                  isoRef,
+                  cortaRef
                 )
               )
             );
@@ -399,7 +463,11 @@ export default function PaginaNotasJefe() {
     if (!limpio) return;
     setSubtareasForm((prev) => [
       ...prev,
-      { id: `sub-${prev.length}-${limpio.slice(0, 8)}`, texto: limpio, hecha: false },
+      {
+        id: `sub-${prev.length}-${limpio.slice(0, 8)}`,
+        texto: limpio,
+        hecha: false,
+      },
     ]);
     setNuevaSubtareaTexto("");
   }
@@ -410,9 +478,9 @@ export default function PaginaNotasJefe() {
     setContenidoNota("");
     setHoraAgenda("09:00");
     setDuracionMin("60");
-    setObraVinculada(OBRAS_CONECTADAS[0]);
-    setVehiculoVinculado(VEHICULOS_CONECTADOS[0]);
-    setOperarioVinculado(OPERARIOS_CONECTADOS[0]);
+    setObraVinculada(OPCION_SIN_OBRA);
+    setVehiculoVinculado(OPCION_SIN_VEHICULO);
+    setOperarioVinculado(OPCION_SIN_OPERARIO);
     setSubtareasForm([]);
     setNuevaSubtareaTexto("");
     setPrioridad("normal");
@@ -428,9 +496,9 @@ export default function PaginaNotasJefe() {
     setFechaAgenda(nota.fechaAgenda);
     setHoraAgenda(nota.horaAgenda);
     setDuracionMin(String(nota.duracionMin || 60));
-    setObraVinculada(nota.obraVinculada || OBRAS_CONECTADAS[0]);
-    setVehiculoVinculado(nota.vehiculoVinculado || VEHICULOS_CONECTADOS[0]);
-    setOperarioVinculado(nota.operarioVinculado || OPERARIOS_CONECTADOS[0]);
+    setObraVinculada(nota.obraVinculada || OPCION_SIN_OBRA);
+    setVehiculoVinculado(nota.vehiculoVinculado || OPCION_SIN_VEHICULO);
+    setOperarioVinculado(nota.operarioVinculado || OPCION_SIN_OPERARIO);
     setSubtareasForm(nota.subtareas || []);
     setPrioridad(nota.prioridad);
     setVisibilidad(nota.visibilidad);
@@ -442,26 +510,23 @@ export default function PaginaNotasJefe() {
   function importarDesdePartesYModulos() {
     if (typeof window === "undefined") return;
     const importadas: NotaPersonal[] = [];
-    const horaActual = formatearFechaIso(new Date())
-      ? new Date().toLocaleTimeString("es-ES", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "18:00";
+    const fechaReferencia = hoyIso || formatearFechaIso(new Date());
+    const cortaReferencia = fechaCortaHoy || formatearFechaCorta(new Date());
 
     try {
       const rawPartes = window.localStorage.getItem(STORAGE_PARTES_LOCALES_KEY);
       if (rawPartes) {
         const parsed = JSON.parse(rawPartes);
         if (Array.isArray(parsed)) {
-          parsed.slice(0, 5).forEach((p, idx) => {
+          parsed.slice(0, 10).forEach((p, idx) => {
             const rec = p as Record<string, unknown>;
             const empleado = String(
-              rec.operario || rec.empleado || "Empleado"
+              rec.operario || rec.empleado || ""
             ).trim();
-            const obra = String(rec.obra || "Sin obra vinculada").trim();
+            const obra = String(rec.obra || OPCION_SIN_OBRA).trim();
             const extra = Number(rec.horas_extra || 0);
-            const fecha = String(rec.fecha || hoyIso).slice(0, 10);
+            const fecha = String(rec.fecha || fechaReferencia).slice(0, 10);
+            if (!empleado) return;
             const yaExiste = notas.some((n) =>
               n.titulo.includes(`Parte ${empleado} (${fecha})`)
             );
@@ -472,31 +537,27 @@ export default function PaginaNotasJefe() {
                 autorNombre: usuarioNombre,
                 titulo: `Revisar parte ${empleado} (${fecha})`,
                 contenido: `Horas: ${Number(rec.horas || 0)}h · Extra: ${extra}h${
-                  rec.pausas_salidas ? ` · Pausas: ${String(rec.pausas_salidas)}` : ""
+                  rec.pausas_salidas
+                    ? ` · Pausas: ${String(rec.pausas_salidas)}`
+                    : ""
                 }`,
                 fechaAgenda: fecha,
                 horaAgenda: "18:00",
                 duracionMin: 30,
-                obraVinculada: OBRAS_CONECTADAS.includes(obra)
+                obraVinculada: obrasConectadas.includes(obra)
                   ? obra
-                  : OBRAS_CONECTADAS[0],
-                vehiculoVinculado: VEHICULOS_CONECTADOS[0],
-                operarioVinculado: OPERARIOS_CONECTADOS.includes(empleado)
+                  : OPCION_SIN_OBRA,
+                vehiculoVinculado: OPCION_SIN_VEHICULO,
+                operarioVinculado: operariosConectados.includes(empleado)
                   ? empleado
-                  : OPERARIOS_CONECTADOS[0],
-                subtareas: [
-                  {
-                    id: `st-${idx}-1`,
-                    texto: "Comprobar horas extra y pausas del día",
-                    hecha: false,
-                  },
-                ],
+                  : OPCION_SIN_OPERARIO,
+                subtareas: [],
                 prioridad: extra > 0 ? "urgente" : "recordatorio",
                 visibilidad: "privada",
                 compartidaCon: [],
                 avisoTexto: "",
                 avisosEnviados: [],
-                fecha: fechaCortaHoy,
+                fecha: cortaReferencia,
                 completada: false,
               });
             }
@@ -508,44 +569,15 @@ export default function PaginaNotasJefe() {
     }
 
     if (importadas.length === 0) {
-      importadas.push({
-        id: `imp-cierre-${hoyIso}-${notas.length + 1}`,
-        autorId: usuarioId,
-        autorNombre: usuarioNombre,
-        titulo: "Cierre de partes, obras y vehículos de la jornada",
-        contenido:
-          "Sincronizado desde módulos de Partes de horas, Informes diarios y Obras.",
-        fechaAgenda: hoyIso,
-        horaAgenda: "17:30",
-        duracionMin: 45,
-        obraVinculada: "COD.23 · FELANITX",
-        vehiculoVinculado: "3955MVC",
-        operarioVinculado: "Noelia (Administración)",
-        subtareas: [
-          {
-            id: `st-c1-${hoyIso}`,
-            texto: "Revisar partes pendientes del día",
-            hecha: false,
-          },
-          {
-            id: `st-c2-${hoyIso}`,
-            texto: "Verificar informes digitales y de bloc",
-            hecha: false,
-          },
-        ],
-        prioridad: "recordatorio",
-        visibilidad: "equipo",
-        compartidaCon: [],
-        avisoTexto: `Recordatorio (${horaActual}) de cierre diario de partes, informes y obras.`,
-        avisosEnviados: [],
-        fecha: fechaCortaHoy,
-        completada: false,
-      });
+      setMensajeEstado(
+        "No hay partes adicionales pendientes de importar desde los módulos conectados."
+      );
+      return;
     }
 
     setNotas((prev) => [...importadas, ...prev]);
     setMensajeEstado(
-      `Se añadieron ${importadas.length} entrada(s) conectadas desde Partes / Informes / Obras.`
+      `Se añadieron ${importadas.length} entrada(s) conectadas desde Partes.`
     );
   }
 
@@ -554,6 +586,8 @@ export default function PaginaNotasJefe() {
     const tituloLimpio = tituloNota.trim();
     const contenidoLimpio = contenidoNota.trim();
     const avisoLimpio = avisoTexto.trim();
+    const fechaFinal = fechaAgenda || hoyIso || formatearFechaIso(new Date());
+    const cortaFinal = fechaCortaHoy || formatearFechaCorta(new Date());
 
     if (!tituloLimpio && !contenidoLimpio) return;
 
@@ -574,7 +608,7 @@ export default function PaginaNotasJefe() {
       enviarAvisoAlGuardar &&
       (avisoLimpio || tituloLimpio)
         ? {
-            id: `av-${fechaAgenda}-${horaEnvio}-${tituloLimpio.slice(0, 8)}`,
+            id: `av-${fechaFinal}-${horaEnvio}-${tituloLimpio.slice(0, 8)}`,
             mensaje:
               avisoLimpio || `Aviso de agenda: ${tituloLimpio || "Nueva nota"}`,
             enviadoA: destinosAviso,
@@ -592,7 +626,7 @@ export default function PaginaNotasJefe() {
             ...n,
             titulo: tituloLimpio || "Anotación de agenda",
             contenido: contenidoLimpio,
-            fechaAgenda,
+            fechaAgenda: fechaFinal,
             horaAgenda,
             duracionMin: durNum,
             obraVinculada,
@@ -615,12 +649,14 @@ export default function PaginaNotasJefe() {
     }
 
     const nuevaNota: NotaPersonal = {
-      id: `nota-${fechaAgenda}-${horaAgenda.replace(":", "")}-${notas.length + 1}`,
+      id: `nota-${fechaFinal}-${horaAgenda.replace(":", "")}-${
+        notas.length + 1
+      }`,
       autorId: usuarioId,
       autorNombre: usuarioNombre,
       titulo: tituloLimpio || "Anotación de agenda",
       contenido: contenidoLimpio,
-      fechaAgenda,
+      fechaAgenda: fechaFinal,
       horaAgenda,
       duracionMin: durNum,
       obraVinculada,
@@ -632,7 +668,7 @@ export default function PaginaNotasJefe() {
       compartidaCon: visibilidad === "compartida" ? compartidaCon : [],
       avisoTexto: avisoLimpio,
       avisosEnviados: nuevoAviso ? [nuevoAviso] : [],
-      fecha: fechaCortaHoy,
+      fecha: cortaFinal,
       completada: false,
     };
 
@@ -666,7 +702,7 @@ export default function PaginaNotasJefe() {
     const textoBase =
       nota.avisoTexto.trim() ||
       `Aviso de agenda (${nota.fechaAgenda} ${nota.horaAgenda}): ${nota.titulo}${
-        nota.obraVinculada !== "Sin obra vinculada"
+        nota.obraVinculada !== OPCION_SIN_OBRA
           ? ` · ${nota.obraVinculada}`
           : ""
       }${nota.contenido ? ` — ${nota.contenido}` : ""}`;
@@ -762,7 +798,7 @@ export default function PaginaNotasJefe() {
     const q = busqueda.trim().toLowerCase();
     return [...fuenteActual]
       .filter((n) => {
-        if (soloHoy && n.fechaAgenda !== hoyIso) return false;
+        if (soloHoy && hoyIso && n.fechaAgenda !== hoyIso) return false;
         if (soloPendientes && n.completada) return false;
         if (!q) return true;
         return (
@@ -776,8 +812,12 @@ export default function PaginaNotasJefe() {
         );
       })
       .sort((a, b) => {
-        const keyA = `${a.fechaAgenda || "9999-99-99"} ${a.horaAgenda || "99:99"}`;
-        const keyB = `${b.fechaAgenda || "9999-99-99"} ${b.horaAgenda || "99:99"}`;
+        const keyA = `${a.fechaAgenda || "9999-99-99"} ${
+          a.horaAgenda || "99:99"
+        }`;
+        const keyB = `${b.fechaAgenda || "9999-99-99"} ${
+          b.horaAgenda || "99:99"
+        }`;
         return keyA.localeCompare(keyB);
       });
   }, [fuenteActual, soloHoy, soloPendientes, busqueda, hoyIso]);
@@ -786,6 +826,7 @@ export default function PaginaNotasJefe() {
     const mapa = new Map<string, NotaPersonal[]>();
     for (const n of fuenteActual) {
       const clave = n.fechaAgenda || hoyIso;
+      if (!clave) continue;
       const lista = mapa.get(clave) || [];
       lista.push(n);
       mapa.set(clave, lista);
@@ -799,10 +840,11 @@ export default function PaginaNotasJefe() {
   );
 
   const etiquetaMesCalendario = useMemo(() => {
-    return new Date(mesCalendario.anio, mesCalendario.mesIdx0, 1).toLocaleDateString(
-      "es-ES",
-      { month: "long", year: "numeric" }
-    );
+    return new Date(
+      mesCalendario.anio,
+      mesCalendario.mesIdx0,
+      1
+    ).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
   }, [mesCalendario]);
 
   const notasDiaSeleccionadoCalendario = useMemo(() => {
@@ -840,7 +882,6 @@ export default function PaginaNotasJefe() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Columna izquierda: formulario de agenda + conexión con otras páginas + compartir/avisos */}
           <form
             onSubmit={agregarNota}
             className="lg:col-span-5 bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4 h-fit"
@@ -865,7 +906,7 @@ export default function PaginaNotasJefe() {
                   type="button"
                   onClick={importarDesdePartesYModulos}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/70 px-2.5 py-1 rounded-full cursor-pointer"
-                  title="Traer avisos o revisiones desde Partes / Obras"
+                  title="Traer revisiones desde Partes"
                 >
                   <Link2 className="w-3 h-3" />
                   <span>Conectar partes</span>
@@ -890,7 +931,7 @@ export default function PaginaNotasJefe() {
                 type="text"
                 value={tituloNota}
                 onChange={(e) => setTituloNota(e.target.value)}
-                placeholder="Ej. Visita obra Felanitx · Revisar acopios"
+                placeholder="Título o tarea"
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
             </div>
@@ -960,7 +1001,7 @@ export default function PaginaNotasJefe() {
                   onChange={(e) => setObraVinculada(e.target.value)}
                   className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
                 >
-                  {OBRAS_CONECTADAS.map((o) => (
+                  {obrasConectadas.map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
@@ -979,7 +1020,7 @@ export default function PaginaNotasJefe() {
                   onChange={(e) => setVehiculoVinculado(e.target.value)}
                   className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
                 >
-                  {VEHICULOS_CONECTADOS.map((v) => (
+                  {vehiculosConectados.map((v) => (
                     <option key={v} value={v}>
                       {v}
                     </option>
@@ -996,7 +1037,7 @@ export default function PaginaNotasJefe() {
                   onChange={(e) => setOperarioVinculado(e.target.value)}
                   className="w-full px-3 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
                 >
-                  {OPERARIOS_CONECTADOS.map((op) => (
+                  {operariosConectados.map((op) => (
                     <option key={op} value={op}>
                       {op}
                     </option>
@@ -1013,12 +1054,11 @@ export default function PaginaNotasJefe() {
                 rows={2}
                 value={contenidoNota}
                 onChange={(e) => setContenidoNota(e.target.value)}
-                placeholder="Apuntes de la cita, llamada o seguimiento..."
+                placeholder="Apuntes de agenda..."
                 className="w-full px-3.5 py-2 rounded-2xl border border-stone-200/80 bg-[#FAF9F6] text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
             </div>
 
-            {/* Subtareas / checklist dentro de la entrada */}
             <div className="bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3 space-y-2 text-xs">
               <span className="font-semibold text-stone-800 block">
                 Checklist de pasos
@@ -1064,7 +1104,6 @@ export default function PaginaNotasJefe() {
               )}
             </div>
 
-            {/* Visibilidad, compartir con personas y avisos */}
             <div className="bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5 space-y-3 text-xs">
               <span className="font-semibold text-stone-800 inline-flex items-center gap-1.5">
                 <Share2 className="w-3.5 h-3.5 text-indigo-600" />
@@ -1104,25 +1143,31 @@ export default function PaginaNotasJefe() {
                   <span className="text-[11px] text-stone-500 block">
                     Compartir con:
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MIEMBROS_EQUIPO.map((miembro) => {
-                      const marcada = compartidaCon.includes(miembro);
-                      return (
-                        <button
-                          key={miembro}
-                          type="button"
-                          onClick={() => alternarDestinatario(miembro)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
-                            marcada
-                              ? "bg-indigo-600 text-white border-indigo-600"
-                              : "bg-white text-stone-700 border-stone-200/80 hover:bg-stone-100"
-                          }`}
-                        >
-                          {miembro}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {miembrosEquipo.length === 0 ? (
+                    <p className="text-[11px] text-stone-400">
+                      0 personas cargadas desde el directorio/perfiles.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {miembrosEquipo.map((miembro) => {
+                        const marcada = compartidaCon.includes(miembro);
+                        return (
+                          <button
+                            key={miembro}
+                            type="button"
+                            onClick={() => alternarDestinatario(miembro)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                              marcada
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-white text-stone-700 border-stone-200/80 hover:bg-stone-100"
+                            }`}
+                          >
+                            {miembro}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1136,7 +1181,7 @@ export default function PaginaNotasJefe() {
                     type="text"
                     value={avisoTexto}
                     onChange={(e) => setAvisoTexto(e.target.value)}
-                    placeholder="Ej. Confirmar hora de entrada o revisar parte..."
+                    placeholder="Escribe un aviso..."
                     className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/80 text-xs text-stone-900"
                   />
                   <label className="inline-flex items-center gap-2 text-[11px] text-stone-600 cursor-pointer">
@@ -1156,11 +1201,12 @@ export default function PaginaNotasJefe() {
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>{editandoId ? "Guardar cambios" : "Añadir a la agenda"}</span>
+              <span>
+                {editandoId ? "Guardar cambios" : "Añadir a la agenda"}
+              </span>
             </button>
           </form>
 
-          {/* Columna derecha: pestañas, vista lista / calendario y entradas */}
           <div className="lg:col-span-7 space-y-4">
             <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1283,11 +1329,12 @@ export default function PaginaNotasJefe() {
                       type="button"
                       onClick={() => {
                         const h = new Date();
+                        const isoH = formatearFechaIso(h);
                         setMesCalendario({
                           anio: h.getFullYear(),
                           mesIdx0: h.getMonth(),
                         });
-                        setFechaCalendarioActiva(hoyIso);
+                        setFechaCalendarioActiva(isoH);
                       }}
                       className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-[11px] font-medium text-stone-700 cursor-pointer"
                     >
@@ -1321,7 +1368,7 @@ export default function PaginaNotasJefe() {
                     }
                     const itemsDia = notasPorFecha.get(c.iso) || [];
                     const esSeleccionado = fechaCalendarioActiva === c.iso;
-                    const esHoy = c.iso === hoyIso;
+                    const esHoy = hoyIso && c.iso === hoyIso;
                     return (
                       <button
                         key={c.iso}
@@ -1358,13 +1405,15 @@ export default function PaginaNotasJefe() {
                 <div className="pt-3 border-t border-stone-100 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-stone-800">
-                      Agenda del {fechaCalendarioActiva} (
+                      Agenda del {fechaCalendarioActiva || "—"} (
                       {notasDiaSeleccionadoCalendario.length})
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setFechaAgenda(fechaCalendarioActiva);
+                        if (fechaCalendarioActiva) {
+                          setFechaAgenda(fechaCalendarioActiva);
+                        }
                         setModoVista("lista");
                       }}
                       className="text-[11px] font-medium text-indigo-700 hover:underline cursor-pointer"
@@ -1387,7 +1436,7 @@ export default function PaginaNotasJefe() {
                             <strong>{n.horaAgenda}</strong> · {n.titulo}
                           </span>
                           <span className="text-[11px] text-stone-500">
-                            {n.obraVinculada !== "Sin obra vinculada"
+                            {n.obraVinculada !== OPCION_SIN_OBRA
                               ? n.obraVinculada
                               : n.autorNombre}
                           </span>
@@ -1490,23 +1539,27 @@ export default function PaginaNotasJefe() {
                                   <span>De: {nota.autorNombre}</span>
                                 </div>
 
-                                {(nota.obraVinculada !== "Sin obra vinculada" ||
-                                  nota.vehiculoVinculado !== "Sin vehículo" ||
-                                  nota.operarioVinculado !== "Sin asignar") && (
+                                {(nota.obraVinculada !== OPCION_SIN_OBRA ||
+                                  nota.vehiculoVinculado !==
+                                    OPCION_SIN_VEHICULO ||
+                                  nota.operarioVinculado !==
+                                    OPCION_SIN_OPERARIO) && (
                                   <div className="flex items-center gap-2 flex-wrap text-[11px]">
-                                    {nota.obraVinculada !== "Sin obra vinculada" && (
+                                    {nota.obraVinculada !== OPCION_SIN_OBRA && (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700">
                                         <Building2 className="w-3 h-3 text-stone-400" />
                                         {nota.obraVinculada}
                                       </span>
                                     )}
-                                    {nota.vehiculoVinculado !== "Sin vehículo" && (
+                                    {nota.vehiculoVinculado !==
+                                      OPCION_SIN_VEHICULO && (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700">
                                         <Truck className="w-3 h-3 text-stone-400" />
                                         {nota.vehiculoVinculado}
                                       </span>
                                     )}
-                                    {nota.operarioVinculado !== "Sin asignar" && (
+                                    {nota.operarioVinculado !==
+                                      OPCION_SIN_OPERARIO && (
                                       <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600">
                                         {nota.operarioVinculado}
                                       </span>
@@ -1578,20 +1631,24 @@ export default function PaginaNotasJefe() {
                                 {nota.avisosEnviados &&
                                   nota.avisosEnviados.length > 0 && (
                                     <div className="pt-1 space-y-1">
-                                      {nota.avisosEnviados.slice(0, 2).map((av) => (
-                                        <div
-                                          key={av.id}
-                                          className="text-[11px] bg-amber-50/90 text-amber-950 border border-amber-200/70 rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2"
-                                        >
-                                          <span>
-                                            <strong>Aviso ({av.enviadoA}):</strong>{" "}
-                                            {av.mensaje}
-                                          </span>
-                                          <span className="text-[10px] text-amber-800 shrink-0">
-                                            {av.enviadoEn}
-                                          </span>
-                                        </div>
-                                      ))}
+                                      {nota.avisosEnviados
+                                        .slice(0, 2)
+                                        .map((av) => (
+                                          <div
+                                            key={av.id}
+                                            className="text-[11px] bg-amber-50/90 text-amber-950 border border-amber-200/70 rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2"
+                                          >
+                                            <span>
+                                              <strong>
+                                                Aviso ({av.enviadoA}):
+                                              </strong>{" "}
+                                              {av.mensaje}
+                                            </span>
+                                            <span className="text-[10px] text-amber-800 shrink-0">
+                                              {av.enviadoEn}
+                                            </span>
+                                          </div>
+                                        ))}
                                     </div>
                                   )}
                               </div>
@@ -1623,7 +1680,9 @@ export default function PaginaNotasJefe() {
 
                           {esPropia && nota.visibilidad !== "privada" && (
                             <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                              <span className="text-stone-400">Mandar aviso:</span>
+                              <span className="text-stone-400">
+                                Mandar aviso:
+                              </span>
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <button
                                   type="button"

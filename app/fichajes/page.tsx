@@ -224,7 +224,7 @@ export default function FichajesPage() {
         nombrePerfil ||
         nombreMeta ||
         (codigoPerfil || codigoMeta ? `${codigoPerfil || codigoMeta}` : "") ||
-        (emailUser ? emailUser.split("@")[0] : "Operario");
+        (emailUser ? emailUser.split("@")[0] : "");
 
       infoUsuario = {
         id: user.id,
@@ -331,7 +331,7 @@ export default function FichajesPage() {
       nombreOperario.trim() ||
       usuarioSesion?.nombre ||
       usuarioSesion?.email ||
-      "Operario";
+      "";
 
     const payloadConUsuario: Record<string, unknown> = {
       operario: operarioTexto,

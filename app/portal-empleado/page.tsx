@@ -55,17 +55,14 @@ interface AlbaranSubido {
   fechaSubida: string;
 }
 
+interface EmpleadoOpcion {
+  id: string;
+  etiqueta: string;
+  email: string;
+}
+
 const FECHA_BASE_ISO = "2026-12-23";
 const FECHA_BASE_CORTA = "23/12/2026";
-
-const EMPLEADOS_PORTAL = [
-  "Fran (OP.01)",
-  "Joan D. Orell Moreno (OP.02)",
-  "Juan Fernandez (OP.03)",
-  "Tomeu Ponce (OP.04)",
-  "Toni Ramis (OP.06)",
-  "Pedro Chofer (OP.13)",
-];
 
 const OBRAS_ALBARAN = [
   "Excavación y Rebaje Solar Son Vida",
@@ -120,9 +117,9 @@ function formatearFechaIso(date: Date): string {
 }
 
 export default function PaginaSeccion() {
-  const [empleadoActivo, setEmpleadoActivo] = useState<string>(
-    EMPLEADOS_PORTAL[0]
-  );
+  const [empleadosDisponibles, setEmpleadosDisponibles] = useState<EmpleadoOpcion[]>([]);
+  const [empleadoActivo, setEmpleadoActivo] = useState<string>("");
+  const [esOperario, setEsOperario] = useState<boolean>(true);
   const [hoyIso, setHoyIso] = useState<string>(FECHA_BASE_ISO);
   const [fechaCortaHoy, setFechaCortaHoy] = useState<string>(FECHA_BASE_CORTA);
 
@@ -131,7 +128,6 @@ export default function PaginaSeccion() {
   >("ninguno");
   const [avisoSeccion, setAvisoSeccion] = useState<string | null>(null);
 
-  // Estado vacaciones
   const [vacaciones, setVacaciones] = useState<SolicitudVacacion[]>([]);
   const [tipoVacacion, setTipoVacacion] =
     useState<SolicitudVacacion["tipo"]>("Vacaciones");
@@ -139,7 +135,6 @@ export default function PaginaSeccion() {
   const [fechaFin, setFechaFin] = useState<string>(FECHA_BASE_ISO);
   const [motivoVacacion, setMotivoVacacion] = useState<string>("");
 
-  // Estado albaranes (sin importes ni facturación)
   const [albaranes, setAlbaranes] = useState<AlbaranSubido[]>([]);
   const [referenciaAlbaran, setReferenciaAlbaran] = useState<string>("");
   const [obraAlbaran, setObraAlbaran] = useState<string>(OBRAS_ALBARAN[0]);
@@ -170,18 +165,53 @@ export default function PaginaSeccion() {
 
     async function cargarDatosPortal() {
       if (supabase) {
-        const { data } = await supabase.auth.getSession();
-        const emailOrName = String(
-          data.session?.user?.user_metadata?.full_name ||
-            data.session?.user?.email ||
-            ""
-        ).toLowerCase();
-        if (activo && emailOrName) {
-          const coincidente = EMPLEADOS_PORTAL.find((emp) =>
-            emailOrName.includes(emp.split(" ")[0].toLowerCase())
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+        const userId = user?.id || "";
+        const userEmail = (user?.email || "").toLowerCase();
+
+        let rolActual = "operario";
+        if (userId) {
+          const { data: perfil } = await supabase
+            .from("profiles")
+            .select("rol")
+            .eq("id", userId)
+            .maybeSingle();
+          if (perfil?.rol) {
+            rolActual = String(perfil.rol).toLowerCase();
+          }
+        }
+
+        const soloSuyo = rolActual === "operario";
+        if (activo) {
+          setEsOperario(soloSuyo);
+        }
+
+        const { data: operariosRows } = await supabase
+          .from("operarios")
+          .select("id, nombre, apellidos, email")
+          .order("nombre", { ascending: true });
+
+        if (activo && Array.isArray(operariosRows)) {
+          const opciones: EmpleadoOpcion[] = operariosRows.map((op) => {
+            const nombreCompleto = `${op.nombre || ""} ${op.apellidos || ""}`.trim();
+            return {
+              id: String(op.id),
+              etiqueta: nombreCompleto || String(op.email || ""),
+              email: String(op.email || "").toLowerCase(),
+            };
+          });
+
+          const propia = opciones.find(
+            (op) => op.id === userId || (userEmail && op.email === userEmail)
           );
-          if (coincidente) {
-            setEmpleadoActivo(coincidente);
+
+          if (soloSuyo && propia) {
+            setEmpleadosDisponibles([propia]);
+            setEmpleadoActivo(propia.etiqueta);
+          } else {
+            setEmpleadosDisponibles(opciones);
+            setEmpleadoActivo(propia?.etiqueta || opciones[0]?.etiqueta || "");
           }
         }
       }
@@ -337,7 +367,6 @@ export default function PaginaSeccion() {
       <div
         className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
       >
-        {/* Barra superior de empleado activo y resumen rápido */}
         <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900">
@@ -348,18 +377,24 @@ export default function PaginaSeccion() {
                 Empleado activo · {fechaCortaHoy}
               </p>
               <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                <select
-                  value={empleadoActivo}
-                  onChange={(e) => setEmpleadoActivo(e.target.value)}
-                  aria-label="Seleccionar empleado"
-                  className="px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                >
-                  {EMPLEADOS_PORTAL.map((emp) => (
-                    <option key={emp} value={emp}>
-                      {emp}
-                    </option>
-                  ))}
-                </select>
+                {esOperario ? (
+                  <span className="px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs font-semibold text-stone-900">
+                    {empleadoActivo || "Cargando ficha..."}
+                  </span>
+                ) : (
+                  <select
+                    value={empleadoActivo}
+                    onChange={(e) => setEmpleadoActivo(e.target.value)}
+                    aria-label="Seleccionar empleado"
+                    className="px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  >
+                    {empleadosDisponibles.map((emp) => (
+                      <option key={emp.id} value={emp.etiqueta}>
+                        {emp.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <Link
                   href="/notas-jefe"
                   className="text-[11px] font-medium text-stone-600 hover:text-stone-900 px-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80"
@@ -392,7 +427,6 @@ export default function PaginaSeccion() {
           </div>
         </div>
 
-        {/* Accesos rápidos a módulos operativos */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {ACCESOS_EMPLEADO.map((item) => {
             const Icono = item.icono;
@@ -431,7 +465,6 @@ export default function PaginaSeccion() {
           })}
         </div>
 
-        {/* Tarjetas de Vacaciones y Subida de Albaranes */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
@@ -498,7 +531,6 @@ export default function PaginaSeccion() {
           </div>
         </div>
 
-        {/* Panel interactivo de Vacaciones */}
         {panelAbierto === "vacaciones" && (
           <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -623,7 +655,6 @@ export default function PaginaSeccion() {
           </div>
         )}
 
-        {/* Panel interactivo de Subida de Albaranes */}
         {panelAbierto === "albaranes" && (
           <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">

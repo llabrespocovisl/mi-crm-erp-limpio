@@ -158,14 +158,6 @@ interface FilaCalculada extends FilaViabilidad {
   diagnostico: string;
 }
 
-const CODIGOS_OBRA = [
-  "COD.46", "COD.37", "COD.32", "COD.34", "COD.38", "COD.41", "COD.48", "COD.44",
-  "COD.47", "COD.35", "COD.36", "COD.23", "COD.18", "COD.19", "COD.20", "COD.21",
-  "COD.22", "COD.24", "COD.25", "COD.26", "COD.27", "COD.28", "COD.29", "COD.30",
-  "COD.31", "COD.33", "COD.39", "COD.40", "COD.42", "COD.43", "COD.45", "COD.49",
-  "COD.50", "COD.51", "COD.52", "COD.53",
-];
-
 function parsearNumero(valor: number | string | null | undefined): number {
   if (valor === null || valor === undefined || valor === "") return 0;
   if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
@@ -194,39 +186,8 @@ function esCamion(texto: string): boolean {
   );
 }
 
-function crearObrasBase(): FilaViabilidad[] {
-  return CODIGOS_OBRA.map((cod, i) => ({
-    id: `obra-base-${i}-${cod}`,
-    categoria: "OBRAS",
-    fecha: "2026-12-01",
-    codigo: cod,
-    titulo: cod,
-    subtitulo: "Sin cliente",
-    numAlbaranes: 0,
-    totalHoras: 0,
-    litrosGasoil: 0,
-    prodTrailers: 0,
-    prod3Ejes: 0,
-    prodMixtaJcb: 0,
-    prodBobcat: 0,
-    prodMultilift: 0,
-    prodMini: 0,
-    prodTakeuchi: 0,
-    prodGondola: 0,
-    prodOperarios: 0,
-    otraProduccion: 0,
-    costeHoras: 0,
-    gastoGasoil: 0,
-    gastoGasoilB: 0,
-    otrosGastos: 0,
-    facturacionFinal: 0,
-    facturacionFacturas: 0,
-    facturacionSimulada: 0,
-  }));
-}
-
 function normalizarObraDb(raw: ViabilidadDbRaw, index: number): FilaViabilidad {
-  const cod = String(raw.cod_obra ?? raw.codObra ?? `COD.${index + 1}`).trim();
+  const cod = String(raw.cod_obra ?? raw.codObra ?? `OBR-${index + 1}`).trim();
   const obra = String(raw.obra ?? raw.nombre_obra ?? "").trim();
   const ingreso = parsearNumero(
     raw.facturacion_final ?? raw.facturacionFinal ?? raw.presupuesto ?? raw.ingreso
@@ -238,7 +199,7 @@ function normalizarObraDb(raw: ViabilidadDbRaw, index: number): FilaViabilidad {
   return {
     id: String(raw.id ?? `db-${index}-${cod}`),
     categoria: "OBRAS",
-    fecha: String(raw.fecha ?? "2026-12-01").slice(0, 10),
+    fecha: String(raw.fecha ?? "").slice(0, 10),
     codigo: cod,
     titulo: obra ? `${cod} · ${obra}` : cod,
     subtitulo: String(raw.cliente ?? "").trim() || "Sin cliente",
@@ -288,7 +249,7 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
     r: VistaViabilidadRow,
     idx: number
   ) => {
-    const fechaRow = String(r.fecha ?? "2026-12-01").slice(0, 10);
+    const fechaRow = String(r.fecha ?? "").slice(0, 10);
     const horas = parsearNumero(r.horas);
     const valoracion = parsearNumero(r.valoracion_horas);
     const costeMo = parsearNumero(r.coste_mano_obra) || horas * 30;
@@ -333,7 +294,9 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
       actual.gastoGasoil += costeGas;
       actual.facturacionFinal += valoracion;
       actual.facturacionSimulada += valoracion;
-      if (fechaRow > actual.fecha) actual.fecha = fechaRow;
+      if (fechaRow && (!actual.fecha || fechaRow > actual.fecha)) {
+        actual.fecha = fechaRow;
+      }
     }
   };
 
@@ -353,7 +316,9 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
       mapObras,
       claveObra,
       "OBRAS",
-      esSinObra ? "SIN-OBRA" : nombreObra.split("·")[0].trim() || `OBR-${idx + 1}`,
+      esSinObra
+        ? "SIN-OBRA"
+        : nombreObra.split("·")[0].trim() || `OBR-${idx + 1}`,
       nombreObra,
       cliente,
       r,
@@ -569,7 +534,6 @@ function EsquemaRentabilidad({
         </div>
       </div>
 
-      {/* Diagnóstico inteligente */}
       <div className="bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-2 text-[#292524]">
           <Sparkles className="w-3.5 h-3.5 text-[#8C6D1F] shrink-0" />
@@ -588,7 +552,6 @@ function EsquemaRentabilidad({
         )}
       </div>
 
-      {/* Barras visuales limpias */}
       <div className="space-y-2">
         <div className="flex flex-wrap justify-between gap-2 text-[11px] font-semibold">
           <span className="text-sky-900">
@@ -621,7 +584,6 @@ function EsquemaRentabilidad({
         </div>
       </div>
 
-      {/* 3 columnas amplias y legibles */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2">
           <p className="text-[10px] font-bold uppercase text-[#6E6242]">
@@ -724,9 +686,7 @@ function EsquemaRentabilidad({
               type="number"
               step="0.01"
               value={fila.facturacionSimulada}
-              onChange={(e) =>
-                onSimular(fila.id, parseFloat(e.target.value))
-              }
+              onChange={(e) => onSimular(fila.id, parseFloat(e.target.value))}
               className="mt-1 w-full px-2.5 py-1.5 text-right text-xs bg-white border border-stone-200 rounded-lg text-[#292524]"
             />
           </label>
@@ -742,7 +702,7 @@ export default function ViabilidadPage() {
   const [datosPorCategoria, setDatosPorCategoria] = useState<
     Record<CategoriaRentabilidad, FilaViabilidad[]>
   >(() => ({
-    OBRAS: crearObrasBase(),
+    OBRAS: [],
     CAMIONES: [],
     MAQUINAS: [],
     OPERARIOS: [],
@@ -756,8 +716,8 @@ export default function ViabilidadPage() {
   } | null>(null);
 
   const [busqueda, setBusqueda] = useState("");
-  const [fechaDesde, setFechaDesde] = useState("2026-01-01");
-  const [fechaHasta, setFechaHasta] = useState("2026-12-31");
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
   const [filtroMargen, setFiltroMargen] = useState<FiltroMargen>("TODOS");
   const [vista, setVista] = useState<"tabla" | "resumen">("resumen");
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
@@ -769,7 +729,7 @@ export default function ViabilidadPage() {
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  const [fechaForm, setFechaForm] = useState("2026-12-13");
+  const [fechaForm, setFechaForm] = useState("");
   const [codigoForm, setCodigoForm] = useState("");
   const [obraForm, setObraForm] = useState("");
   const [clienteForm, setClienteForm] = useState("");
@@ -835,17 +795,8 @@ export default function ViabilidadPage() {
           ? (dbData as ViabilidadDbRaw[]).map(normalizarObraDb)
           : [];
 
-      const existentes = new Set(
-        [...gruposVista.obras, ...obrasDb].map((f) =>
-          f.titulo.toLowerCase()
-        )
-      );
-      const complementarias = crearObrasBase().filter(
-        (b) => !existentes.has(b.titulo.toLowerCase())
-      );
-
       const todasObras = aplicarFacturasAObras(
-        [...gruposVista.obras, ...obrasDb, ...complementarias],
+        [...gruposVista.obras, ...obrasDb],
         Array.isArray(facturasData) ? (facturasData as FacturaRowRaw[]) : []
       );
 
@@ -894,7 +845,7 @@ export default function ViabilidadPage() {
 
   const abrirNuevo = () => {
     setEditandoId(null);
-    setCodigoForm(`COD.${filasActuales.length + 1}`);
+    setCodigoForm(`OBR-${filasActuales.length + 1}`);
     setObraForm("");
     setClienteForm("");
     setTotalHorasForm("0");
@@ -910,7 +861,7 @@ export default function ViabilidadPage() {
 
   const abrirEditar = (fila: FilaViabilidad) => {
     setEditandoId(fila.id);
-    setFechaForm(fila.fecha || "2026-12-13");
+    setFechaForm(fila.fecha || fechaDesde || "");
     setCodigoForm(fila.codigo);
     setObraForm(fila.titulo);
     setClienteForm(fila.subtitulo);
@@ -933,7 +884,7 @@ export default function ViabilidadPage() {
 
   const guardarRegistro = async (e: React.FormEvent) => {
     e.preventDefault();
-    const codigoLimpio = codigoForm.trim() || `COD.${filasActuales.length + 1}`;
+    const codigoLimpio = codigoForm.trim() || `OBR-${filasActuales.length + 1}`;
     setGuardando(true);
     setAvisoAccion(null);
 
@@ -944,7 +895,7 @@ export default function ViabilidadPage() {
     const nuevaFila: FilaViabilidad = {
       id: editandoId || `manual-${Date.now()}`,
       categoria: categoriaActiva,
-      fecha: fechaForm || "2026-12-13",
+      fecha: fechaForm || "",
       codigo: codigoLimpio,
       titulo: obraForm.trim() || codigoLimpio,
       subtitulo: clienteForm.trim() || "Sin cliente",
@@ -972,7 +923,7 @@ export default function ViabilidadPage() {
 
     if (supabase && categoriaActiva === "OBRAS") {
       const payloadDb = {
-        fecha: nuevaFila.fecha,
+        fecha: nuevaFila.fecha || null,
         cod_obra: nuevaFila.codigo,
         obra: nuevaFila.titulo,
         cliente: nuevaFila.subtitulo,
@@ -988,7 +939,6 @@ export default function ViabilidadPage() {
 
       const esIdSupabase =
         Boolean(editandoId) &&
-        !editandoId!.startsWith("obra-base-") &&
         !editandoId!.startsWith("manual-") &&
         !editandoId!.startsWith("obras-");
 
@@ -1061,7 +1011,6 @@ export default function ViabilidadPage() {
 
     const esIdSupabase =
       categoriaActiva === "OBRAS" &&
-      !fila.id.startsWith("obra-base-") &&
       !fila.id.startsWith("manual-") &&
       !fila.id.startsWith("obras-");
 
@@ -1273,8 +1222,8 @@ export default function ViabilidadPage() {
 
   const limpiarFiltros = () => {
     setBusqueda("");
-    setFechaDesde("2026-01-01");
-    setFechaHasta("2026-12-31");
+    setFechaDesde("");
+    setFechaHasta("");
     setFiltroMargen("TODOS");
   };
 
@@ -1296,7 +1245,6 @@ export default function ViabilidadPage() {
       soloOperarioPermitido={false}
     >
       <div className="space-y-4">
-        {/* Pestañas de separación */}
         <div className="flex flex-wrap items-center gap-2">
           {pestanas.map((p) => {
             const Icono = p.icon;
@@ -1325,7 +1273,6 @@ export default function ViabilidadPage() {
           })}
         </div>
 
-        {/* Totales generales sumados */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-stone-200 rounded-xl p-3.5">
             <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
@@ -1371,7 +1318,6 @@ export default function ViabilidadPage() {
           </div>
         </div>
 
-        {/* Barra de filtros y modo de vista */}
         <div className="bg-white/95 border border-stone-200 rounded-xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <span className="text-xs text-[#6E6242]">
@@ -1512,7 +1458,6 @@ export default function ViabilidadPage() {
           </div>
         )}
 
-        {/* Esquema al clicar un elemento */}
         {filaSeleccionada && (
           <EsquemaRentabilidad
             fila={filaSeleccionada}
@@ -1542,9 +1487,7 @@ export default function ViabilidadPage() {
               return (
                 <div
                   key={f.id}
-                  onClick={() =>
-                    setSeleccionadaId(activa ? null : f.id)
-                  }
+                  onClick={() => setSeleccionadaId(activa ? null : f.id)}
                   className={`bg-white border rounded-xl p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
                     activa
                       ? "border-[#E5E3DC] ring-1 ring-[#DEC97B] bg-white"
@@ -1681,9 +1624,7 @@ export default function ViabilidadPage() {
                     <tr
                       key={f.id}
                       onClick={() =>
-                        setSeleccionadaId(
-                          seleccionadaId === f.id ? null : f.id
-                        )
+                        setSeleccionadaId(seleccionadaId === f.id ? null : f.id)
                       }
                       className={`hover:bg-stone-50/70 whitespace-nowrap cursor-pointer ${
                         seleccionadaId === f.id ? "bg-[#FFFBEB]" : ""
@@ -1843,7 +1784,6 @@ export default function ViabilidadPage() {
         )}
       </div>
 
-      {/* Modal de detalle amplio */}
       {modalDetalleFila && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-4xl my-auto">
@@ -1857,7 +1797,6 @@ export default function ViabilidadPage() {
         </div>
       )}
 
-      {/* Modal crear/editar obra */}
       {modalAbierto && (
         <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
           <div className="bg-white border border-stone-200 rounded-xl w-full max-w-lg p-6 shadow-xs space-y-4">
@@ -2052,6 +1991,3 @@ export default function ViabilidadPage() {
     </ModuloShell>
   );
 }
-
-
-
