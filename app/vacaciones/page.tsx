@@ -973,8 +973,8 @@ export default function VacacionesPage() {
                           </strong>
                         </div>
                         <div>
-                          <span className="text-stone-400 block">
-                            Saldo {emp.nombre.split(" ")[0].toLowerCase()}
+                          <span className="text-stone-400 block truncate">
+                            {esOperario ? "Saldo disponible" : `Saldo ${emp.nombre.split(" ")[0].toLowerCase()}`}
                           </span>
                           <strong className="text-indigo-700 font-semibold">
                             {emp.fechaIngreso
@@ -986,6 +986,7 @@ export default function VacacionesPage() {
                     </div>
 
                     <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-[11px]">
+{!esOperario && (
                       <button
                         type="button"
                         onClick={() => {
@@ -996,6 +997,7 @@ export default function VacacionesPage() {
                       >
                         Ver ficha
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => abrirModalRegistro(emp.nombre)}

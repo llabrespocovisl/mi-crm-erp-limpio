@@ -357,6 +357,7 @@ export default function InformesDiariosPage() {
   );
 
   const [rolActual, setRolActual] = useState<RolActual>("direccion");
+  const [rolSesionOperario, setRolSesionOperario] = useState<boolean>(false);
   const [verPrecios, setVerPrecios] = useState<boolean>(true);
   const [informes, setInformes] = useState<InformeDiario[]>([]);
 
@@ -494,6 +495,24 @@ export default function InformesDiariosPage() {
     let activo = true;
     async function cargarCatalogosYInformes() {
       if (!supabase) return;
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      if (user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("rol")
+          .eq("id", user.id)
+          .single();
+        const rolBD = String(profile?.rol || "").trim().toLowerCase();
+        if (rolBD === "operario" || rolBD === "empleado") {
+          setRolSesionOperario(true);
+          setRolActual("operario");
+          setVerPrecios(false);
+        } else {
+          setRolSesionOperario(false);
+        }
+      }
 
       const hoyStr = new Date().toISOString().slice(0, 10);
 
@@ -1590,7 +1609,7 @@ export default function InformesDiariosPage() {
                     </span>
                   </span>
 
-                  {rolActual === "direccion" && (
+                  {!rolSesionOperario && rolActual === "direccion" && (
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {(["pendiente", "revisado", "facturado"] as EstadoInforme[]).map(
                         (st) => (
@@ -2162,7 +2181,7 @@ export default function InformesDiariosPage() {
                 </div>
               </div>
 
-              {rolActual === "direccion" && (
+              {!rolSesionOperario && rolActual === "direccion" && (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   <div className="lg:col-span-7 bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
                     <div className="flex items-center gap-2">
@@ -2985,7 +3004,7 @@ export default function InformesDiariosPage() {
                     <span>Con martillo</span>
                   </label>
 
-                  {rolActual !== "operario" && (
+                  {!rolSesionOperario && rolActual !== "operario" && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
                     <div className="space-y-1">
                       <label className="font-medium text-stone-500">

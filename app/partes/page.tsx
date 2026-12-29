@@ -236,7 +236,7 @@ export default function PartesPage() {
   const inputFotoRef = useRef<HTMLInputElement | null>(null);
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
   const esOperario = rolActual === "operario";
-  useEffect(() => { if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail); }, [esOperario, usuarioEmail]);
+  useEffect(() => { if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail); if (esOperario && vista !== "diario") setVista("diario"); }, [esOperario, usuarioEmail, vista]);
 
   const cargarPartes = useCallback(async () => {
     setCargando(true);
@@ -687,6 +687,7 @@ export default function PartesPage() {
               >
                 Partes diarios
               </button>
+{!esOperario && (
               <button
                 type="button"
                 onClick={() => setVista("mensual")}
@@ -699,6 +700,7 @@ export default function PartesPage() {
                 <Users className="w-3.5 h-3.5" />
                 <span>Resumen por persona</span>
               </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
