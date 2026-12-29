@@ -200,6 +200,14 @@ function parseNum(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function normalizarTexto(v: string): string {
+  return v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 function exportarCsv(nombreArchivo: string, filas: string[][]) {
   const csv = filas
     .map((r) =>
@@ -358,6 +366,7 @@ export default function InformesDiariosPage() {
 
   const [rolActual, setRolActual] = useState<RolActual>("direccion");
   const [rolSesionOperario, setRolSesionOperario] = useState<boolean>(false);
+  const [operarioSesionNombre, setOperarioSesionNombre] = useState<string>("");
   const [verPrecios, setVerPrecios] = useState<boolean>(true);
   const [informes, setInformes] = useState<InformeDiario[]>([]);
 
@@ -498,20 +507,41 @@ export default function InformesDiariosPage() {
 
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData.session?.user;
+      let esOperarioSesion = false;
+      let pistasUsuario: string[] = [];
+
       if (user) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("rol")
+          .select("*")
           .eq("id", user.id)
           .single();
-        const rolBD = String(profile?.rol || "").trim().toLowerCase();
+        const p = (profile ?? {}) as Record<string, unknown>;
+        const rolBD = String(p.rol ?? "").trim().toLowerCase();
         if (rolBD === "operario" || rolBD === "empleado") {
+          esOperarioSesion = true;
           setRolSesionOperario(true);
           setRolActual("operario");
           setVerPrecios(false);
         } else {
           setRolSesionOperario(false);
         }
+
+        const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+        pistasUsuario = [
+          p.nombre,
+          p.apellidos,
+          p.nombre_completo,
+          p.operario,
+          p.email,
+          meta.nombre,
+          meta.full_name,
+          meta.name,
+          user.email,
+          user.email ? user.email.split("@")[0] : "",
+        ]
+          .map((x) => String(x ?? "").trim())
+          .filter(Boolean);
       }
 
       const hoyStr = new Date().toISOString().slice(0, 10);
@@ -519,7 +549,7 @@ export default function InformesDiariosPage() {
       const [obrasRes, operariosRes, vehiculosRes, informesRes] =
         await Promise.allSettled([
           supabase.from("obras").select("nombre, codigo, cliente"),
-          supabase.from("operarios").select("nombre, apellidos, codigo"),
+          supabase.from("operarios").select("*"),
           supabase.from("vehiculos").select("matricula, nombre, tipo"),
           supabase
             .from("informes_diarios")
@@ -545,20 +575,67 @@ export default function InformesDiariosPage() {
       }
 
       if (operariosRes.status === "fulfilled" && !operariosRes.value.error) {
-        const ops = (operariosRes.value.data ?? [])
+        const filasOps = operariosRes.value.data ?? [];
+        let etiquetaCoincidente = "";
+
+        const ops = filasOps
           .map((row: Record<string, unknown>) => {
+            const nombreSolo = String(row.nombre ?? "").trim();
             const nombreCompleto = [row.nombre, row.apellidos]
               .map((p) => String(p ?? "").trim())
               .filter(Boolean)
               .join(" ");
             const cod = String(row.codigo ?? "").trim();
             if (!nombreCompleto) return "";
-            return cod ? `${nombreCompleto} (${cod})` : nombreCompleto;
+            const etiqueta = cod ? `${nombreCompleto} (${cod})` : nombreCompleto;
+
+            const userIdOp = String(row.user_id ?? row.auth_user_id ?? "").trim();
+            const emailOp = String(row.email ?? row.correo ?? "").trim();
+            const camposOp = [
+              nombreSolo,
+              nombreCompleto,
+              etiqueta,
+              emailOp,
+              emailOp ? emailOp.split("@")[0] : "",
+            ]
+              .map(normalizarTexto)
+              .filter(Boolean);
+
+            const coincideId = Boolean(user && userIdOp && userIdOp === user.id);
+            const coincidePista = pistasUsuario.some((pista) => {
+              const pNorm = normalizarTexto(pista);
+              if (!pNorm) return false;
+              return camposOp.some(
+                (cNorm) =>
+                  cNorm === pNorm ||
+                  cNorm.startsWith(`${pNorm} `) ||
+                  cNorm.includes(` ${pNorm} `) ||
+                  cNorm.split("@")[0] === pNorm.split("@")[0]
+              );
+            });
+
+            if (!etiquetaCoincidente && (coincideId || coincidePista)) {
+              etiquetaCoincidente = etiqueta;
+            }
+
+            return etiqueta;
           })
           .filter(Boolean);
-        const unicosOps = Array.from(new Set(ops));
+
+        if (!etiquetaCoincidente && esOperarioSesion && pistasUsuario.length > 0) {
+          const pistaNombre = pistasUsuario.find((p) => !p.includes("@")) || pistasUsuario[0];
+          etiquetaCoincidente = pistaNombre;
+        }
+
+        const unicosOps = Array.from(
+          new Set(etiquetaCoincidente ? [etiquetaCoincidente, ...ops] : ops)
+        );
         setOperariosDisponibles(unicosOps);
-        if (unicosOps.length > 0) {
+
+        if (esOperarioSesion && etiquetaCoincidente) {
+          setOperarioSesionNombre(etiquetaCoincidente);
+          setOperarioForm(etiquetaCoincidente);
+        } else if (unicosOps.length > 0) {
           setOperarioForm((prev) => prev || unicosOps[0]);
         }
       }
@@ -666,7 +743,10 @@ export default function InformesDiariosPage() {
     if (rolActual === "operario") {
       setOrigenForm("digital_app");
     }
-  }, [rolActual]);
+    if (rolSesionOperario && operarioSesionNombre) {
+      setOperarioForm(operarioSesionNombre);
+    }
+  }, [rolActual, rolSesionOperario, operarioSesionNombre]);
 
   useEffect(() => {
     if (informeSeleccionado) {
@@ -1042,6 +1122,11 @@ export default function InformesDiariosPage() {
     const origenEfectivo: OrigenInforme =
       rolActual === "operario" ? "digital_app" : origenForm;
 
+    const operarioAsignado =
+      rolSesionOperario && operarioSesionNombre
+        ? operarioSesionNombre
+        : operarioForm;
+
     const numeroManualLimpio = numBlocManualForm.trim();
     const numeroAsignado =
       origenEfectivo === "digital_app"
@@ -1074,7 +1159,7 @@ export default function InformesDiariosPage() {
       creadoEn: ahora.toISOString(),
       obra: obraLimpia,
       cliente: clienteForm,
-      operario: operarioForm,
+      operario: operarioAsignado,
       vehiculo: vehiculoForm,
       lineas: lineasForm,
       fecha: fechaForm || hoyIso,
@@ -2931,7 +3016,7 @@ export default function InformesDiariosPage() {
                         <input
                           type="text"
                           disabled
-                          value={operarioForm || "Operario"}
+                          value={operarioSesionNombre || operarioForm || "Operario"}
                           className="w-full px-3 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
                         />
                       ) : (
