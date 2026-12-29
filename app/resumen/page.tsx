@@ -335,7 +335,7 @@ export default function ResumenPage() {
       supabase.from("obras").select("*").limit(20),
       supabase.from("vehiculos").select("*").limit(50),
       supabase.from("clientes").select("id").limit(100),
-      supabase.from("facturacion").select("*").limit(100),
+      supabase.from("facturas").select("*").limit(100),
       supabase.from("gastos").select("*").limit(100),
       supabase.from("fichajes").select("*").limit(100),
       supabase.from("partes").select("*").limit(100),
