@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Euro,
   Plus,
@@ -29,13 +29,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 export type EstadoGasto = "PENDIENTE" | "PARCIAL" | "PAGADA" | "APLAZADA";
 
@@ -687,17 +680,6 @@ export default function GastosPage() {
 
     const extras = leerExtrasLocales();
 
-    if (!supabase) {
-      const listaLocal = Object.entries(extras).map(([id, item]) => ({
-        id,
-        ...item,
-      })) as Gasto[];
-      setGastos(listaLocal);
-      sincronizarControlFinanciero(listaLocal, saldoGuardado);
-      setCargando(false);
-      return;
-    }
-
     const { data, error } = await supabase
       .from("gastos")
       .select("*")
@@ -852,21 +834,19 @@ export default function GastosPage() {
     file: File
   ): Promise<{ nombre: string; url: string | null }> {
     const nombreLimpio = file.name;
-    if (supabase) {
-      const ext = nombreLimpio.split(".").pop() || "pdf";
-      const ruta = `facturas/${Date.now()}_${Math.random()
-        .toString(36)
-        .slice(2, 8)}.${ext}`;
-      const { error } = await supabase.storage
-        .from("facturas")
-        .upload(ruta, file, { upsert: false });
+    const ext = nombreLimpio.split(".").pop() || "pdf";
+    const ruta = `facturas/${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage
+      .from("facturas")
+      .upload(ruta, file, { upsert: false });
 
-      if (!error) {
-        const { data: pub } = supabase.storage
-          .from("facturas")
-          .getPublicUrl(ruta);
-        return { nombre: nombreLimpio, url: pub?.publicUrl || null };
-      }
+    if (!error) {
+      const { data: pub } = supabase.storage
+        .from("facturas")
+        .getPublicUrl(ruta);
+      return { nombre: nombreLimpio, url: pub?.publicUrl || null };
     }
 
     if (file.size <= 1_500_000) {
@@ -936,16 +916,14 @@ export default function GastosPage() {
           ? crypto.randomUUID()
           : `gasto-${Date.now()}`;
 
-      if (supabase) {
-        const { data, error } = await supabase
-          .from("gastos")
-          .insert(payloadBasico)
-          .select("*")
-          .single();
+      const { data, error } = await supabase
+        .from("gastos")
+        .insert(payloadBasico)
+        .select("*")
+        .single();
 
-        if (!error && data?.id) {
-          idFinal = String(data.id);
-        }
+      if (!error && data?.id) {
+        idFinal = String(data.id);
       }
 
       const mapaExtras = leerExtrasLocales();

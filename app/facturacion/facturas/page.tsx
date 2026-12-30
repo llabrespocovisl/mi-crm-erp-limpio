@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import ModuloShell from "../../components/ModuloShell";
+import { supabase } from "../../../lib/supabaseClient";
 import {
   FileSpreadsheet,
   Plus,
@@ -122,13 +122,6 @@ interface MenuAnclado {
   left: number;
   abrirArriba: boolean;
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 const STORAGE_FACTURAS_KEY = "llabres_facturas_locales_v2";
 const IBAN_LLABRES = "Transferencia IBAN: ES03 0049 3182 7222 14092101";
@@ -726,12 +719,6 @@ export default function FacturacionPage() {
       // ignorar error localStorage
     }
 
-    if (!supabase) {
-      setFacturas(locales);
-      setCargando(false);
-      return;
-    }
-
     const resClientes = await supabase.from("clientes").select("nombre");
     if (!resClientes.error && Array.isArray(resClientes.data)) {
       setClientesBD(
@@ -1022,17 +1009,15 @@ export default function FacturacionPage() {
     setAviso(null);
     try {
       const objetivos = facturas.filter((f) => seleccionadas.includes(f.id));
-      if (supabase) {
-        for (const f of objetivos) {
-          await supabase
-            .from("facturas")
-            .update({
-              estado: "Cobrada",
-              total_cobrado: f.total,
-              pendiente: 0,
-            })
-            .eq("id", f.id);
-        }
+      for (const f of objetivos) {
+        await supabase
+          .from("facturas")
+          .update({
+            estado: "Cobrada",
+            total_cobrado: f.total,
+            pendiente: 0,
+          })
+          .eq("id", f.id);
       }
       setFacturas((prev) =>
         prev.map((f) =>
@@ -1244,50 +1229,10 @@ export default function FacturacionPage() {
     };
 
     try {
-      if (supabase) {
-        if (facturaEditandoId) {
-          const { error } = await supabase
-            .from("facturas")
-            .update({
-              numero: payload.numero,
-              serie: payload.serie,
-              codigo_cliente: payload.codigo_cliente,
-              cliente: payload.cliente,
-              direccion_facturacion: payload.direccion_facturacion,
-              direccion_entrega: payload.direccion_entrega,
-              obra: payload.obra,
-              categoria: payload.categoria,
-              tipo_factura: payload.tipo_factura,
-              terminos_pago: payload.terminos_pago,
-              forma_pago: payload.forma_pago,
-              fecha: payload.fecha,
-              fecha_vencimiento: payload.fecha_vencimiento,
-              estado: payload.estado,
-              iva_porcentaje: payload.iva_porcentaje,
-              retencion_irpf: payload.retencion_irpf,
-              recargo_equivalencia: payload.recargo_equivalencia,
-              base_imponible: payload.base_imponible,
-              impuestos_total: payload.impuestos_total,
-              retencion_total: payload.retencion_total,
-              total: payload.total,
-              total_cobrado: payload.total_cobrado,
-              pendiente: payload.pendiente,
-              etiquetas: payload.etiquetas,
-              notas_internas: payload.notas_internas,
-              notas_cliente: payload.notas_cliente,
-              numeros_informes: payload.numeros_informes,
-              lineas: payload.lineas,
-            })
-            .eq("id", facturaEditandoId);
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `No se pudo actualizar en Supabase: ${error.message}`,
-            });
-            return;
-          }
-        } else {
-          const { error } = await supabase.from("facturas").insert({
+      if (facturaEditandoId) {
+        const { error } = await supabase
+          .from("facturas")
+          .update({
             numero: payload.numero,
             serie: payload.serie,
             codigo_cliente: payload.codigo_cliente,
@@ -1316,14 +1261,52 @@ export default function FacturacionPage() {
             notas_cliente: payload.notas_cliente,
             numeros_informes: payload.numeros_informes,
             lineas: payload.lineas,
+          })
+          .eq("id", facturaEditandoId);
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `No se pudo actualizar en Supabase: ${error.message}`,
           });
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `No se pudo guardar en Supabase: ${error.message}`,
-            });
-            return;
-          }
+          return;
+        }
+      } else {
+        const { error } = await supabase.from("facturas").insert({
+          numero: payload.numero,
+          serie: payload.serie,
+          codigo_cliente: payload.codigo_cliente,
+          cliente: payload.cliente,
+          direccion_facturacion: payload.direccion_facturacion,
+          direccion_entrega: payload.direccion_entrega,
+          obra: payload.obra,
+          categoria: payload.categoria,
+          tipo_factura: payload.tipo_factura,
+          terminos_pago: payload.terminos_pago,
+          forma_pago: payload.forma_pago,
+          fecha: payload.fecha,
+          fecha_vencimiento: payload.fecha_vencimiento,
+          estado: payload.estado,
+          iva_porcentaje: payload.iva_porcentaje,
+          retencion_irpf: payload.retencion_irpf,
+          recargo_equivalencia: payload.recargo_equivalencia,
+          base_imponible: payload.base_imponible,
+          impuestos_total: payload.impuestos_total,
+          retencion_total: payload.retencion_total,
+          total: payload.total,
+          total_cobrado: payload.total_cobrado,
+          pendiente: payload.pendiente,
+          etiquetas: payload.etiquetas,
+          notas_internas: payload.notas_internas,
+          notas_cliente: payload.notas_cliente,
+          numeros_informes: payload.numeros_informes,
+          lineas: payload.lineas,
+        });
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `No se pudo guardar en Supabase: ${error.message}`,
+          });
+          return;
         }
       }
 
@@ -1368,22 +1351,20 @@ export default function FacturacionPage() {
       const nuevoEstado: EstadoFactura =
         nuevoPendiente === 0 ? "Cobrada" : "Parcial";
 
-      if (supabase) {
-        const { error } = await supabase
-          .from("facturas")
-          .update({
-            total_cobrado: nuevoCobrado,
-            pendiente: nuevoPendiente,
-            estado: nuevoEstado,
-          })
-          .eq("id", facturaCobro.id);
-        if (error) {
-          setAviso({
-            tipo: "error",
-            texto: `No se pudo registrar el cobro: ${error.message}`,
-          });
-          return;
-        }
+      const { error } = await supabase
+        .from("facturas")
+        .update({
+          total_cobrado: nuevoCobrado,
+          pendiente: nuevoPendiente,
+          estado: nuevoEstado,
+        })
+        .eq("id", facturaCobro.id);
+      if (error) {
+        setAviso({
+          tipo: "error",
+          texto: `No se pudo registrar el cobro: ${error.message}`,
+        });
+        return;
       }
 
       setFacturas((prev) =>
@@ -1414,9 +1395,7 @@ export default function FacturacionPage() {
     if (guardando) return;
     setGuardando(true);
     try {
-      if (supabase) {
-        await supabase.from("facturas").delete().eq("id", id);
-      }
+      await supabase.from("facturas").delete().eq("id", id);
       setFacturas((prev) => prev.filter((f) => f.id !== id));
       setSeleccionadas((prev) => prev.filter((x) => x !== id));
       if (facturaDetalleId === id) setFacturaDetalleId(null);
@@ -2442,7 +2421,7 @@ export default function FacturacionPage() {
               </div>
             </div>
 
-            {/* Filas tipo tarjeta flotante (tu estilo original) */}
+            {/* Filas tipo tarjeta flotante */}
             <div className="space-y-3 tabular-nums">
               {facturasPaginadas.length === 0 ? (
                 <div
@@ -2643,7 +2622,7 @@ export default function FacturacionPage() {
           </>
         )}
 
-        {/* Menú flotante anclado con posición fija (sin recorte por scroll o bordes) */}
+        {/* Menú flotante anclado con posición fija */}
         {menuAnclado && (
           <>
             <div

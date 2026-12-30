@@ -2,17 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import { ShieldCheck, Lock, Mail, LogIn, KeyRound } from "lucide-react";
 
 const NOMBRE_EMPRESA = "Llabrés Pocoví";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 type RolDestino = "admin" | "jefe" | "operario";
 
@@ -36,7 +29,6 @@ export default function IniciarSesionPage() {
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
   async function redirigirSegunRol(userId: string, metadataRol?: string) {
-    if (!supabase) return;
     const { data: profile } = await supabase
       .from("profiles")
       .select("rol")
@@ -57,7 +49,7 @@ export default function IniciarSesionPage() {
     setEmail("");
     setPassword("");
 
-    if (!supabase || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
 
     const hash = window.location.hash || "";
     if (hash.includes("type=invite") || hash.includes("type=recovery")) {
@@ -103,11 +95,6 @@ export default function IniciarSesionPage() {
     setErrorMsg(null);
     setOkMsg(null);
 
-    if (!supabase) {
-      setErrorMsg("Faltan las variables de entorno de Supabase.");
-      return;
-    }
-
     const correoLimpio = email.trim().toLowerCase();
     if (!correoLimpio || !password) {
       setErrorMsg("Introduce tu correo y contraseña.");
@@ -151,11 +138,6 @@ export default function IniciarSesionPage() {
 
     setErrorMsg(null);
     setOkMsg(null);
-
-    if (!supabase) {
-      setErrorMsg("Faltan las variables de entorno de Supabase.");
-      return;
-    }
 
     if (nuevaPassword.length < 6) {
       setErrorMsg("La contraseña debe tener al menos 6 caracteres.");
@@ -370,4 +352,3 @@ export default function IniciarSesionPage() {
     </div>
   );
 }
-

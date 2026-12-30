@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import ModuloShell from "../components/ModuloShell";
 import {
   Truck,
@@ -35,13 +35,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 const STORAGE_MENSAJES_KEY = "nexus_resumen_mensajes_v2";
 const STORAGE_SEMANA_KEY = "nexus_resumen_semana_v2";
@@ -314,11 +307,6 @@ export default function ResumenPage() {
 
   const cargarResumen = useCallback(async () => {
     setCargando(true);
-
-    if (!supabase) {
-      setCargando(false);
-      return;
-    }
 
     const fechaConsulta = formatearFechaISO(new Date());
 

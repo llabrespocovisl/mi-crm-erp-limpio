@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { usePathname, useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   LayoutDashboard,
   Shovel,
@@ -52,13 +52,6 @@ interface ItemNavegacion {
   soloOperario?: boolean;
   soloGestion?: boolean;
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 const NAVEGACION_EMPRESA: ItemNavegacion[] = [
   { etiqueta: "Resumen", href: "/", icono: LayoutDashboard },

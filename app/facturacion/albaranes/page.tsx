@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import ModuloShell from "../../components/ModuloShell";
+import { supabase } from "../../../lib/supabaseClient";
 import {
   Plus,
   Search,
@@ -65,13 +65,6 @@ interface AlbaranRegistro {
   estado: EstadoAlbaran;
   lineas: LineaAlbaran[];
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 const STORAGE_SELECCION_ALB_KEY = "llabres_albaranes_seleccionados_v1";
 const STORAGE_FACTURAS_KEY = "llabres_facturas_locales_v2";
@@ -704,11 +697,6 @@ export default function AlbaranesPage() {
     setAviso(null);
     const hoy = fechaActualClienteISO();
 
-    if (!supabase) {
-      setCargando(false);
-      return;
-    }
-
     const resObras = await supabase.from("obras").select("nombre, cliente");
     if (!resObras.error && Array.isArray(resObras.data)) {
       setObras(
@@ -915,31 +903,10 @@ export default function AlbaranesPage() {
     };
 
     try {
-      if (supabase) {
-        if (editandoId) {
-          const { error } = await supabase
-            .from("albaranes")
-            .update({
-              numero: registro.numero,
-              obra: registro.obra,
-              cliente: registro.cliente,
-              operario: registro.operario,
-              fecha: registro.fecha,
-              horas: registro.horas,
-              trabajo_realizado: resumen,
-              notas: registro.notas,
-              lineas: registro.lineas,
-            })
-            .eq("id", editandoId);
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `Error al actualizar albarán: ${error.message}`,
-            });
-            return;
-          }
-        } else {
-          const { error } = await supabase.from("albaranes").insert({
+      if (editandoId) {
+        const { error } = await supabase
+          .from("albaranes")
+          .update({
             numero: registro.numero,
             obra: registro.obra,
             cliente: registro.cliente,
@@ -948,16 +915,35 @@ export default function AlbaranesPage() {
             horas: registro.horas,
             trabajo_realizado: resumen,
             notas: registro.notas,
-            estado: registro.estado,
             lineas: registro.lineas,
+          })
+          .eq("id", editandoId);
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `Error al actualizar albarán: ${error.message}`,
           });
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `Error al guardar albarán: ${error.message}`,
-            });
-            return;
-          }
+          return;
+        }
+      } else {
+        const { error } = await supabase.from("albaranes").insert({
+          numero: registro.numero,
+          obra: registro.obra,
+          cliente: registro.cliente,
+          operario: registro.operario,
+          fecha: registro.fecha,
+          horas: registro.horas,
+          trabajo_realizado: resumen,
+          notas: registro.notas,
+          estado: registro.estado,
+          lineas: registro.lineas,
+        });
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `Error al guardar albarán: ${error.message}`,
+          });
+          return;
         }
       }
       setAlbaranes((prev) =>
@@ -1016,13 +1002,11 @@ export default function AlbaranesPage() {
     };
 
     try {
-      if (supabase) {
-        await supabase
-          .from("albaranes")
-          .update({ estado: "facturado" })
-          .in("id", idsAFacturar);
-        await supabase.from("facturas").insert(facturaObj);
-      }
+      await supabase
+        .from("albaranes")
+        .update({ estado: "facturado" })
+        .in("id", idsAFacturar);
+      await supabase.from("facturas").insert(facturaObj);
 
       try {
         if (typeof window !== "undefined") {
@@ -1061,12 +1045,10 @@ export default function AlbaranesPage() {
     setGuardando(true);
     setAviso(null);
     try {
-      if (supabase) {
-        await supabase
-          .from("albaranes")
-          .update({ estado: "pendiente" })
-          .eq("id", id);
-      }
+      await supabase
+        .from("albaranes")
+        .update({ estado: "pendiente" })
+        .eq("id", id);
       setAlbaranes((prev) =>
         prev.map((a) => (a.id === id ? { ...a, estado: "pendiente" } : a))
       );
@@ -1087,9 +1069,7 @@ export default function AlbaranesPage() {
     if (guardando) return;
     setGuardando(true);
     try {
-      if (supabase) {
-        await supabase.from("albaranes").delete().eq("id", id);
-      }
+      await supabase.from("albaranes").delete().eq("id", id);
       setAlbaranes((prev) => prev.filter((a) => a.id !== id));
       setSeleccionados((prev) => prev.filter((x) => x !== id));
       if (detalleId === id) setDetalleId(null);

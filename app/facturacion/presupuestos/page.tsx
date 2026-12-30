@@ -2,9 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import ModuloShell from "../../components/ModuloShell";
+import { supabase } from "../../../lib/supabaseClient";
 import {
   FileSpreadsheet,
   Plus,
@@ -53,13 +53,6 @@ interface PresupuestoItem {
   total: number;
   lineas: LineaPresupuesto[];
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 const STORAGE_FACTURAS_KEY = "llabres_facturas_locales_v2";
 const STORAGE_PRESUPUESTOS_KEY = "llabres_presupuestos_locales_v1";
@@ -429,12 +422,6 @@ export default function PresupuestosPage() {
     const hoy = fechaActualClienteISO();
     const locales = leerPresupuestosLocales();
 
-    if (!supabase) {
-      setPresupuestos(locales);
-      setCargando(false);
-      return;
-    }
-
     const resCli = await supabase.from("clientes").select("nombre,razon_social");
     if (!resCli.error && Array.isArray(resCli.data)) {
       setClientes(
@@ -590,28 +577,26 @@ export default function PresupuestosPage() {
     };
 
     try {
-      if (supabase) {
-        const { data, error } = await supabase
-          .from("presupuestos")
-          .insert({
-            numero: copia.numero,
-            cliente: copia.cliente,
-            obra: copia.obra,
-            fecha: copia.fecha,
-            validez: copia.validez,
-            estado: copia.estado,
-            notas: copia.notas,
-            base: copia.base,
-            iva_total: copia.ivaTotal,
-            total: copia.total,
-            lineas: copia.lineas,
-          })
-          .select("*")
-          .single();
+      const { data, error } = await supabase
+        .from("presupuestos")
+        .insert({
+          numero: copia.numero,
+          cliente: copia.cliente,
+          obra: copia.obra,
+          fecha: copia.fecha,
+          validez: copia.validez,
+          estado: copia.estado,
+          notas: copia.notas,
+          base: copia.base,
+          iva_total: copia.ivaTotal,
+          total: copia.total,
+          lineas: copia.lineas,
+        })
+        .select("*")
+        .single();
 
-        if (!error && data && (data as Record<string, unknown>).id) {
-          copia.id = String((data as Record<string, unknown>).id);
-        }
+      if (!error && data && (data as Record<string, unknown>).id) {
+        copia.id = String((data as Record<string, unknown>).id);
       }
 
       setPresupuestos((prev) => {
@@ -652,59 +637,57 @@ export default function PresupuestosPage() {
     };
 
     try {
-      if (supabase) {
-        if (editandoId) {
-          const { error } = await supabase
-            .from("presupuestos")
-            .update({
-              numero: nuevo.numero,
-              cliente: nuevo.cliente,
-              obra: nuevo.obra,
-              fecha: nuevo.fecha,
-              validez: nuevo.validez,
-              estado: nuevo.estado,
-              notas: nuevo.notas,
-              base: nuevo.base,
-              iva_total: nuevo.ivaTotal,
-              total: nuevo.total,
-              lineas: nuevo.lineas,
-            })
-            .eq("id", editandoId);
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `Error al actualizar presupuesto: ${error.message}`,
-            });
-            return;
-          }
-        } else {
-          const { data, error } = await supabase
-            .from("presupuestos")
-            .insert({
-              numero: nuevo.numero,
-              cliente: nuevo.cliente,
-              obra: nuevo.obra,
-              fecha: nuevo.fecha,
-              validez: nuevo.validez,
-              estado: nuevo.estado,
-              notas: nuevo.notas,
-              base: nuevo.base,
-              iva_total: nuevo.ivaTotal,
-              total: nuevo.total,
-              lineas: nuevo.lineas,
-            })
-            .select("*")
-            .single();
-          if (error) {
-            setAviso({
-              tipo: "error",
-              texto: `Error al guardar presupuesto: ${error.message}`,
-            });
-            return;
-          }
-          if (data && (data as Record<string, unknown>).id) {
-            nuevo.id = String((data as Record<string, unknown>).id);
-          }
+      if (editandoId) {
+        const { error } = await supabase
+          .from("presupuestos")
+          .update({
+            numero: nuevo.numero,
+            cliente: nuevo.cliente,
+            obra: nuevo.obra,
+            fecha: nuevo.fecha,
+            validez: nuevo.validez,
+            estado: nuevo.estado,
+            notas: nuevo.notas,
+            base: nuevo.base,
+            iva_total: nuevo.ivaTotal,
+            total: nuevo.total,
+            lineas: nuevo.lineas,
+          })
+          .eq("id", editandoId);
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `Error al actualizar presupuesto: ${error.message}`,
+          });
+          return;
+        }
+      } else {
+        const { data, error } = await supabase
+          .from("presupuestos")
+          .insert({
+            numero: nuevo.numero,
+            cliente: nuevo.cliente,
+            obra: nuevo.obra,
+            fecha: nuevo.fecha,
+            validez: nuevo.validez,
+            estado: nuevo.estado,
+            notas: nuevo.notas,
+            base: nuevo.base,
+            iva_total: nuevo.ivaTotal,
+            total: nuevo.total,
+            lineas: nuevo.lineas,
+          })
+          .select("*")
+          .single();
+        if (error) {
+          setAviso({
+            tipo: "error",
+            texto: `Error al guardar presupuesto: ${error.message}`,
+          });
+          return;
+        }
+        if (data && (data as Record<string, unknown>).id) {
+          nuevo.id = String((data as Record<string, unknown>).id);
         }
       }
 
@@ -754,9 +737,7 @@ export default function PresupuestosPage() {
       })),
     };
 
-    if (supabase) {
-      await supabase.from("facturas").insert(facturaObj);
-    }
+    await supabase.from("facturas").insert(facturaObj);
     try {
       if (typeof window !== "undefined") {
         const raw = localStorage.getItem(STORAGE_FACTURAS_KEY);
@@ -780,9 +761,7 @@ export default function PresupuestosPage() {
     if (guardando) return;
     setGuardando(true);
     try {
-      if (supabase) {
-        await supabase.from("presupuestos").delete().eq("id", id);
-      }
+      await supabase.from("presupuestos").delete().eq("id", id);
       setPresupuestos((prev) => {
         const next = prev.filter((p) => p.id !== id);
         guardarPresupuestosLocales(next);

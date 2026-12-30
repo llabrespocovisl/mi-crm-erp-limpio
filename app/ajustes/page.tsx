@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Settings,
   Save,
@@ -18,13 +18,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 interface AjustesEmpresa {
   id?: string;
@@ -79,15 +72,6 @@ export default function AjustesPage() {
   const cargarAjustes = useCallback(async () => {
     setCargando(true);
     setMensajeEstado(null);
-
-    if (!supabase) {
-      setMensajeEstado({
-        tipo: "error",
-        texto: "Faltan las variables de entorno de Supabase para cargar la configuración.",
-      });
-      setCargando(false);
-      return;
-    }
 
     const { data, error } = await supabase
       .from("ajustes_empresa")
@@ -150,15 +134,6 @@ export default function AjustesPage() {
     if (guardando) return;
     setGuardando(true);
     setMensajeEstado(null);
-
-    if (!supabase) {
-      setMensajeEstado({
-        tipo: "error",
-        texto: "No hay conexión configurada con Supabase.",
-      });
-      setGuardando(false);
-      return;
-    }
 
     const payload: Omit<AjustesEmpresa, "id"> = {
       razon_social: razonSocial.trim(),

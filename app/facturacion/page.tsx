@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   FileText,
   FileSpreadsheet,
@@ -19,13 +19,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 interface ApartadoConfig {
   titulo: string;
@@ -119,15 +112,6 @@ export default function FacturacionHomePage() {
 
   const cargarResumenFacturacion = useCallback(async () => {
     setCargando(true);
-
-    if (!supabase) {
-      setTotalFacturas(0);
-      setTotalPresupuestos(0);
-      setTotalAlbaranes(0);
-      setImporteFacturado(0);
-      setCargando(false);
-      return;
-    }
 
     const [facRes, presRes, albRes] = await Promise.allSettled([
       supabase.from("facturacion").select("*").limit(200),

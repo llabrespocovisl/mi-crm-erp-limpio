@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Building2,
   Truck,
@@ -23,13 +23,6 @@ import {
   Sparkles,
   Receipt,
 } from "lucide-react";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 interface VistaViabilidadRow {
   informe_id?: string | null;
@@ -763,11 +756,6 @@ export default function ViabilidadPage() {
       setCargando(true);
       setAvisoTabla(null);
 
-      if (!supabase) {
-        if (activo) setCargando(false);
-        return;
-      }
-
       const [
         { data: vistaData, error: vistaError },
         { data: dbData },
@@ -921,7 +909,7 @@ export default function ViabilidadPage() {
       facturacionSimulada: parsearNumero(simulacionForm),
     };
 
-    if (supabase && categoriaActiva === "OBRAS") {
+    if (categoriaActiva === "OBRAS") {
       const payloadDb = {
         fecha: nuevaFila.fecha || null,
         cod_obra: nuevaFila.codigo,
@@ -1014,7 +1002,7 @@ export default function ViabilidadPage() {
       !fila.id.startsWith("manual-") &&
       !fila.id.startsWith("obras-");
 
-    if (supabase && esIdSupabase) {
+    if (esIdSupabase) {
       const { error } = await supabase
         .from("viabilidad")
         .delete()

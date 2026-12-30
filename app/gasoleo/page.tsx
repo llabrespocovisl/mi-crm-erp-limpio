@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Fuel,
   Plus,
@@ -20,13 +20,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 type RolInterno = "admin" | "jefe" | "operario";
 
@@ -260,12 +253,6 @@ export default function GasoleoPage() {
     setCargando(true);
     setErrorCarga(null);
 
-    if (!supabase) {
-      setErrorCarga("Faltan las variables de Supabase en el entorno.");
-      setCargando(false);
-      return;
-    }
-
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData.session?.user;
@@ -390,10 +377,6 @@ export default function GasoleoPage() {
 
   async function guardarRepostaje(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase) {
-      setErrorCarga("Faltan las variables de Supabase en el entorno.");
-      return;
-    }
     const litrosNum = Number(repLitros);
     const depActual = depositos.find((d) => d.id === repDepositoId);
     const precioNum = esGestion
@@ -453,10 +436,6 @@ export default function GasoleoPage() {
   async function guardarCarga(e: React.FormEvent) {
     e.preventDefault();
     if (!esGestion) return;
-    if (!supabase) {
-      setErrorCarga("Faltan las variables de Supabase en el entorno.");
-      return;
-    }
     const litrosNum = Number(cargaLitros);
     const precioNum = Number(cargaPrecioLitro);
     if (!cargaDepositoId || litrosNum <= 0 || precioNum < 0) return;

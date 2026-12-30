@@ -2,15 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabaseClient";
 import { Lock, Mail, ArrowRight } from "lucide-react";
 
 const NOMBRE_EMPRESA = "Llabrés Pocoví";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 export default function PaginaInicioSesion() {
   const router = useRouter();
@@ -155,4 +150,3 @@ export default function PaginaInicioSesion() {
     </div>
   );
 }
-

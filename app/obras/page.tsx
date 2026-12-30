@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import ModuloShell from "../components/ModuloShell";
 import {
   Building2,
@@ -72,13 +72,6 @@ interface RegistroVinculado {
 const FECHA_BASE_ISO = "2026-12-23";
 const ANIO_BASE = 2026;
 const STORAGE_OBRAS_KEY = "nexus_obras_cache_v1";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 function formatearFechaHoyISO(date: Date): string {
   const y = date.getFullYear();
@@ -262,16 +255,6 @@ export default function ObrasPage() {
       setObras(locales);
     }
 
-    if (!supabase) {
-      setAvisoEstado({
-        tipo: "info",
-        texto:
-          "Supabase no está configurado en el entorno; se muestra el respaldo local si existe.",
-      });
-      setCargando(false);
-      return;
-    }
-
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
 
@@ -359,7 +342,6 @@ export default function ObrasPage() {
   }, [obraSeleccionada]);
 
   const cargarVinculadosObra = useCallback(async (obra: Obra) => {
-    if (!supabase) return;
     setCargandoVinculados(true);
 
     try {
@@ -476,7 +458,7 @@ export default function ObrasPage() {
     try {
       let nuevoId = `obra-${payload.codigo}-${obras.length + 1}`;
 
-      if (supabase && !tablaPendiente) {
+      if (!tablaPendiente) {
         const { data, error } = await supabase
           .from("obras")
           .insert(payload)
@@ -535,7 +517,7 @@ export default function ObrasPage() {
     };
 
     try {
-      if (supabase && !tablaPendiente) {
+      if (!tablaPendiente) {
         const { error } = await supabase
           .from("obras")
           .update(payload)
@@ -573,7 +555,7 @@ export default function ObrasPage() {
     setAvisoEstado(null);
 
     try {
-      if (supabase && !tablaPendiente) {
+      if (!tablaPendiente) {
         const { error } = await supabase
           .from("obras")
           .delete()

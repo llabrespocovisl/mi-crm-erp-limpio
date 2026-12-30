@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Plus,
   Search,
@@ -29,13 +29,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 interface Cliente {
   id: string;
@@ -561,15 +554,6 @@ export default function ClientesPage() {
     setCargando(true);
     setErrorCarga(null);
 
-    if (!supabase) {
-      setErrorCarga(
-        "Faltan las variables de entorno de Supabase para cargar los clientes."
-      );
-      setClientes([]);
-      setCargando(false);
-      return;
-    }
-
     const { data, error } = await supabase
       .from("clientes")
       .select("*")
@@ -764,12 +748,6 @@ export default function ClientesPage() {
     setGuardando(true);
     setAviso(null);
 
-    if (!supabase) {
-      setAviso("No hay conexión configurada con Supabase.");
-      setGuardando(false);
-      return;
-    }
-
     const payload = {
       codigo: form.codigo.trim() || null,
       nombre_corto: form.nombre_corto.trim() || form.razon_social.trim(),
@@ -818,7 +796,6 @@ export default function ClientesPage() {
   }
 
   async function borrarCliente(id: string) {
-    if (!supabase) return;
     if (!window.confirm("¿Seguro que quieres eliminar este cliente?")) return;
     const { error } = await supabase.from("clientes").delete().eq("id", id);
     if (error) {
@@ -832,7 +809,7 @@ export default function ClientesPage() {
   }
 
   async function borrarSeleccionados() {
-    if (!supabase || seleccionados.length === 0) return;
+    if (seleccionados.length === 0) return;
     if (
       !window.confirm(
         `¿Seguro que quieres eliminar los ${seleccionados.length} clientes seleccionados?`
@@ -857,7 +834,7 @@ export default function ClientesPage() {
   }
 
   async function cambiarEstadoSeleccionados(nuevoActivo: boolean) {
-    if (!supabase || seleccionados.length === 0) return;
+    if (seleccionados.length === 0) return;
     const { error } = await supabase
       .from("clientes")
       .update({ activo: nuevoActivo, updated_at: new Date().toISOString() })
@@ -916,11 +893,6 @@ export default function ClientesPage() {
   async function importarJson(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!supabase) {
-      setAviso("No hay conexión configurada con Supabase.");
-      e.target.value = "";
-      return;
-    }
     try {
       const texto = await file.text();
       const datos = JSON.parse(texto);

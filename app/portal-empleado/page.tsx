@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import ModuloShell from "../components/ModuloShell";
 import {
   Clock,
@@ -102,13 +102,6 @@ const ACCESOS_EMPLEADO: AccesoRapido[] = [
 const STORAGE_VACACIONES_KEY = "nexus_portal_vacaciones_v1";
 const STORAGE_ALBARANES_KEY = "nexus_portal_albaranes_v1";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
-
 function formatearFechaIso(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, "0");
@@ -164,55 +157,53 @@ export default function PaginaSeccion() {
     let activo = true;
 
     async function cargarDatosPortal() {
-      if (supabase) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const user = sessionData.session?.user;
-        const userId = user?.id || "";
-        const userEmail = (user?.email || "").toLowerCase();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      const userId = user?.id || "";
+      const userEmail = (user?.email || "").toLowerCase();
 
-        let rolActual = "operario";
-        if (userId) {
-          const { data: perfil } = await supabase
-            .from("profiles")
-            .select("rol")
-            .eq("id", userId)
-            .maybeSingle();
-          if (perfil?.rol) {
-            rolActual = String(perfil.rol).toLowerCase();
-          }
+      let rolActual = "operario";
+      if (userId) {
+        const { data: perfil } = await supabase
+          .from("profiles")
+          .select("rol")
+          .eq("id", userId)
+          .maybeSingle();
+        if (perfil?.rol) {
+          rolActual = String(perfil.rol).toLowerCase();
         }
+      }
 
-        const soloSuyo = rolActual === "operario";
-        if (activo) {
-          setEsOperario(soloSuyo);
-        }
+      const soloSuyo = rolActual === "operario";
+      if (activo) {
+        setEsOperario(soloSuyo);
+      }
 
-        const { data: operariosRows } = await supabase
-          .from("operarios")
-          .select("id, nombre, apellidos, email")
-          .order("nombre", { ascending: true });
+      const { data: operariosRows } = await supabase
+        .from("operarios")
+        .select("id, nombre, apellidos, email")
+        .order("nombre", { ascending: true });
 
-        if (activo && Array.isArray(operariosRows)) {
-          const opciones: EmpleadoOpcion[] = operariosRows.map((op) => {
-            const nombreCompleto = `${op.nombre || ""} ${op.apellidos || ""}`.trim();
-            return {
-              id: String(op.id),
-              etiqueta: nombreCompleto || String(op.email || ""),
-              email: String(op.email || "").toLowerCase(),
-            };
-          });
+      if (activo && Array.isArray(operariosRows)) {
+        const opciones: EmpleadoOpcion[] = operariosRows.map((op) => {
+          const nombreCompleto = `${op.nombre || ""} ${op.apellidos || ""}`.trim();
+          return {
+            id: String(op.id),
+            etiqueta: nombreCompleto || String(op.email || ""),
+            email: String(op.email || "").toLowerCase(),
+          };
+        });
 
-          const propia = opciones.find(
-            (op) => op.id === userId || (userEmail && op.email === userEmail)
-          );
+        const propia = opciones.find(
+          (op) => op.id === userId || (userEmail && op.email === userEmail)
+        );
 
-          if (soloSuyo && propia) {
-            setEmpleadosDisponibles([propia]);
-            setEmpleadoActivo(propia.etiqueta);
-          } else {
-            setEmpleadosDisponibles(opciones);
-            setEmpleadoActivo(propia?.etiqueta || opciones[0]?.etiqueta || "");
-          }
+        if (soloSuyo && propia) {
+          setEmpleadosDisponibles([propia]);
+          setEmpleadoActivo(propia.etiqueta);
+        } else {
+          setEmpleadosDisponibles(opciones);
+          setEmpleadoActivo(propia?.etiqueta || opciones[0]?.etiqueta || "");
         }
       }
 

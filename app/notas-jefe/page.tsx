@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import ModuloShell from "../components/ModuloShell";
 import {
   NotebookPen,
@@ -82,13 +82,6 @@ const OPCION_SIN_OPERARIO = "Sin asignar";
 
 const STORAGE_COMPARTIDAS_KEY = "nexus_notas_compartidas_v1";
 const STORAGE_PARTES_LOCALES_KEY = "partes_horas_locales_v1";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 function formatearFechaIso(date: Date): string {
   const yyyy = date.getFullYear();
@@ -262,8 +255,6 @@ export default function PaginaNotasJefe() {
   const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
 
   const cargarCatalogosSupabase = useCallback(async () => {
-    if (!supabase) return;
-
     const [obrasRes, vehiculosRes, operariosRes, profilesRes] =
       await Promise.allSettled([
         supabase.from("obras").select("*").limit(200),
@@ -371,16 +362,14 @@ export default function PaginaNotasJefe() {
       let idActual = "general";
       let nombreActual = "Usuario";
 
-      if (supabase) {
-        const { data } = await supabase.auth.getSession();
-        const user = data.session?.user;
-        if (user?.id) {
-          idActual = user.id;
-          nombreActual =
-            String(
-              user.user_metadata?.full_name || user.email || "Usuario"
-            ).trim() || "Usuario";
-        }
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (user?.id) {
+        idActual = user.id;
+        nombreActual =
+          String(
+            user.user_metadata?.full_name || user.email || "Usuario"
+          ).trim() || "Usuario";
       }
 
       if (!activo) return;
