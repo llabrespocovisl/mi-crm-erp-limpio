@@ -16,6 +16,8 @@ import {
   X,
   Download,
   RefreshCw,
+  AlertTriangle,
+  Database,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -54,6 +56,23 @@ interface RegistroVacacion {
   created_at?: string | null;
 }
 
+const STORAGE_VACACIONES_KEY = "vacaciones_locales_v1";
+const STORAGE_AVISOS_ERROR_KEY = "avisos_error_vacaciones_v1";
+
+const SQL_TABLA_VACACIONES = `create table if not exists public.vacaciones (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  empleado text not null,
+  operario text,
+  tipo text not null default 'Vacaciones',
+  fecha_inicio date not null,
+  fecha_fin date not null,
+  dias integer not null default 1,
+  estado text not null default 'Pendiente',
+  observaciones text,
+  created_at timestamptz not null default now()
+);`;
+
 function normalizarRol(valorRol: string | null | undefined): RolInterno {
   const limpio = (valorRol || "").trim().toLowerCase();
   if (limpio === "jefe") return "jefe";
@@ -68,6 +87,54 @@ function normalizarEstado(estado: string | null | undefined): EstadoSolicitud {
     return "Rechazada";
   }
   return "Pendiente";
+}
+
+function esErrorTablaVacaciones(mensaje: string, codigo?: string): boolean {
+  const m = (mensaje || "").toLowerCase();
+  return (
+    codigo === "PGRST205" ||
+    (m.includes("could not find the table") && m.includes("vacaciones")) ||
+    (m.includes("relation") &&
+      m.includes("vacaciones") &&
+      m.includes("does not exist")) ||
+    m.includes("schema cache")
+  );
+}
+
+function leerVacacionesLocales(): RegistroVacacion[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_VACACIONES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RegistroVacacion[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarVacacionesLocales(lista: RegistroVacacion[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_VACACIONES_KEY,
+      JSON.stringify(lista.slice(0, 60))
+    );
+  } catch {
+    // Ignorar errores de cuota
+  }
+}
+
+function guardarAvisoErrorLocal(payload: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_AVISOS_ERROR_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
+    const next = [payload, ...(Array.isArray(prev) ? prev : [])].slice(0, 50);
+    window.localStorage.setItem(STORAGE_AVISOS_ERROR_KEY, JSON.stringify(next));
+  } catch {
+    // Ignorar errores de almacenamiento
+  }
 }
 
 function calcularDiasLaborables(inicioStr: string, finStr: string): number {
@@ -136,6 +203,7 @@ export default function VacacionesPage() {
   const [registros, setRegistros] = useState<RegistroVacacion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
+  const [modoLocalTablaPendiente, setModoLocalTablaPendiente] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [avisoOk, setAvisoOk] = useState<string | null>(null);
 
@@ -154,6 +222,11 @@ export default function VacacionesPage() {
   const [formFin, setFormFin] = useState("");
   const [formObservaciones, setFormObservaciones] = useState("");
 
+  const [itemAvisoError, setItemAvisoError] = useState<RegistroVacacion | null>(
+    null
+  );
+  const [motivoError, setMotivoError] = useState("");
+
   const puedeGestionar =
     usuarioSesion?.rol === "admin" || usuarioSesion?.rol === "jefe";
   const esOperario = usuarioSesion?.rol === "operario";
@@ -167,9 +240,11 @@ export default function VacacionesPage() {
   const cargarVacaciones = useCallback(async () => {
     setCargando(true);
     setErrorMsg(null);
+    const locales = leerVacacionesLocales();
 
     if (!supabase) {
-      setErrorMsg("Faltan las variables de Supabase en el entorno.");
+      setModoLocalTablaPendiente(true);
+      setRegistros(locales);
       setCargando(false);
       return;
     }
@@ -177,7 +252,19 @@ export default function VacacionesPage() {
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
 
-    let infoUsuario: UsuarioSesion | null = null;
+    let infoUsuario: UsuarioSesion = {
+      id: user?.id || "sesion-local",
+      email: user?.email || "",
+      nombre:
+        String(
+          (user?.user_metadata as Record<string, unknown> | undefined)?.nombre ||
+            (user?.email ? user.email.split("@")[0] : "Operario")
+        ).trim() || "Operario",
+      codigo: String(
+        (user?.user_metadata as Record<string, unknown> | undefined)?.codigo || ""
+      ).trim(),
+      rol: "operario",
+    };
 
     if (user) {
       const meta = (user.user_metadata || {}) as Record<string, unknown>;
@@ -203,7 +290,7 @@ export default function VacacionesPage() {
         nombreMeta ||
         codigoPerfil ||
         codigoMeta ||
-        (emailUser ? emailUser.split("@")[0] : "");
+        (emailUser ? emailUser.split("@")[0] : "Operario");
 
       infoUsuario = {
         id: user.id,
@@ -212,36 +299,60 @@ export default function VacacionesPage() {
         codigo: codigoPerfil || codigoMeta,
         rol: rolNormalizado,
       };
-
-      setUsuarioSesion(infoUsuario);
-      setFormEmpleado((prev) => prev || nombreFinal);
     }
+
+    setUsuarioSesion(infoUsuario);
+    setFormEmpleado((prev) => prev || infoUsuario.nombre);
 
     const { data, error } = await supabase
       .from("vacaciones")
       .select("*")
       .order("created_at", { ascending: false });
 
-    let listaBase: RegistroVacacion[] = [];
     if (!error) {
-      listaBase = (data ?? []) as RegistroVacacion[];
-    } else {
-      const fallback = await supabase.from("vacaciones").select("*");
-      if (!fallback.error) {
-        listaBase = (fallback.data ?? []) as RegistroVacacion[];
-      } else {
-        setErrorMsg(fallback.error.message);
-        setRegistros([]);
-        setCargando(false);
-        return;
-      }
+      setModoLocalTablaPendiente(false);
+      const listaBase = (data ?? []) as RegistroVacacion[];
+      const listaFiltrada = listaBase.filter((item) =>
+        perteneceAlUsuario(item, infoUsuario)
+      );
+      setRegistros(listaFiltrada);
+      guardarVacacionesLocales(listaFiltrada);
+      setCargando(false);
+      return;
     }
 
-    const listaFiltrada = infoUsuario
-      ? listaBase.filter((item) => perteneceAlUsuario(item, infoUsuario))
-      : [];
+    if (esErrorTablaVacaciones(error.message || "", error.code)) {
+      setModoLocalTablaPendiente(true);
+      const filtradasLocal = locales.filter((item) =>
+        perteneceAlUsuario(item, infoUsuario)
+      );
+      setRegistros(filtradasLocal);
+      setCargando(false);
+      return;
+    }
 
-    setRegistros(listaFiltrada);
+    const fallback = await supabase.from("vacaciones").select("*");
+    if (!fallback.error) {
+      setModoLocalTablaPendiente(false);
+      const listaBase = (fallback.data ?? []) as RegistroVacacion[];
+      const listaFiltrada = listaBase.filter((item) =>
+        perteneceAlUsuario(item, infoUsuario)
+      );
+      setRegistros(listaFiltrada);
+      guardarVacacionesLocales(listaFiltrada);
+    } else if (
+      esErrorTablaVacaciones(fallback.error.message || "", fallback.error.code)
+    ) {
+      setModoLocalTablaPendiente(true);
+      const filtradasLocal = locales.filter((item) =>
+        perteneceAlUsuario(item, infoUsuario)
+      );
+      setRegistros(filtradasLocal);
+    } else {
+      setErrorMsg(fallback.error.message);
+      setRegistros(locales);
+    }
+
     setCargando(false);
   }, []);
 
@@ -297,10 +408,6 @@ export default function VacacionesPage() {
   async function handleCrearSolicitud(e: React.FormEvent) {
     e.preventDefault();
     if (procesando) return;
-    if (!supabase) {
-      setErrorMsg("Faltan las variables de Supabase en el entorno.");
-      return;
-    }
 
     setProcesando(true);
     setErrorMsg(null);
@@ -311,11 +418,13 @@ export default function VacacionesPage() {
       : formEmpleado.trim() ||
         usuarioSesion?.nombre ||
         usuarioSesion?.email ||
-        "";
+        "Operario";
 
     const diasFinal = calcularDiasLaborables(formInicio, formFin);
 
-    const payloadBase: Record<string, unknown> = {
+    const registroLocal: RegistroVacacion = {
+      id: `vac-${Date.now()}`,
+      user_id: usuarioSesion?.id || null,
       empleado: empleadoTexto,
       operario: empleadoTexto,
       tipo: formTipo,
@@ -324,39 +433,81 @@ export default function VacacionesPage() {
       dias: diasFinal,
       estado: "Pendiente",
       observaciones: formObservaciones.trim() || null,
+      created_at: new Date().toISOString(),
     };
 
-    if (usuarioSesion?.id) {
-      payloadBase.user_id = usuarioSesion.id;
+    if (supabase && !modoLocalTablaPendiente) {
+      const payloadBase: Record<string, unknown> = {
+        empleado: empleadoTexto,
+        operario: empleadoTexto,
+        tipo: formTipo,
+        fecha_inicio: formInicio,
+        fecha_fin: formFin,
+        dias: diasFinal,
+        estado: "Pendiente",
+        observaciones: formObservaciones.trim() || null,
+      };
+
+      if (usuarioSesion?.id && usuarioSesion.id !== "sesion-local") {
+        payloadBase.user_id = usuarioSesion.id;
+      }
+
+      let res = await supabase
+        .from("vacaciones")
+        .insert(payloadBase)
+        .select("*")
+        .single();
+
+      if (
+        res.error &&
+        String(res.error.message || "")
+          .toLowerCase()
+          .includes("user_id")
+      ) {
+        const { user_id: _omitido, ...sinUserId } = payloadBase;
+        res = await supabase
+          .from("vacaciones")
+          .insert(sinUserId)
+          .select("*")
+          .single();
+      }
+
+      if (!res.error && res.data) {
+        const creado = res.data as RegistroVacacion;
+        setRegistros((prev) => {
+          const next = [creado, ...prev];
+          guardarVacacionesLocales(next);
+          return next;
+        });
+        setModalAbierto(false);
+        setFormObservaciones("");
+        setAvisoOk("Solicitud de ausencia registrada correctamente.");
+        setProcesando(false);
+        return;
+      }
+
+      if (
+        res.error &&
+        esErrorTablaVacaciones(res.error.message || "", res.error.code)
+      ) {
+        setModoLocalTablaPendiente(true);
+      } else if (res.error) {
+        setErrorMsg(`No se pudo guardar en Supabase: ${res.error.message}`);
+        setProcesando(false);
+        return;
+      }
     }
 
-    let res = await supabase
-      .from("vacaciones")
-      .insert(payloadBase)
-      .select("*")
-      .single();
-
-    if (
-      res.error &&
-      String(res.error.message || "")
-        .toLowerCase()
-        .includes("user_id")
-    ) {
-      const { user_id: _omitido, ...sinUserId } = payloadBase;
-      res = await supabase.from("vacaciones").insert(sinUserId).select("*").single();
-    }
-
-    if (res.error) {
-      setErrorMsg(`No se pudo guardar la solicitud: ${res.error.message}`);
-      setProcesando(false);
-      return;
-    }
-
-    const creado = res.data as RegistroVacacion;
-    setRegistros((prev) => [creado, ...prev]);
+    setRegistros((prev) => {
+      const next = [registroLocal, ...prev];
+      guardarVacacionesLocales(next);
+      return next;
+    });
     setModalAbierto(false);
     setFormObservaciones("");
-    setAvisoOk("Solicitud de ausencia registrada correctamente.");
+    setAvisoOk(
+      "Solicitud guardada en el navegador (tabla public.vacaciones pendiente en Supabase)."
+    );
     setProcesando(false);
   }
 
@@ -364,32 +515,36 @@ export default function VacacionesPage() {
     id: string,
     nuevoEstado: EstadoSolicitud
   ) {
-    if (!puedeGestionar || procesando || !supabase) return;
+    if (!puedeGestionar || procesando) return;
     setProcesando(true);
     setErrorMsg(null);
 
-    const { error } = await supabase
-      .from("vacaciones")
-      .update({ estado: nuevoEstado })
-      .eq("id", id);
+    if (supabase && !modoLocalTablaPendiente) {
+      const { error } = await supabase
+        .from("vacaciones")
+        .update({ estado: nuevoEstado })
+        .eq("id", id);
 
-    if (error) {
-      setErrorMsg(`No se pudo actualizar el estado: ${error.message}`);
-      setProcesando(false);
-      return;
+      if (error && !esErrorTablaVacaciones(error.message || "", error.code)) {
+        setErrorMsg(`No se pudo actualizar el estado: ${error.message}`);
+        setProcesando(false);
+        return;
+      }
     }
 
-    setRegistros((prev) =>
-      prev.map((item) =>
+    setRegistros((prev) => {
+      const next = prev.map((item) =>
         String(item.id) === String(id) ? { ...item, estado: nuevoEstado } : item
-      )
-    );
+      );
+      guardarVacacionesLocales(next);
+      return next;
+    });
     setAvisoOk(`Solicitud marcada como ${nuevoEstado.toLowerCase()}.`);
     setProcesando(false);
   }
 
   async function handleEliminarRegistro(id: string) {
-    if (!puedeGestionar || procesando || !supabase) return;
+    if (!puedeGestionar || procesando) return;
     const confirmar = window.confirm(
       "¿Eliminar este registro de vacaciones/ausencia?"
     );
@@ -398,16 +553,66 @@ export default function VacacionesPage() {
     setProcesando(true);
     setErrorMsg(null);
 
-    const { error } = await supabase.from("vacaciones").delete().eq("id", id);
-    if (error) {
-      setErrorMsg(`No se pudo eliminar el registro: ${error.message}`);
-      setProcesando(false);
-      return;
+    if (supabase && !modoLocalTablaPendiente) {
+      const { error } = await supabase.from("vacaciones").delete().eq("id", id);
+      if (error && !esErrorTablaVacaciones(error.message || "", error.code)) {
+        setErrorMsg(`No se pudo eliminar el registro: ${error.message}`);
+        setProcesando(false);
+        return;
+      }
     }
 
-    setRegistros((prev) => prev.filter((item) => String(item.id) !== String(id)));
+    setRegistros((prev) => {
+      const next = prev.filter((item) => String(item.id) !== String(id));
+      guardarVacacionesLocales(next);
+      return next;
+    });
     setAvisoOk("Registro eliminado.");
     setProcesando(false);
+  }
+
+  async function handleEnviarAvisoError(e: React.FormEvent) {
+    e.preventDefault();
+    if (!itemAvisoError || procesando) return;
+
+    setProcesando(true);
+    setErrorMsg(null);
+
+    const detalleRegistro = `${itemAvisoError.empleado || itemAvisoError.operario || "Registro"} (${itemAvisoError.tipo || "Ausencia"} · ${formatearFechaCorta(itemAvisoError.fecha_inicio)} - ${formatearFechaCorta(itemAvisoError.fecha_fin)})`;
+    const motivoLimpio =
+      motivoError.trim() || "Registro puesto por error; solicito revisión o borrado.";
+
+    const payloadAviso: Record<string, unknown> = {
+      modulo: "vacaciones",
+      registro_id: itemAvisoError.id,
+      resumen_registro: detalleRegistro,
+      solicitado_por:
+        usuarioSesion?.nombre || usuarioSesion?.email || "Operario",
+      motivo: motivoLimpio,
+      estado: "pendiente",
+      created_at: new Date().toISOString(),
+    };
+
+    if (supabase) {
+      await supabase.from("solicitudes_borrado").insert(payloadAviso);
+    }
+    guardarAvisoErrorLocal(payloadAviso);
+
+    setItemAvisoError(null);
+    setMotivoError("");
+    setAvisoOk(
+      `Aviso de error enviado para "${detalleRegistro}". Te llegará para revisarlo o borrarlo.`
+    );
+    setProcesando(false);
+  }
+
+  async function copiarSqlTabla() {
+    try {
+      await navigator.clipboard.writeText(SQL_TABLA_VACACIONES);
+      setAvisoOk("SQL de public.vacaciones copiado para pegarlo en Supabase.");
+    } catch {
+      setErrorMsg("No se pudo copiar el SQL al portapapeles.");
+    }
   }
 
   function exportarCsv() {
@@ -415,7 +620,10 @@ export default function VacacionesPage() {
       "ID,Empleado,Tipo,Fecha Inicio,Fecha Fin,Dias,Estado,Observaciones\n";
     const filas = registrosFiltrados
       .map((r) => {
-        const nombre = String(r.empleado || r.operario || "").replaceAll('"', '""');
+        const nombre = String(r.empleado || r.operario || "").replaceAll(
+          '"',
+          '""'
+        );
         const tipo = String(r.tipo || "Vacaciones").replaceAll('"', '""');
         const obs = String(r.observaciones || "").replaceAll('"', '""');
         const diasVal =
@@ -447,6 +655,26 @@ export default function VacacionesPage() {
       <div
         className={`${plusJakarta.className} font-normal space-y-5 tabular-nums text-stone-800`}
       >
+        {modoLocalTablaPendiente && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-xs text-stone-700">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>
+                La tabla <strong>public.vacaciones</strong> aún no aparece en el
+                esquema de Supabase: estás trabajando con respaldo local sin
+                bloquear el guardado.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copiarSqlTabla()}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-stone-200/80 hover:bg-stone-100 text-[11px] font-medium text-stone-800 shrink-0 cursor-pointer"
+            >
+              Copiar SQL tabla
+            </button>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="px-4 py-3 rounded-2xl bg-rose-50/90 border border-rose-200/80 text-xs text-rose-800 flex items-center justify-between gap-2">
             <span>{errorMsg}</span>
@@ -687,6 +915,19 @@ export default function VacacionesPage() {
                                 Rechazar
                               </button>
                             )}
+                            <button
+                              type="button"
+                              disabled={procesando}
+                              onClick={() => {
+                                setItemAvisoError(item);
+                                setMotivoError("");
+                              }}
+                              title="Avisar error o solicitar borrado"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 text-[11px] font-medium cursor-pointer"
+                            >
+                              <AlertTriangle className="w-3 h-3 text-amber-800" />
+                              <span>Avisar error</span>
+                            </button>
                             {puedeGestionar && (
                               <button
                                 type="button"
@@ -841,6 +1082,82 @@ export default function VacacionesPage() {
                     className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-full cursor-pointer"
                   >
                     {procesando ? "Guardando..." : "Guardar solicitud"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {itemAvisoError && (
+          <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+            <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] max-w-md w-full p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
+                <div>
+                  <h3 className="text-base font-semibold text-stone-900">
+                    Avisar de error o solicitar borrado
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Se enviará el aviso para que revises o elimines el registro.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setItemAvisoError(null)}
+                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  void handleEnviarAvisoError(e);
+                }}
+                className="space-y-3.5 text-xs"
+              >
+                <div className="p-3 rounded-2xl bg-white border border-stone-200/75 text-stone-700">
+                  <span className="text-[11px] text-stone-400 block">
+                    Registro afectado
+                  </span>
+                  <strong className="font-semibold text-stone-900">
+                    {itemAvisoError.empleado ||
+                      itemAvisoError.operario ||
+                      "Registro"}{" "}
+                    · {itemAvisoError.tipo || "Vacaciones"} (
+                    {formatearFechaCorta(itemAvisoError.fecha_inicio)} -{" "}
+                    {formatearFechaCorta(itemAvisoError.fecha_fin)})
+                  </strong>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-medium text-stone-700">
+                    ¿Qué se ha puesto por error?
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={motivoError}
+                    onChange={(e) => setMotivoError(e.target.value)}
+                    placeholder="Ej. Fechas equivocadas, duplicado o enviado por error..."
+                    className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setItemAvisoError(null)}
+                    className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={procesando}
+                    className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-full cursor-pointer"
+                  >
+                    {procesando ? "Enviando..." : "Enviar aviso de error"}
                   </button>
                 </div>
               </form>
