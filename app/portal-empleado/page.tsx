@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { supabase } from "../../lib/supabaseClient";
@@ -101,12 +101,57 @@ const ACCESOS_EMPLEADO: AccesoRapido[] = [
 
 const STORAGE_VACACIONES_KEY = "nexus_portal_vacaciones_v1";
 const STORAGE_ALBARANES_KEY = "nexus_portal_albaranes_v1";
+const TABLA_VACACIONES = "solicitudes_vacaciones";
+const TABLA_ALBARANES = "albaranes_portal";
+const TABLA_SOLICITUDES_BORRADO = "solicitudes_borrado";
 
 function formatearFechaIso(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, "0");
   const dd = String(date.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function normalizarTipoVacacion(raw: unknown): SolicitudVacacion["tipo"] {
+  const txt = String(raw || "");
+  if (txt === "Asuntos propios") return "Asuntos propios";
+  if (txt === "Ausencia médica") return "Ausencia médica";
+  return "Vacaciones";
+}
+
+function normalizarEstadoVacacion(raw: unknown): SolicitudVacacion["estado"] {
+  return String(raw || "") === "Aprobada" ? "Aprobada" : "Pendiente";
+}
+
+function mapVacacionFila(row: Record<string, unknown>): SolicitudVacacion {
+  const inicio = String(row.fecha_inicio ?? row.fechaInicio ?? FECHA_BASE_ISO);
+  const fin = String(row.fecha_fin ?? row.fechaFin ?? inicio);
+  return {
+    id: String(row.id ?? `vac-${inicio}`),
+    empleado: String(row.empleado ?? ""),
+    tipo: normalizarTipoVacacion(row.tipo),
+    fechaInicio: inicio,
+    fechaFin: fin,
+    motivo: String(row.motivo ?? "Solicitud registrada desde el portal"),
+    estado: normalizarEstadoVacacion(row.estado),
+  };
+}
+
+function mapAlbaranFila(row: Record<string, unknown>): AlbaranSubido {
+  return {
+    id: String(row.id ?? `alb-${Date.now()}`),
+    empleado: String(row.empleado ?? ""),
+    referencia: String(row.referencia ?? "ALB"),
+    obra: String(row.obra ?? OBRAS_ALBARAN[0]),
+    nombreArchivo: String(
+      row.nombre_archivo ?? row.nombreArchivo ?? "Albaran_sin_adjunto.jpg"
+    ),
+    tipoArchivo: String(row.tipo_archivo ?? row.tipoArchivo ?? "image/jpeg"),
+    previewUrl: String(row.preview_url ?? row.previewUrl ?? ""),
+    fechaSubida: String(
+      row.fecha_subida ?? row.fechaSubida ?? FECHA_BASE_CORTA
+    ),
+  };
 }
 
 export default function PaginaSeccion() {
@@ -153,10 +198,121 @@ export default function PaginaSeccion() {
     setFechaFin(iso);
   }, []);
 
+  const cargarRegistrosPortal = useCallback(
+    async (nombreEmpleado: string, soloEsteEmpleado: boolean) => {
+      let vacLocal: SolicitudVacacion[] = [];
+      let albLocal: AlbaranSubido[] = [];
+
+      if (typeof window !== "undefined") {
+        try {
+          const rawVac = window.localStorage.getItem(STORAGE_VACACIONES_KEY);
+          if (rawVac) {
+            const parsedVac = JSON.parse(rawVac);
+            if (Array.isArray(parsedVac)) {
+              vacLocal = parsedVac as SolicitudVacacion[];
+            }
+          }
+        } catch {
+          // Ignorar errores de lectura local
+        }
+
+        try {
+          const rawAlb = window.localStorage.getItem(STORAGE_ALBARANES_KEY);
+          if (rawAlb) {
+            const parsedAlb = JSON.parse(rawAlb);
+            if (Array.isArray(parsedAlb)) {
+              albLocal = parsedAlb as AlbaranSubido[];
+            }
+          }
+        } catch {
+          // Ignorar errores de lectura local
+        }
+      }
+
+      if (!supabase) {
+        setVacaciones(vacLocal);
+        setAlbaranes(albLocal);
+        return;
+      }
+
+      try {
+        let queryVac = supabase
+          .from(TABLA_VACACIONES)
+          .select("*")
+          .order("fecha_inicio", { ascending: false });
+
+        if (soloEsteEmpleado && nombreEmpleado) {
+          queryVac = queryVac.eq("empleado", nombreEmpleado);
+        }
+
+        const { data: rowsVac, error: errVac } = await queryVac.limit(200);
+        if (!errVac && Array.isArray(rowsVac)) {
+          const mapeadas = rowsVac.map((r) =>
+            mapVacacionFila(r as Record<string, unknown>)
+          );
+          setVacaciones(mapeadas);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem(
+                STORAGE_VACACIONES_KEY,
+                JSON.stringify(mapeadas)
+              );
+            } catch {
+              // Ignorar
+            }
+          }
+        } else {
+          setVacaciones(vacLocal);
+        }
+      } catch {
+        setVacaciones(vacLocal);
+      }
+
+      try {
+        let queryAlb = supabase
+          .from(TABLA_ALBARANES)
+          .select("*")
+          .order("id", { ascending: false });
+
+        if (soloEsteEmpleado && nombreEmpleado) {
+          queryAlb = queryAlb.eq("empleado", nombreEmpleado);
+        }
+
+        const { data: rowsAlb, error: errAlb } = await queryAlb.limit(120);
+        if (!errAlb && Array.isArray(rowsAlb)) {
+          const mapeados = rowsAlb.map((r) =>
+            mapAlbaranFila(r as Record<string, unknown>)
+          );
+          setAlbaranes(mapeados);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem(
+                STORAGE_ALBARANES_KEY,
+                JSON.stringify(mapeados.slice(0, 40))
+              );
+            } catch {
+              // Ignorar
+            }
+          }
+        } else {
+          setAlbaranes(albLocal);
+        }
+      } catch {
+        setAlbaranes(albLocal);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     let activo = true;
 
     async function cargarDatosPortal() {
+      if (!supabase) {
+        if (activo) setCargado(true);
+        return;
+      }
+
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData.session?.user;
       const userId = user?.id || "";
@@ -179,6 +335,7 @@ export default function PaginaSeccion() {
         setEsOperario(soloSuyo);
       }
 
+      let empleadoInicial = "";
       const { data: operariosRows } = await supabase
         .from("operarios")
         .select("id, nombre, apellidos, email")
@@ -200,40 +357,17 @@ export default function PaginaSeccion() {
 
         if (soloSuyo && propia) {
           setEmpleadosDisponibles([propia]);
+          empleadoInicial = propia.etiqueta;
           setEmpleadoActivo(propia.etiqueta);
         } else {
           setEmpleadosDisponibles(opciones);
-          setEmpleadoActivo(propia?.etiqueta || opciones[0]?.etiqueta || "");
-        }
-      }
-
-      if (typeof window !== "undefined") {
-        try {
-          const rawVac = window.localStorage.getItem(STORAGE_VACACIONES_KEY);
-          if (rawVac) {
-            const parsedVac = JSON.parse(rawVac);
-            if (Array.isArray(parsedVac) && activo) {
-              setVacaciones(parsedVac as SolicitudVacacion[]);
-            }
-          }
-        } catch {
-          // Ignorar errores de lectura
-        }
-
-        try {
-          const rawAlb = window.localStorage.getItem(STORAGE_ALBARANES_KEY);
-          if (rawAlb) {
-            const parsedAlb = JSON.parse(rawAlb);
-            if (Array.isArray(parsedAlb) && activo) {
-              setAlbaranes(parsedAlb as AlbaranSubido[]);
-            }
-          }
-        } catch {
-          // Ignorar errores de lectura
+          empleadoInicial = propia?.etiqueta || opciones[0]?.etiqueta || "";
+          setEmpleadoActivo(empleadoInicial);
         }
       }
 
       if (activo) {
+        await cargarRegistrosPortal(empleadoInicial, soloSuyo);
         setCargado(true);
       }
     }
@@ -242,7 +376,12 @@ export default function PaginaSeccion() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [cargarRegistrosPortal]);
+
+  useEffect(() => {
+    if (!cargado || !empleadoActivo) return;
+    void cargarRegistrosPortal(empleadoActivo, esOperario);
+  }, [cargado, empleadoActivo, esOperario, cargarRegistrosPortal]);
 
   useEffect(() => {
     if (!cargado || typeof window === "undefined") return;
@@ -278,12 +417,12 @@ export default function PaginaSeccion() {
     [albaranes, empleadoActivo]
   );
 
-  function crearSolicitudVacacion(e: React.FormEvent) {
+  async function crearSolicitudVacacion(e: React.FormEvent) {
     e.preventDefault();
     if (!fechaInicio || !fechaFin) return;
 
     const nueva: SolicitudVacacion = {
-      id: `vac-${fechaInicio}-${vacaciones.length + 1}`,
+      id: `vac-${fechaInicio}-${Date.now()}`,
       empleado: empleadoActivo,
       tipo: tipoVacacion,
       fechaInicio,
@@ -294,13 +433,77 @@ export default function PaginaSeccion() {
 
     setVacaciones((prev) => [nueva, ...prev]);
     setMotivoVacacion("");
+
+    if (supabase) {
+      const { error } = await supabase.from(TABLA_VACACIONES).upsert(
+        {
+          id: nueva.id,
+          empleado: nueva.empleado,
+          tipo: nueva.tipo,
+          fecha_inicio: nueva.fechaInicio,
+          fecha_fin: nueva.fechaFin,
+          motivo: nueva.motivo,
+          estado: nueva.estado,
+        },
+        { onConflict: "id" }
+      );
+      if (error) {
+        setAvisoSeccion(
+          `Solicitud guardada en respaldo local para ${empleadoActivo} (revisa la tabla ${TABLA_VACACIONES} en Supabase).`
+        );
+        return;
+      }
+    }
+
     setAvisoSeccion(
       `Solicitud de ${tipoVacacion.toLowerCase()} registrada para ${empleadoActivo}.`
     );
   }
 
-  function eliminarSolicitudVacacion(id: string) {
-    setVacaciones((prev) => prev.filter((v) => v.id !== id));
+  async function enviarSolicitudBorrado(
+    tablaOrigen: "solicitudes_vacaciones" | "albaranes_portal",
+    registroId: string,
+    resumen: string
+  ) {
+    const idSol = `del-${Date.now()}`;
+    if (supabase) {
+      const { error } = await supabase.from(TABLA_SOLICITUDES_BORRADO).insert({
+        id: idSol,
+        solicitado_por: empleadoActivo || "Operario",
+        tabla_origen: tablaOrigen,
+        registro_id: registroId,
+        resumen,
+        motivo: "Solicitud de borrado enviada desde Portal del Empleado",
+        estado: "Pendiente",
+      });
+
+      if (error) {
+        setAvisoSeccion(
+          `No se pudo enviar la solicitud de borrado (${error.message}). Avísalo a administración.`
+        );
+        return;
+      }
+    }
+
+    setAvisoSeccion(
+      `Solicitud de borrado enviada para: ${resumen}. Queda pendiente de revisión por admin/jefe.`
+    );
+  }
+
+  async function eliminarSolicitudVacacion(item: SolicitudVacacion) {
+    if (esOperario) {
+      await enviarSolicitudBorrado(
+        "solicitudes_vacaciones",
+        item.id,
+        `Vacación/ausencia (${item.tipo} · ${item.fechaInicio} a ${item.fechaFin}) de ${item.empleado}`
+      );
+      return;
+    }
+
+    setVacaciones((prev) => prev.filter((v) => v.id !== item.id));
+    if (supabase) {
+      await supabase.from(TABLA_VACACIONES).delete().eq("id", item.id);
+    }
   }
 
   function manejarArchivoAlbaran(e: React.ChangeEvent<HTMLInputElement>) {
@@ -319,7 +522,7 @@ export default function PaginaSeccion() {
     reader.readAsDataURL(file);
   }
 
-  function guardarAlbaran(e: React.FormEvent) {
+  async function guardarAlbaran(e: React.FormEvent) {
     e.preventDefault();
     const refLimpia =
       referenciaAlbaran.trim() ||
@@ -327,7 +530,7 @@ export default function PaginaSeccion() {
     const nombreDoc = archivoAlbaran?.nombre || "Albaran_sin_adjunto.jpg";
 
     const nuevo: AlbaranSubido = {
-      id: `alb-${hoyIso}-${albaranes.length + 1}`,
+      id: `alb-${hoyIso}-${Date.now()}`,
       empleado: empleadoActivo,
       referencia: refLimpia,
       obra: obraAlbaran,
@@ -340,13 +543,48 @@ export default function PaginaSeccion() {
     setAlbaranes((prev) => [nuevo, ...prev]);
     setReferenciaAlbaran("");
     setArchivoAlbaran(null);
+
+    if (supabase) {
+      const { error } = await supabase.from(TABLA_ALBARANES).upsert(
+        {
+          id: nuevo.id,
+          empleado: nuevo.empleado,
+          referencia: nuevo.referencia,
+          obra: nuevo.obra,
+          nombre_archivo: nuevo.nombreArchivo,
+          tipo_archivo: nuevo.tipoArchivo,
+          preview_url: nuevo.previewUrl,
+          fecha_subida: nuevo.fechaSubida,
+        },
+        { onConflict: "id" }
+      );
+      if (error) {
+        setAvisoSeccion(
+          `Albarán ${refLimpia} guardado en respaldo local para ${obraAlbaran} (revisa la tabla ${TABLA_ALBARANES} en Supabase).`
+        );
+        return;
+      }
+    }
+
     setAvisoSeccion(
       `Albarán ${refLimpia} guardado para ${obraAlbaran} (sin importes ni facturación).`
     );
   }
 
-  function eliminarAlbaran(id: string) {
-    setAlbaranes((prev) => prev.filter((a) => a.id !== id));
+  async function eliminarAlbaran(item: AlbaranSubido) {
+    if (esOperario) {
+      await enviarSolicitudBorrado(
+        "albaranes_portal",
+        item.id,
+        `Albarán ${item.referencia} (${item.obra} · ${item.nombreArchivo}) de ${item.empleado}`
+      );
+      return;
+    }
+
+    setAlbaranes((prev) => prev.filter((a) => a.id !== item.id));
+    if (supabase) {
+      await supabase.from(TABLA_ALBARANES).delete().eq("id", item.id);
+    }
   }
 
   return (
@@ -539,7 +777,7 @@ export default function PaginaSeccion() {
             </div>
 
             <form
-              onSubmit={crearSolicitudVacacion}
+              onSubmit={(e) => void crearSolicitudVacacion(e)}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs"
             >
               <div className="space-y-1">
@@ -632,11 +870,23 @@ export default function PaginaSeccion() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => eliminarSolicitudVacacion(v.id)}
-                        className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
-                        aria-label="Eliminar solicitud"
+                        onClick={() => void eliminarSolicitudVacacion(v)}
+                        className={
+                          esOperario
+                            ? "px-2.5 py-1 rounded-full text-[10px] font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 cursor-pointer"
+                            : "p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        }
+                        aria-label={
+                          esOperario
+                            ? "Solicitar borrado de solicitud"
+                            : "Eliminar solicitud"
+                        }
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {esOperario ? (
+                          "Solicitar borrado"
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -668,7 +918,7 @@ export default function PaginaSeccion() {
             </div>
 
             <form
-              onSubmit={guardarAlbaran}
+              onSubmit={(e) => void guardarAlbaran(e)}
               className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
             >
               <div className="space-y-1">
@@ -782,11 +1032,23 @@ export default function PaginaSeccion() {
 
                     <button
                       type="button"
-                      onClick={() => eliminarAlbaran(alb.id)}
-                      className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer shrink-0"
-                      aria-label="Eliminar albarán"
+                      onClick={() => void eliminarAlbaran(alb)}
+                      className={
+                        esOperario
+                          ? "px-2.5 py-1 rounded-full text-[10px] font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 cursor-pointer shrink-0"
+                          : "p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer shrink-0"
+                      }
+                      aria-label={
+                        esOperario
+                          ? "Solicitar borrado de albarán"
+                          : "Eliminar albarán"
+                      }
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      {esOperario ? (
+                        "Solicitar borrado"
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 ))}

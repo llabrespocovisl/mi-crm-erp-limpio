@@ -47,6 +47,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 const STORAGE_KEY = "control_financiero_agenda_v4";
+const TABLA_CONTROL_FINANCIERO = "control_financiero_estado";
+const ID_REGISTRO_FINANCIERO = "principal";
 const FECHA_BASE_NEUTRA = "2000-01-01";
 const MES_BASE_NEUTRO = "2000-01";
 
@@ -139,6 +141,16 @@ interface EntradaProgramada {
   etiquetaTipo: TipoEtiqueta;
   etiquetaNombre: string;
   adjunto?: AdjuntoDoc;
+}
+
+interface EstadoPersistenteFinanciero {
+  saldoBanco: number;
+  usarBd: boolean;
+  fijos: FijoRecurrente[];
+  ajustesFijos: AjusteFijoMes;
+  salidas: SalidaProgramada[];
+  entradas: EntradaProgramada[];
+  postIts: PostItDia[];
 }
 
 interface ItemDia {
@@ -375,6 +387,43 @@ function mapEntradaBD(
   };
 }
 
+function parsearEstadoFinanciero(
+  rawObj: unknown
+): Partial<EstadoPersistenteFinanciero> | null {
+  if (!rawObj || typeof rawObj !== "object") return null;
+  const obj = rawObj as Record<string, unknown>;
+  const payload =
+    obj.datos && typeof obj.datos === "object"
+      ? (obj.datos as Record<string, unknown>)
+      : obj;
+
+  return {
+    saldoBanco:
+      typeof payload.saldoBanco === "number"
+        ? payload.saldoBanco
+        : typeof obj.saldo_banco === "number"
+        ? obj.saldo_banco
+        : undefined,
+    usarBd: typeof payload.usarBd === "boolean" ? payload.usarBd : undefined,
+    fijos: Array.isArray(payload.fijos)
+      ? (payload.fijos as FijoRecurrente[])
+      : undefined,
+    ajustesFijos:
+      payload.ajustesFijos && typeof payload.ajustesFijos === "object"
+        ? (payload.ajustesFijos as AjusteFijoMes)
+        : undefined,
+    salidas: Array.isArray(payload.salidas)
+      ? (payload.salidas as SalidaProgramada[])
+      : undefined,
+    entradas: Array.isArray(payload.entradas)
+      ? (payload.entradas as EntradaProgramada[])
+      : undefined,
+    postIts: Array.isArray(payload.postIts)
+      ? (payload.postIts as PostItDia[])
+      : undefined,
+  };
+}
+
 function leerDoc(file: File): Promise<AdjuntoDoc> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -566,6 +615,61 @@ export default function ControlFinancieroPage() {
     return Array.from(mapCli.values()).sort();
   }, [clientesBd, entradas]);
 
+  const aplicarEstadoCargado = useCallback(
+    (parsed: Partial<EstadoPersistenteFinanciero> | null) => {
+      if (!parsed) return;
+      if (typeof parsed.saldoBanco === "number")
+        setSaldoBanco(parsed.saldoBanco);
+      if (typeof parsed.usarBd === "boolean") setUsarBd(parsed.usarBd);
+      if (Array.isArray(parsed.fijos)) setFijos(parsed.fijos);
+      if (parsed.ajustesFijos && typeof parsed.ajustesFijos === "object")
+        setAjustesFijos(parsed.ajustesFijos);
+      if (Array.isArray(parsed.salidas)) setSalidas(parsed.salidas);
+      if (Array.isArray(parsed.entradas)) setEntradas(parsed.entradas);
+      if (Array.isArray(parsed.postIts)) setPostIts(parsed.postIts);
+    },
+    []
+  );
+
+  const cargarEstadoDesdeSupabase = useCallback(async (): Promise<boolean> => {
+    if (!supabase) return false;
+    try {
+      const { data, error } = await supabase
+        .from(TABLA_CONTROL_FINANCIERO)
+        .select("id, datos, saldo_banco, actualizado_en")
+        .eq("id", ID_REGISTRO_FINANCIERO)
+        .maybeSingle();
+
+      if (error || !data) return false;
+      const parsed = parsearEstadoFinanciero(data);
+      if (!parsed) return false;
+      aplicarEstadoCargado(parsed);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [aplicarEstadoCargado]);
+
+  const guardarEstadoEnSupabase = useCallback(
+    async (estado: EstadoPersistenteFinanciero) => {
+      if (!supabase) return;
+      try {
+        await supabase.from(TABLA_CONTROL_FINANCIERO).upsert(
+          {
+            id: ID_REGISTRO_FINANCIERO,
+            saldo_banco: estado.saldoBanco,
+            datos: estado,
+            actualizado_en: new Date().toISOString(),
+          },
+          { onConflict: "id" }
+        );
+      } catch {
+        // Mantiene caché local sin interrumpir al usuario
+      }
+    },
+    []
+  );
+
   const sincronizarBd = useCallback(
     async (refHoy = fechaHoy) => {
       if (!supabase) return;
@@ -621,45 +725,46 @@ export default function ControlFinancieroPage() {
     setAltaFecha(hoy);
     setPostItFecha(hoy);
 
+    let cargadaDesdeLocal = false;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const p = JSON.parse(raw);
-        if (typeof p.saldoBanco === "number") setSaldoBanco(p.saldoBanco);
-        if (typeof p.usarBd === "boolean") setUsarBd(p.usarBd);
-        if (Array.isArray(p.fijos)) setFijos(p.fijos);
-        if (p.ajustesFijos && typeof p.ajustesFijos === "object")
-          setAjustesFijos(p.ajustesFijos);
-        if (Array.isArray(p.salidas)) setSalidas(p.salidas);
-        if (Array.isArray(p.entradas)) setEntradas(p.entradas);
-        if (Array.isArray(p.postIts)) setPostIts(p.postIts);
+        aplicarEstadoCargado(parsearEstadoFinanciero(JSON.parse(raw)));
+        cargadaDesdeLocal = true;
       }
     } catch {
       // Ignora
-    } finally {
-      setHidratado(true);
     }
-    void sincronizarBd(hoy);
-  }, [sincronizarBd]);
+
+    void (async () => {
+      const okBd = await cargarEstadoDesdeSupabase();
+      if (!okBd && !cargadaDesdeLocal) {
+        // Sin datos previos en BD ni local
+      }
+      setHidratado(true);
+      await sincronizarBd(hoy);
+    })();
+  }, [aplicarEstadoCargado, cargarEstadoDesdeSupabase, sincronizarBd]);
 
   useEffect(() => {
     if (!hidratado || typeof window === "undefined") return;
+    const estadoActual: EstadoPersistenteFinanciero = {
+      saldoBanco,
+      usarBd,
+      fijos,
+      ajustesFijos,
+      salidas,
+      entradas,
+      postIts,
+    };
+
     try {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          saldoBanco,
-          usarBd,
-          fijos,
-          ajustesFijos,
-          salidas,
-          entradas,
-          postIts,
-        })
-      );
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(estadoActual));
     } catch {
       setAlerta("Archivo demasiado grande para guardarlo en local.");
     }
+
+    void guardarEstadoEnSupabase(estadoActual);
   }, [
     hidratado,
     saldoBanco,
@@ -669,6 +774,7 @@ export default function ControlFinancieroPage() {
     salidas,
     entradas,
     postIts,
+    guardarEstadoEnSupabase,
   ]);
 
   const mesesDisponibles = useMemo(() => {
@@ -1601,6 +1707,12 @@ export default function ControlFinancieroPage() {
 
   function vaciarTodo() {
     if (typeof window !== "undefined") window.localStorage.removeItem(STORAGE_KEY);
+    if (supabase) {
+      void supabase
+        .from(TABLA_CONTROL_FINANCIERO)
+        .delete()
+        .eq("id", ID_REGISTRO_FINANCIERO);
+    }
     setSaldoBanco(0);
     setFijos([]);
     setAjustesFijos({});

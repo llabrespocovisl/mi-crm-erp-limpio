@@ -6,6 +6,11 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabaseClient";
 import {
+  RolUsuario,
+  normalizarRolUsuario,
+  esRolGestion,
+} from "../../lib/roles";
+import {
   LayoutDashboard,
   Shovel,
   FileCheck2,
@@ -35,8 +40,6 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 const NOMBRE_EMPRESA = "Llabrés Pocoví";
-
-type RolInterno = "admin" | "jefe" | "operario";
 
 interface ModuloShellProps {
   titulo: string;
@@ -130,14 +133,7 @@ const ESTILOS_ITEM_ACTIVO = [
   },
 ];
 
-function normalizarRol(valorRol: string | null | undefined): RolInterno {
-  const limpio = (valorRol || "").trim().toLowerCase();
-  if (limpio === "jefe") return "jefe";
-  if (limpio === "operario" || limpio === "empleado") return "operario";
-  return "admin";
-}
-
-function etiquetaRol(rol: RolInterno): string {
+function etiquetaRol(rol: RolUsuario): string {
   if (rol === "jefe") return "Jefe";
   if (rol === "operario") return "Operario";
   return "Admin";
@@ -151,7 +147,7 @@ export default function ModuloShell({
 }: ModuloShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [rolActual, setRolActual] = useState<RolInterno>("operario");
+  const [rolActual, setRolActual] = useState<RolUsuario>("operario");
   const [cargandoRol, setCargandoRol] = useState<boolean>(Boolean(supabase));
   const [cerrandoSesion, setCerrandoSesion] = useState<boolean>(false);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
@@ -172,7 +168,7 @@ export default function ModuloShell({
 
       if (!activo) return;
 
-      setRolActual(normalizarRol(profile?.rol));
+      setRolActual(normalizarRolUsuario(profile?.rol));
       rolResueltoRef.current = true;
       setCargandoRol(false);
     }
@@ -274,6 +270,9 @@ export default function ModuloShell({
     }
     if (rolActual === "operario") {
       return Boolean(item.soloOperario);
+    }
+    if (item.soloGestion && !esRolGestion(rolActual)) {
+      return false;
     }
     return true;
   });
