@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../../lib/supabaseClient";
 import {
   Play,
   Pause,
@@ -21,13 +21,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600"],
   display: "swap",
 });
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
 
 type RolInterno = "admin" | "jefe" | "operario";
 
