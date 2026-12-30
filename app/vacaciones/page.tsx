@@ -18,6 +18,8 @@ import {
   RefreshCw,
   AlertTriangle,
   Database,
+  Bell,
+  Check,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -54,6 +56,20 @@ interface RegistroVacacion {
   estado?: string | null;
   observaciones?: string | null;
   created_at?: string | null;
+}
+
+interface AvisoErrorRegistro {
+  id: string;
+  modulo?: string | null;
+  tabla_origen?: string | null;
+  registro_id?: string | null;
+  resumen_registro?: string | null;
+  resumen?: string | null;
+  solicitado_por?: string | null;
+  motivo?: string | null;
+  estado?: string | null;
+  created_at?: string | null;
+  creado_en?: string | null;
 }
 
 const STORAGE_VACACIONES_KEY = "vacaciones_locales_v1";
@@ -125,13 +141,25 @@ function guardarVacacionesLocales(lista: RegistroVacacion[]) {
   }
 }
 
-function guardarAvisoErrorLocal(payload: Record<string, unknown>) {
-  if (typeof window === "undefined") return;
+function leerAvisosErrorLocales(): AvisoErrorRegistro[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_AVISOS_ERROR_KEY);
-    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
-    const next = [payload, ...(Array.isArray(prev) ? prev : [])].slice(0, 50);
-    window.localStorage.setItem(STORAGE_AVISOS_ERROR_KEY, JSON.stringify(next));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AvisoErrorRegistro[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarAvisosErrorLocales(lista: AvisoErrorRegistro[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_AVISOS_ERROR_KEY,
+      JSON.stringify(lista.slice(0, 60))
+    );
   } catch {
     // Ignorar errores de almacenamiento
   }
@@ -201,6 +229,7 @@ function perteneceAlUsuario(
 
 export default function VacacionesPage() {
   const [registros, setRegistros] = useState<RegistroVacacion[]>([]);
+  const [avisosError, setAvisosError] = useState<AvisoErrorRegistro[]>([]);
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
   const [modoLocalTablaPendiente, setModoLocalTablaPendiente] = useState(false);
@@ -237,6 +266,43 @@ export default function VacacionesPage() {
     setFormFin((prev) => prev || hoy);
   }, []);
 
+  const cargarAvisosError = useCallback(async (esGestor: boolean) => {
+    const locales = leerAvisosErrorLocales();
+    if (!esGestor || !supabase) {
+      setAvisosError(locales);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("solicitudes_borrado")
+      .select("*")
+      .order("creado_en", { ascending: false });
+
+    if (error) {
+      const fallback = await supabase.from("solicitudes_borrado").select("*");
+      if (!fallback.error && Array.isArray(fallback.data)) {
+        const remotos = fallback.data as AvisoErrorRegistro[];
+        const idsRemotos = new Set(remotos.map((r) => String(r.id)));
+        const combinados = [
+          ...remotos,
+          ...locales.filter((l) => !idsRemotos.has(String(l.id))),
+        ];
+        setAvisosError(combinados);
+        return;
+      }
+      setAvisosError(locales);
+      return;
+    }
+
+    const remotos = (data ?? []) as AvisoErrorRegistro[];
+    const idsRemotos = new Set(remotos.map((r) => String(r.id)));
+    const combinados = [
+      ...remotos,
+      ...locales.filter((l) => !idsRemotos.has(String(l.id))),
+    ];
+    setAvisosError(combinados);
+  }, []);
+
   const cargarVacaciones = useCallback(async () => {
     setCargando(true);
     setErrorMsg(null);
@@ -245,6 +311,7 @@ export default function VacacionesPage() {
     if (!supabase) {
       setModoLocalTablaPendiente(true);
       setRegistros(locales);
+      setAvisosError(leerAvisosErrorLocales());
       setCargando(false);
       return;
     }
@@ -304,6 +371,10 @@ export default function VacacionesPage() {
     setUsuarioSesion(infoUsuario);
     setFormEmpleado((prev) => prev || infoUsuario.nombre);
 
+    const esGestor =
+      infoUsuario.rol === "admin" || infoUsuario.rol === "jefe";
+    await cargarAvisosError(esGestor);
+
     const { data, error } = await supabase
       .from("vacaciones")
       .select("*")
@@ -354,7 +425,7 @@ export default function VacacionesPage() {
     }
 
     setCargando(false);
-  }, []);
+  }, [cargarAvisosError]);
 
   useEffect(() => {
     void cargarVacaciones();
@@ -580,29 +651,102 @@ export default function VacacionesPage() {
 
     const detalleRegistro = `${itemAvisoError.empleado || itemAvisoError.operario || "Registro"} (${itemAvisoError.tipo || "Ausencia"} · ${formatearFechaCorta(itemAvisoError.fecha_inicio)} - ${formatearFechaCorta(itemAvisoError.fecha_fin)})`;
     const motivoLimpio =
-      motivoError.trim() || "Registro puesto por error; solicito revisión o borrado.";
+      motivoError.trim() ||
+      "Registro puesto por error; solicito revisión o borrado.";
 
-    const payloadAviso: Record<string, unknown> = {
+    const idAviso = `err-${Date.now()}`;
+    const ahoraIso = new Date().toISOString();
+
+    const nuevoAviso: AvisoErrorRegistro = {
+      id: idAviso,
       modulo: "vacaciones",
-      registro_id: itemAvisoError.id,
+      tabla_origen: "vacaciones",
+      registro_id: String(itemAvisoError.id),
       resumen_registro: detalleRegistro,
+      resumen: detalleRegistro,
       solicitado_por:
         usuarioSesion?.nombre || usuarioSesion?.email || "Operario",
       motivo: motivoLimpio,
-      estado: "pendiente",
-      created_at: new Date().toISOString(),
+      estado: "Pendiente",
+      created_at: ahoraIso,
+      creado_en: ahoraIso,
     };
 
+    const actualizadosLocal = [nuevoAviso, ...leerAvisosErrorLocales()].slice(
+      0,
+      60
+    );
+    guardarAvisosErrorLocales(actualizadosLocal);
+
     if (supabase) {
-      await supabase.from("solicitudes_borrado").insert(payloadAviso);
+      const { error } = await supabase.from("solicitudes_borrado").insert({
+        id: idAviso,
+        solicitado_por: nuevoAviso.solicitado_por,
+        tabla_origen: "vacaciones",
+        registro_id: String(itemAvisoError.id),
+        resumen: detalleRegistro,
+        motivo: motivoLimpio,
+        estado: "Pendiente",
+        creado_en: ahoraIso,
+      });
+
+      if (error && puedeGestionar) {
+        setErrorMsg(
+          `Aviso guardado en local, pero no en Supabase (${error.message}). Revisa que exista la tabla public.solicitudes_borrado.`
+        );
+      }
     }
-    guardarAvisoErrorLocal(payloadAviso);
+
+    if (puedeGestionar) {
+      setAvisosError((prev) => [nuevoAviso, ...prev]);
+    }
 
     setItemAvisoError(null);
     setMotivoError("");
     setAvisoOk(
-      `Aviso de error enviado para "${detalleRegistro}". Te llegará para revisarlo o borrarlo.`
+      `Aviso de error registrado para "${detalleRegistro}". Queda visible en el panel de avisos de dirección.`
     );
+    setProcesando(false);
+  }
+
+  async function handleMarcarAvisoRevisado(idAviso: string) {
+    if (!puedeGestionar || procesando) return;
+    setProcesando(true);
+
+    if (supabase) {
+      await supabase
+        .from("solicitudes_borrado")
+        .update({ estado: "Revisado" })
+        .eq("id", idAviso);
+    }
+
+    setAvisosError((prev) => {
+      const next = prev.map((a) =>
+        String(a.id) === String(idAviso) ? { ...a, estado: "Revisado" } : a
+      );
+      guardarAvisosErrorLocales(next);
+      return next;
+    });
+
+    setAvisoOk("Aviso marcado como revisado.");
+    setProcesando(false);
+  }
+
+  async function handleEliminarAviso(idAviso: string) {
+    if (!puedeGestionar || procesando) return;
+    setProcesando(true);
+
+    if (supabase) {
+      await supabase.from("solicitudes_borrado").delete().eq("id", idAviso);
+    }
+
+    setAvisosError((prev) => {
+      const next = prev.filter((a) => String(a.id) !== String(idAviso));
+      guardarAvisosErrorLocales(next);
+      return next;
+    });
+
+    setAvisoOk("Aviso eliminado.");
     setProcesando(false);
   }
 
@@ -731,6 +875,100 @@ export default function VacacionesPage() {
             </strong>
           </div>
         </div>
+
+        {puedeGestionar && (
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-700" />
+                <h2 className="text-sm font-semibold text-stone-900">
+                  Avisos de error / solicitudes de revisión
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200/80">
+                  {avisosError.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={cargando || procesando}
+                onClick={() => {
+                  void cargarAvisosError(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-[11px] font-medium text-stone-700 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Refrescar avisos</span>
+              </button>
+            </div>
+
+            {avisosError.length === 0 ? (
+              <p className="text-xs text-stone-400 py-2">
+                No hay avisos de error pendientes en este momento.
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-100 text-xs">
+                {avisosError.map((av) => {
+                  const resumenTexto =
+                    av.resumen || av.resumen_registro || "Registro de vacaciones";
+                  const estadoAviso = av.estado || "Pendiente";
+                  return (
+                    <div
+                      key={av.id}
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-stone-900">
+                            {resumenTexto}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                              estadoAviso.toLowerCase() === "revisado"
+                                ? "bg-emerald-50 text-emerald-800 border-emerald-200/80"
+                                : "bg-amber-50 text-amber-900 border-amber-200/80"
+                            }`}
+                          >
+                            {estadoAviso}
+                          </span>
+                        </div>
+                        <p className="text-stone-600">
+                          <strong>Motivo:</strong> {av.motivo || "—"}
+                        </p>
+                        <p className="text-[11px] text-stone-400">
+                          Avisado por {av.solicitado_por || "Usuario"} ·{" "}
+                          {formatearFechaCorta(av.creado_en || av.created_at)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {estadoAviso.toLowerCase() !== "revisado" && (
+                          <button
+                            type="button"
+                            disabled={procesando}
+                            onClick={() => void handleMarcarAvisoRevisado(av.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 text-[11px] font-medium cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Revisado</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={procesando}
+                          onClick={() => void handleEliminarAviso(av.id)}
+                          title="Eliminar aviso"
+                          className="p-1.5 rounded-full text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
