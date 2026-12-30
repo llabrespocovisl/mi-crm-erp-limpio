@@ -150,17 +150,19 @@ export default function VacacionesPage() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [formEmpleado, setFormEmpleado] = useState("");
   const [formTipo, setFormTipo] = useState<TipoAusencia>("Vacaciones");
-  const [formInicio, setFormInicio] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
-  const [formFin, setFormFin] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [formInicio, setFormInicio] = useState("");
+  const [formFin, setFormFin] = useState("");
   const [formObservaciones, setFormObservaciones] = useState("");
 
   const puedeGestionar =
     usuarioSesion?.rol === "admin" || usuarioSesion?.rol === "jefe";
   const esOperario = usuarioSesion?.rol === "operario";
+
+  useEffect(() => {
+    const hoy = new Date().toISOString().slice(0, 10);
+    setFormInicio((prev) => prev || hoy);
+    setFormFin((prev) => prev || hoy);
+  }, []);
 
   const cargarVacaciones = useCallback(async () => {
     setCargando(true);
@@ -274,7 +276,9 @@ export default function VacacionesPage() {
 
     for (const r of registros) {
       const est = normalizarEstado(r.estado);
-      const d = Number(r.dias) || calcularDiasLaborables(r.fecha_inicio || "", r.fecha_fin || "");
+      const d =
+        Number(r.dias) ||
+        calcularDiasLaborables(r.fecha_inicio || "", r.fecha_fin || "");
       if (est === "Pendiente") pendientes += 1;
       if (est === "Aprobada") {
         aprobadas += 1;
