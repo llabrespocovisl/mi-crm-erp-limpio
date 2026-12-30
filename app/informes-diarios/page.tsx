@@ -425,6 +425,8 @@ export default function InformesDiariosPage() {
   const firmaFormCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const firmaDetalleCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const puedeBorrarInforme = !rolSesionOperario && rolActual === "direccion";
+
   useEffect(() => {
     const hoy = new Date();
     const yyyy = hoy.getFullYear();
@@ -982,12 +984,12 @@ export default function InformesDiariosPage() {
   };
 
   const handleBorrarInforme = async (id: string, numero: string) => {
-    const objetivo = informes.find((inf) => inf.id === id);
-    if (objetivo?.estado === "facturado" && rolActual !== "direccion") {
-      alert("No se puede borrar un informe ya facturado en vista Operario.");
+    if (!puedeBorrarInforme) {
+      alert("El borrado directo está reservado a Dirección.");
       return;
     }
 
+    const objetivo = informes.find((inf) => inf.id === id);
     const ok = window.confirm(`¿Eliminar el informe ${numero} de la aplicación?`);
     if (!ok) return;
 
@@ -1667,8 +1669,7 @@ export default function InformesDiariosPage() {
                     Descargar PDF
                   </button>
 
-                  {(rolActual === "direccion" ||
-                    (verPrecios && informeSeleccionado.estado !== "facturado")) && (
+                  {puedeBorrarInforme && (
                     <button
                       type="button"
                       onClick={() =>
@@ -2187,7 +2188,7 @@ export default function InformesDiariosPage() {
                   </p>
                   <p className="text-xs text-stone-500 mt-0.5">
                     {rolActual === "operario"
-                      ? "Vista operario: creación digital o en bloc físico, firma y borrado de partes no facturados."
+                      ? "Vista operario: creación digital o en bloc físico y firma de partes."
                       : "Vista dirección: numeración digital en app, número manual en bloc físico, estados, historial, resumen y conversión."}
                   </p>
                 </div>
@@ -2678,8 +2679,7 @@ export default function InformesDiariosPage() {
                             >
                               <Mail className="w-3.5 h-3.5" />
                             </button>
-                            {(rolActual === "direccion" ||
-                              inf.estado !== "facturado") && (
+                            {puedeBorrarInforme && (
                               <button
                                 type="button"
                                 onClick={() =>
