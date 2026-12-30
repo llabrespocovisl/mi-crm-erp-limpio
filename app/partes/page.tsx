@@ -144,11 +144,9 @@ function leerPartesLocales(): ParteHoras[] {
 function guardarPartesLocales(lista: ParteHoras[]) {
   if (typeof window === "undefined") return;
   try {
-    // Evitamos saturar localStorage si hay imágenes muy pesadas: mantenemos hasta 40 registros recientes
     const recortada = lista.slice(0, 40);
     window.localStorage.setItem(STORAGE_PARTES_KEY, JSON.stringify(recortada));
   } catch {
-    // Si supera cuota por fotos grandes, guardamos sin base64 pesado
     try {
       const sinFotoPesada = lista.slice(0, 40).map((item) => ({
         ...item,
@@ -236,7 +234,11 @@ export default function PartesPage() {
   const inputFotoRef = useRef<HTMLInputElement | null>(null);
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
   const esOperario = rolActual === "operario";
-  useEffect(() => { if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail); if (esOperario && vista !== "diario") setVista("diario"); }, [esOperario, usuarioEmail, vista]);
+
+  useEffect(() => {
+    if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail);
+    if (esOperario && vista !== "diario") setVista("diario");
+  }, [esOperario, usuarioEmail, vista]);
 
   const cargarPartes = useCallback(async () => {
     setCargando(true);
@@ -260,7 +262,9 @@ export default function PartesPage() {
         .eq("id", user.id)
         .single();
       rolDetectado = normalizarRol(profile?.rol);
-      emailDetectado = String(profile?.email || user.email || "").trim().toLowerCase();
+      emailDetectado = String(profile?.email || user.email || "")
+        .trim()
+        .toLowerCase();
       setRolActual(rolDetectado);
       setUsuarioEmail(emailDetectado);
     }
@@ -273,7 +277,6 @@ export default function PartesPage() {
     if (!error) {
       setModoLocalTablaPendiente(false);
       const remotas = (data ?? []) as ParteHoras[];
-      // Conservamos fotos adjuntas locales si el id coincide
       const mapaFotosLocales = new Map(
         locales
           .filter((l) => l.foto_parte)
@@ -284,7 +287,11 @@ export default function PartesPage() {
         rolDetectado === "operario" && emailDetectado
           ? remotas.filter((r) => {
               const nom = String(r.operario || r.empleado || "").toLowerCase();
-              return nom === emailDetectado || nom.includes(emailDetectado) || (alias && nom.includes(alias));
+              return (
+                nom === emailDetectado ||
+                nom.includes(emailDetectado) ||
+                (alias && nom.includes(alias))
+              );
             })
           : remotas;
       const combinadas = remotasFiltradas.map((r) => {
@@ -316,7 +323,9 @@ export default function PartesPage() {
       const remotas = (fallback.data ?? []) as ParteHoras[];
       setPartes(remotas);
       guardarPartesLocales(remotas);
-    } else if (esErrorTablaInexistente(fallback.error.message || "", fallback.error.code)) {
+    } else if (
+      esErrorTablaInexistente(fallback.error.message || "", fallback.error.code)
+    ) {
       setModoLocalTablaPendiente(true);
       setPartes(locales);
     } else {
@@ -349,7 +358,11 @@ export default function PartesPage() {
     const alias = usuarioEmail.split("@")[0].toLowerCase();
     return partes.filter((p) => {
       const nom = String(p.operario || p.empleado || "").toLowerCase();
-      return nom === usuarioEmail || nom.includes(usuarioEmail) || (alias && nom.includes(alias));
+      return (
+        nom === usuarioEmail ||
+        nom.includes(usuarioEmail) ||
+        (alias && nom.includes(alias))
+      );
     });
   }, [partes, rolActual, usuarioEmail]);
 
@@ -476,7 +489,11 @@ export default function PartesPage() {
           nombre_archivo_foto: registroCompleto.nombre_archivo_foto,
         };
 
-        let res = await supabase.from("partes").insert(dbPayload).select("*").single();
+        let res = await supabase
+          .from("partes")
+          .insert(dbPayload)
+          .select("*")
+          .single();
         if (res.error) {
           if (esErrorTablaInexistente(res.error.message || "", res.error.code)) {
             setModoLocalTablaPendiente(true);
@@ -488,8 +505,15 @@ export default function PartesPage() {
               tarea: registroCompleto.tarea,
               horas: registroCompleto.horas,
             };
-            res = await supabase.from("partes").insert(basePayload).select("*").single();
-            if (res.error && !esErrorTablaInexistente(res.error.message || "", res.error.code)) {
+            res = await supabase
+              .from("partes")
+              .insert(basePayload)
+              .select("*")
+              .single();
+            if (
+              res.error &&
+              !esErrorTablaInexistente(res.error.message || "", res.error.code)
+            ) {
               setAviso({
                 tipo: "error",
                 texto: `No se pudo guardar en Supabase: ${res.error.message}`,
@@ -672,7 +696,6 @@ export default function PartesPage() {
           </div>
         )}
 
-        {/* Barra superior de vista, mes, CSV y nuevo parte */}
         <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -687,19 +710,19 @@ export default function PartesPage() {
               >
                 Partes diarios
               </button>
-{!esOperario && (
-              <button
-                type="button"
-                onClick={() => setVista("mensual")}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  vista === "mensual"
-                    ? "bg-stone-900 text-white"
-                    : "bg-[#FAF9F6] text-stone-600 border border-stone-200/80 hover:bg-stone-100"
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Resumen por persona</span>
-              </button>
+              {!esOperario && (
+                <button
+                  type="button"
+                  onClick={() => setVista("mensual")}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    vista === "mensual"
+                      ? "bg-stone-900 text-white"
+                      : "bg-[#FAF9F6] text-stone-600 border border-stone-200/80 hover:bg-stone-100"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Resumen por persona</span>
+                </button>
               )}
             </div>
 
@@ -791,7 +814,6 @@ export default function PartesPage() {
           </div>
         </div>
 
-        {/* VISTA 1: PARTES DIARIOS */}
         {vista === "diario" && (
           <div className="bg-white/95 border border-stone-200/75 rounded-[28px] overflow-hidden">
             {cargando ? (
@@ -920,7 +942,6 @@ export default function PartesPage() {
           </div>
         )}
 
-        {/* VISTA 2: RESUMEN DE CADA PERSONA + SU DETALLE */}
         {vista === "mensual" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {resumenMensualPorEmpleado.length === 0 ? (
@@ -1048,7 +1069,6 @@ export default function PartesPage() {
           </div>
         )}
 
-        {/* MODAL NUEVO PARTE DIARIO + FOTO / ESCÁNER */}
         {modalAbierto && (
           <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
             <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] max-w-lg w-full p-6 sm:p-7 space-y-4 my-auto">
@@ -1181,7 +1201,6 @@ export default function PartesPage() {
                   />
                 </div>
 
-                {/* Foto o escáner de parte en papel */}
                 <div className="space-y-2">
                   <label className="font-medium text-stone-700 block">
                     Foto o escáner de parte en papel (opcional)
@@ -1269,7 +1288,6 @@ export default function PartesPage() {
           </div>
         )}
 
-        {/* VISOR DE FOTO / ESCÁNER */}
         {visorFoto && (
           <div
             onClick={() => setVisorFoto(null)}
