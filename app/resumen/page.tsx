@@ -22,9 +22,7 @@ import {
   CheckCircle2,
   X,
   RefreshCw,
-  Plus,
   Receipt,
-  Sparkles,
   ChevronRight,
   ChevronLeft,
   AlertTriangle,
@@ -32,6 +30,9 @@ import {
   Check,
   Search,
   Inbox,
+  Pencil,
+  Save,
+  LayoutGrid,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -47,9 +48,13 @@ const TABLA_SEMANA = "resumen_plan_semanal";
 
 const PLANTILLA_BASE: string[] = [];
 
-const PLANTILLAS_MENSAJE: { titulo: string; texto: string; tipo: MensajeRecordatorio["tipo"] }[] = [
+const PLANTILLAS_MENSAJE: {
+  titulo: string;
+  texto: string;
+  tipo: MensajeRecordatorio["tipo"];
+}[] = [
   {
-    titulo: "Fichaje pendiente",
+    titulo: "Recordar fichaje",
     texto: "Recordatorio: registra tu fichaje de entrada/salida y pausas en Fichajes.",
     tipo: "recordatorio_fichaje",
   },
@@ -59,23 +64,24 @@ const PLANTILLAS_MENSAJE: { titulo: string; texto: string; tipo: MensajeRecordat
     tipo: "aviso_gestion",
   },
   {
-    titulo: "Albarán / firma",
+    titulo: "Albarán pendiente",
     texto: "Por favor revisa y sube el albarán firmado o pendiente de hoy.",
     tipo: "aviso_gestion",
   },
 ];
 
 const DIAS_SEMANA = [
-  { key: "lunes", label: "Lun" },
-  { key: "martes", label: "Mar" },
-  { key: "miercoles", label: "Mié" },
-  { key: "jueves", label: "Jue" },
-  { key: "viernes", label: "Vie" },
-  { key: "sabado", label: "Sáb" },
-  { key: "domingo", label: "Dom" },
+  { key: "lunes", label: "Lun", nombre: "Lunes" },
+  { key: "martes", label: "Mar", nombre: "Martes" },
+  { key: "miercoles", label: "Mié", nombre: "Miércoles" },
+  { key: "jueves", label: "Jue", nombre: "Jueves" },
+  { key: "viernes", label: "Vie", nombre: "Viernes" },
+  { key: "sabado", label: "Sáb", nombre: "Sábado" },
+  { key: "domingo", label: "Dom", nombre: "Domingo" },
 ] as const;
 
 type DiaSemanaKey = (typeof DIAS_SEMANA)[number]["key"];
+type VistaResumen = "general" | "avisos" | "semana";
 
 interface ObraResumen {
   id: string;
@@ -137,15 +143,15 @@ function badgeEstadoObra(estado: string | null | undefined) {
     case "en curso":
     case "activa":
     case "activo":
-      return "bg-emerald-50/90 text-emerald-800 border-emerald-200/80";
+      return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
     case "planificado":
     case "pendiente":
-      return "bg-sky-50/90 text-sky-800 border-sky-200/80";
+      return "bg-sky-50 text-sky-800 border-sky-200/80";
     case "finalizada":
     case "completada":
-      return "bg-[#FAF9F6] text-stone-700 border-stone-200/80";
+      return "bg-stone-100 text-stone-700 border-stone-200/80";
     default:
-      return "bg-amber-50/90 text-amber-900 border-amber-200/80";
+      return "bg-amber-50 text-amber-900 border-amber-200/80";
   }
 }
 
@@ -309,66 +315,14 @@ async function sincronizarPlanSemanaSupabase(
   }
 }
 
-function Tarjeta3D({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  const [tilt, setTilt] = useState<{
-    rx: number;
-    ry: number;
-    mx: number;
-    my: number;
-  }>({
-    rx: 0,
-    ry: 0,
-    mx: 50,
-    my: 50,
-  });
-
-  function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    const ry = (x - 0.5) * 8;
-    const rx = (0.5 - y) * 8;
-    setTilt({
-      rx,
-      ry,
-      mx: Math.round(x * 100),
-      my: Math.round(y * 100),
-    });
-  }
-
-  function handleMouseLeave() {
-    setTilt({ rx: 0, ry: 0, mx: 50, my: 50 });
-  }
-
-  return (
-    <div style={{ perspective: "1100px" }} className="h-full">
-      <div
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        style={{
-          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
-          transformStyle: "preserve-3d",
-          backgroundImage: `radial-gradient(circle at ${tilt.mx}% ${tilt.my}%, rgba(255,255,255,0.65), rgba(255,255,255,0) 60%)`,
-        }}
-        className={`transition-transform duration-200 ease-out will-change-transform ${className}`}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export default function ResumenPage() {
   const [cargando, setCargando] = useState(true);
   const [hoyIso, setHoyIso] = useState<string>("");
   const [anioEjercicio, setAnioEjercicio] = useState<number>(0);
   const [horaActual, setHoraActual] = useState<string>("00:00");
+
+  const [vistaActiva, setVistaActiva] = useState<VistaResumen>("general");
+  const [busquedaObra, setBusquedaObra] = useState<string>("");
 
   const [totalObras, setTotalObras] = useState<number>(0);
   const [totalVehiculos, setTotalVehiculos] = useState<number>(0);
@@ -387,7 +341,7 @@ export default function ResumenPage() {
   const [plantillaNombres, setPlantillaNombres] =
     useState<string[]>(PLANTILLA_BASE);
 
-  const [popupActivo, setPopupActivo] = useState<
+  const [panelFlotante, setPanelFlotante] = useState<
     "ninguno" | "avisos" | "mensajes"
   >("ninguno");
   const [pestanaAvisos, setPestanaAvisos] = useState<
@@ -504,7 +458,7 @@ export default function ResumenPage() {
       partesRes,
       operariosRes,
     ] = await Promise.allSettled([
-      supabase.from("obras").select("*").limit(20),
+      supabase.from("obras").select("*").limit(25),
       supabase.from("vehiculos").select("*").limit(50),
       supabase.from("clientes").select("id").limit(100),
       supabase.from("facturas").select("*").limit(100),
@@ -517,7 +471,7 @@ export default function ResumenPage() {
     if (obrasRes.status === "fulfilled" && !obrasRes.value.error) {
       const rows = (obrasRes.value.data ?? []) as ObraResumen[];
       setTotalObras(rows.length);
-      setObrasRecientes(rows.slice(0, 5));
+      setObrasRecientes(rows.slice(0, 8));
     } else {
       setTotalObras(0);
       setObrasRecientes([]);
@@ -696,7 +650,6 @@ export default function ResumenPage() {
       destinatario: string;
       texto: string;
       tipo: MensajeRecordatorio["tipo"];
-      abrirMensajes?: boolean;
       toast?: string;
     }) => {
       const ahora = new Date();
@@ -723,9 +676,6 @@ export default function ResumenPage() {
       });
       void sincronizarMensajeSupabase(nuevo);
       if (payload.toast) setAvisoToast(payload.toast);
-      if (payload.abrirMensajes) {
-        setPopupActivo("mensajes");
-      }
     },
     [hoyIso, horaActual]
   );
@@ -812,7 +762,10 @@ export default function ResumenPage() {
     setEditandoDia(false);
     void sincronizarPlanSemanaSupabase(planSemana);
     setAvisoToast(
-      `Planificación del ${DIAS_SEMANA.find((d) => d.key === diaSeleccionado)?.label ?? diaSeleccionado} guardada.`
+      `Planificación del ${
+        DIAS_SEMANA.find((d) => d.key === diaSeleccionado)?.nombre ??
+        diaSeleccionado
+      } guardada.`
     );
   }
 
@@ -828,19 +781,39 @@ export default function ResumenPage() {
 
   const entradasFlota = Object.entries(resumenFlotaPorTipo);
 
+  const obrasFiltradas = useMemo(() => {
+    const q = busquedaObra.trim().toLowerCase();
+    if (!q) return obrasRecientes;
+    return obrasRecientes.filter((obra) => {
+      const titulo = (obra.nombre || obra.titulo || "").toLowerCase();
+      const cliente = (obra.cliente || "").toLowerCase();
+      const estado = (obra.estado || "").toLowerCase();
+      return titulo.includes(q) || cliente.includes(q) || estado.includes(q);
+    });
+  }, [obrasRecientes, busquedaObra]);
+
+  const diasPlanificadosCount = useMemo(
+    () =>
+      DIAS_SEMANA.filter((d) => {
+        const p = planSemana[d.key];
+        return Boolean(p?.obra?.trim() || p?.equipo?.trim() || p?.nota?.trim());
+      }).length,
+    [planSemana]
+  );
+
   const kpis = [
     {
       titulo: "Obras registradas",
       valor: cargando ? "0" : String(totalObras),
-      subtexto: "Datos en tiempo real",
+      subtexto: "Estado y seguimiento",
       href: "/obras",
       icono: Shovel,
-      badgeClass: "bg-[#FAF9F6] text-stone-700 border-stone-200/80",
+      badgeClass: "bg-stone-100/90 text-stone-700 border-stone-200/80",
     },
     {
       titulo: "Vehículos y maquinaria",
       valor: cargando ? "0" : String(totalVehiculos),
-      subtexto: "Control de flota",
+      subtexto: "Parque móvil y flota",
       href: "/vehiculos",
       icono: Truck,
       badgeClass: "bg-sky-50 text-sky-800 border-sky-200/80",
@@ -867,39 +840,48 @@ export default function ResumenPage() {
       subtexto: "Clientes y proveedores",
       href: "/clientes",
       icono: Users,
-      badgeClass: "bg-amber-50/90 text-amber-900 border-amber-200/80",
+      badgeClass: "bg-amber-50 text-amber-900 border-amber-200/80",
     },
   ];
 
   const planDiaActual = planSemana[diaSeleccionado];
   const avisoCarruselActual = avisosGestion[pasoAviso] || avisosGestion[0];
 
-  const renderFormularioYListaMensajes = (compactoEnAvisos = false) => (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-medium text-stone-500 mr-1">
-          Plantillas rápidas:
-        </span>
-        {PLANTILLAS_MENSAJE.map((tpl) => (
-          <button
-            key={tpl.titulo}
-            type="button"
-            onClick={() => {
-              setTipoMensajeNuevo(tpl.tipo);
-              setTextoMensaje(tpl.texto);
-            }}
-            className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FAF9F6] hover:bg-indigo-50/80 text-stone-700 hover:text-indigo-950 border border-stone-200/80 transition-colors cursor-pointer"
-          >
-            {tpl.titulo}
-          </button>
-        ))}
+  const renderBloqueMensajes = (compacto = false) => (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-stone-500 mr-0.5">
+            Plantillas:
+          </span>
+          {PLANTILLAS_MENSAJE.map((tpl) => (
+            <button
+              key={tpl.titulo}
+              type="button"
+              onClick={() => {
+                setTipoMensajeNuevo(tpl.tipo);
+                setTextoMensaje(tpl.texto);
+              }}
+              className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FAF9F6] hover:bg-indigo-50 text-stone-700 hover:text-indigo-950 border border-stone-200/80 transition-colors cursor-pointer"
+            >
+              {tpl.titulo}
+            </button>
+          ))}
+        </div>
+
+        <Link
+          href="/notas-jefe"
+          className="text-[11px] font-medium text-indigo-700 hover:underline"
+        >
+          Abrir agenda completa →
+        </Link>
       </div>
 
       <form
         onSubmit={enviarMensajeDirecto}
-        className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs bg-white/95 border border-stone-200/80 rounded-[24px] p-4"
+        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-3.5"
       >
-        <div className="sm:col-span-3 space-y-1">
+        <div className="md:col-span-3 space-y-1">
           <label className="block text-[11px] font-medium text-stone-500">
             Destinatario
           </label>
@@ -909,7 +891,7 @@ export default function ResumenPage() {
             value={destinatarioMensaje}
             onChange={(e) => setDestinatarioMensaje(e.target.value)}
             placeholder="Empleado o equipo"
-            className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+            className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900 focus:outline-none focus:border-indigo-500"
           />
           <datalist id="lista-destinatarios-resumen">
             {plantillaNombres.map((emp) => (
@@ -918,9 +900,9 @@ export default function ResumenPage() {
           </datalist>
         </div>
 
-        <div className="sm:col-span-2 space-y-1">
+        <div className="md:col-span-2 space-y-1">
           <label className="block text-[11px] font-medium text-stone-500">
-            Categoría
+            Tipo
           </label>
           <select
             value={tipoMensajeNuevo}
@@ -929,7 +911,7 @@ export default function ResumenPage() {
                 e.target.value as MensajeRecordatorio["tipo"]
               )
             }
-            className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+            className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900 focus:outline-none focus:border-indigo-500"
           >
             <option value="mensaje">Mensaje</option>
             <option value="recordatorio_fichaje">Fichaje</option>
@@ -937,20 +919,20 @@ export default function ResumenPage() {
           </select>
         </div>
 
-        <div className="sm:col-span-5 space-y-1">
+        <div className="md:col-span-5 space-y-1">
           <label className="block text-[11px] font-medium text-stone-500">
-            Mensaje o recordatorio
+            Contenido
           </label>
           <input
             type="text"
             value={textoMensaje}
             onChange={(e) => setTextoMensaje(e.target.value)}
-            placeholder="Escribe el aviso o recordatorio..."
-            className="w-full px-3.5 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+            placeholder="Escribe el mensaje o recordatorio..."
+            className="w-full px-3.5 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900 focus:outline-none focus:border-indigo-500"
           />
         </div>
 
-        <div className="sm:col-span-2 flex items-end">
+        <div className="md:col-span-2 flex items-end">
           <button
             type="submit"
             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors cursor-pointer"
@@ -961,15 +943,15 @@ export default function ResumenPage() {
         </div>
       </form>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={filtroMensajes}
             onChange={(e) => setFiltroMensajes(e.target.value)}
             placeholder="Buscar en mensajes o destinatarios..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-full bg-white/95 border border-stone-200/80 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-indigo-500"
+            className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-indigo-500"
           />
         </div>
 
@@ -980,7 +962,7 @@ export default function ResumenPage() {
             className={`px-3 py-1.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
               soloNoLeidos
                 ? "bg-stone-900 text-white border-stone-900"
-                : "bg-white/95 text-stone-700 border-stone-200/80 hover:bg-[#FAF9F6]"
+                : "bg-[#FAF9F6] text-stone-700 border-stone-200/80 hover:bg-stone-100"
             }`}
           >
             Sin leer ({mensajesNoLeidosCount})
@@ -1000,23 +982,18 @@ export default function ResumenPage() {
       </div>
 
       {mensajesFiltrados.length === 0 ? (
-        <div className="rounded-2xl bg-white/80 border border-stone-200/75 p-5 text-center space-y-1">
+        <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-5 text-center space-y-1">
           <Inbox className="w-4 h-4 text-stone-400 mx-auto" />
           <p className="text-xs font-medium text-stone-700">
             {mensajes.length === 0
               ? "No hay mensajes ni recordatorios registrados."
-              : "Ningún mensaje coincide con el filtro actual."}
-          </p>
-          <p className="text-[11px] text-stone-400">
-            {compactoEnAvisos
-              ? "Envía un recordatorio desde aquí o pasa un aviso operativo a mensajes."
-              : "Usa el formulario superior o una plantilla rápida para enviar uno."}
+              : "Ningún mensaje coincide con la búsqueda o filtro."}
           </p>
         </div>
       ) : (
         <div
           className={`space-y-2 ${
-            compactoEnAvisos ? "max-h-56" : "max-h-64"
+            compacto ? "max-h-52" : "max-h-72"
           } overflow-y-auto pr-1`}
         >
           {mensajesFiltrados.map((m) => {
@@ -1024,10 +1001,10 @@ export default function ResumenPage() {
             return (
               <div
                 key={m.id}
-                className={`flex items-start justify-between gap-3 rounded-2xl px-4 py-3 text-xs border transition-colors ${
+                className={`flex items-start justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-xs border transition-colors ${
                   m.leido
-                    ? "bg-[#FAF9F6]/90 border-stone-200/70 opacity-85"
-                    : "bg-white border-stone-200/85"
+                    ? "bg-[#FAF9F6] border-stone-200/70 text-stone-600"
+                    : "bg-white border-stone-200/90 text-stone-900"
                 }`}
               >
                 <div className="space-y-1 min-w-0">
@@ -1038,9 +1015,9 @@ export default function ResumenPage() {
                         title="No leído"
                       />
                     )}
-                    <p className="font-semibold text-stone-900 truncate">
+                    <span className="font-semibold text-stone-900 truncate">
                       Para: {m.destinatario}
-                    </p>
+                    </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${badgeTipo.cls}`}
                     >
@@ -1057,7 +1034,6 @@ export default function ResumenPage() {
                   <button
                     type="button"
                     onClick={() => alternarLeidoMensaje(m.id)}
-                    title={m.leido ? "Marcar como no leído" : "Marcar como leído"}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
                       m.leido
                         ? "bg-white text-stone-600 border-stone-200/80 hover:bg-stone-100"
@@ -1083,32 +1059,212 @@ export default function ResumenPage() {
     </div>
   );
 
-  return (
-    <ModuloShell
-      titulo="Resumen general"
-      descripcion="Panel ejecutivo con avisos emergentes (facturación semanal, fin de mes, fichajes y partes), mensajes, semana planificada y vista 3D interactiva."
-      soloOperarioPermitido={false}
-    >
-      <div
-        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
-      >
-        <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
-              <Building2 className="w-5 h-5" />
+  const renderBloqueAvisosOperativos = () => (
+    <div className="space-y-4">
+      <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold border ${estiloEtiquetaAviso(
+              avisoCarruselActual.tono
+            )}`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>{avisoCarruselActual.etiqueta}</span>
+          </span>
+          <span className="text-[11px] text-stone-400">
+            Aviso {pasoAviso + 1} de {avisosGestion.length}
+          </span>
+        </div>
+
+        <div>
+          <h4 className="text-sm font-semibold text-stone-900">
+            {avisoCarruselActual.titulo}
+          </h4>
+          <p className="text-xs text-stone-600 mt-1">
+            {avisoCarruselActual.detalle}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setPasoAviso((prev) =>
+                  prev === 0 ? avisosGestion.length - 1 : prev - 1
+                )
+              }
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Anterior</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setPasoAviso((prev) => (prev + 1) % avisosGestion.length)
+              }
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
+            >
+              <span>Siguiente</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                archivarAvisoEnMensajes(avisoCarruselActual);
+                setPestanaAvisos("mensajes");
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
+            >
+              Pasar a mensajes
+            </button>
+            <Link
+              href={avisoCarruselActual.href}
+              className="px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
+            >
+              {avisoCarruselActual.accionLabel}
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+        <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold text-stone-900 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-amber-800" />
+              <span>Faltan por fichar hoy ({faltaPorFicharHoy.length})</span>
+            </p>
+            {faltaPorFicharHoy.length > 1 && (
+              <button
+                type="button"
+                onClick={enviarRecordatorioTodosSinFichar}
+                className="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium cursor-pointer"
+              >
+                Recordar a todos
+              </button>
+            )}
+          </div>
+          {faltaPorFicharHoy.length === 0 ? (
+            <p className="text-stone-500 text-xs">
+              No hay empleados pendientes de fichar hoy.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {faltaPorFicharHoy.map((emp) => {
+                const yaRecordado = recordatoriosEnviadosHoy.has(
+                  emp.toLowerCase()
+                );
+                return (
+                  <div
+                    key={emp}
+                    className="flex items-center justify-between gap-2 bg-white border border-stone-200/75 rounded-xl px-3 py-2"
+                  >
+                    <span className="font-medium text-stone-900">{emp}</span>
+                    <button
+                      type="button"
+                      onClick={() => enviarRecordatorioFichaje(emp)}
+                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
+                        yaRecordado
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                          : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                      }`}
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>{yaRecordado ? "Recordado" : "Recordar"}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2.5">
+          <p className="font-semibold text-stone-900 flex items-center gap-1.5">
+            <FileWarning className="w-4 h-4 text-rose-700" />
+            <span>Sin parte diario hoy ({sinParteDiarioHoy.length})</span>
+          </p>
+          {sinParteDiarioHoy.length === 0 ? (
+            <p className="text-stone-500 text-xs">
+              No hay partes diarios pendientes hoy.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {sinParteDiarioHoy.map((emp) => (
+                <div
+                  key={emp}
+                  className="flex items-center justify-between gap-2 bg-white border border-stone-200/75 rounded-xl px-3 py-2"
+                >
+                  <span className="font-medium text-stone-900">{emp}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        agregarMensaje({
+                          destinatario: emp,
+                          texto: `Recordatorio (${hoyIso}): falta el parte diario de hoy.`,
+                          tipo: "aviso_gestion",
+                          toast: `Aviso de parte enviado a ${emp}.`,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100/70 border border-amber-200/80 text-[11px] font-medium text-amber-950 cursor-pointer"
+                    >
+                      Avisar
+                    </button>
+                    <Link
+                      href="/partes"
+                      className="px-3 py-1 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700"
+                    >
+                      Ir a partes
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t border-stone-200/75 pt-3.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+            <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Mensajes y recordatorios dentro de avisos</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPestanaAvisos("mensajes")}
+            className="text-[11px] font-medium text-indigo-600 hover:underline cursor-pointer"
+          >
+            Ver pestaña completa
+          </button>
+        </div>
+        {renderBloqueMensajes(true)}
+      </div>
+    </div>
+  );
+
+  const renderBloqueSemana = () => {
+    const diaMeta = DIAS_SEMANA.find((d) => d.key === diaSeleccionado);
+    return (
+      <div className="bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/70 pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
+              <CalendarRange className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-semibold text-stone-900">
-                  Transports i Excavacions Llabrés Pocoví S.L.
-                </h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-[#FAF9F6] text-stone-600 border border-stone-200/80">
-                  <Sparkles className="w-3 h-3 text-indigo-600" />
-                  <span>3D interactivo</span>
-                </span>
-              </div>
-              <p className="text-xs text-stone-500 mt-0.5">
-                Fecha: {hoyIso || "—"} · Ejercicio {anioEjercicio || "—"} · Mueve el cursor sobre las tarjetas para ver profundidad 3D
+              <h3 className="text-sm font-semibold text-stone-900">
+                Planificación semanal ({diasPlanificadosCount}/7 días con
+                actividad)
+              </h3>
+              <p className="text-xs text-stone-500">
+                Organiza obras, equipos y avisos por día de la semana.
               </p>
             </div>
           </div>
@@ -1117,20 +1273,288 @@ export default function ResumenPage() {
             <button
               type="button"
               onClick={() => {
+                if (editandoDia) {
+                  guardarPlanDiaActual();
+                } else {
+                  setEditandoDia(true);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
+            >
+              {editandoDia ? (
+                <>
+                  <Save className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Guardar {diaMeta?.label}</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Editar {diaMeta?.label}</span>
+                </>
+              )}
+            </button>
+            <Link
+              href="/notas-jefe"
+              className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
+            >
+              Agenda y avisos
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {DIAS_SEMANA.map((d) => {
+            const activa = diaSeleccionado === d.key;
+            const infoDia = planSemana[d.key];
+            const tieneContenido = Boolean(
+              infoDia?.obra?.trim() || infoDia?.equipo?.trim()
+            );
+            return (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => {
+                  setDiaSeleccionado(d.key);
+                  setEditandoDia(false);
+                }}
+                className={`text-left rounded-2xl p-3 border transition-colors cursor-pointer ${
+                  activa
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-[#FAF9F6] hover:bg-white text-stone-800 border-stone-200/80"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-semibold">{d.label}</span>
+                  <span className="flex items-center gap-1">
+                    {tieneContenido && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          activa ? "bg-emerald-400" : "bg-indigo-600"
+                        }`}
+                      />
+                    )}
+                    {infoDia?.alerta && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    )}
+                  </span>
+                </div>
+                <p
+                  className={`text-[11px] mt-1 truncate ${
+                    activa ? "text-stone-200" : "text-stone-500"
+                  }`}
+                >
+                  {infoDia?.obra?.trim() || "Sin obra asignada"}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {planDiaActual.alerta && !editandoDia && (
+          <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200/80 text-amber-950 rounded-2xl px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
+              <span>{planDiaActual.alerta}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const actualizado = {
+                  ...planSemana,
+                  [diaSeleccionado]: {
+                    ...planSemana[diaSeleccionado],
+                    alerta: undefined,
+                  },
+                };
+                setPlanSemana(actualizado);
+                void sincronizarPlanSemanaSupabase(actualizado);
+              }}
+              className="px-3 py-1 rounded-full bg-white border border-amber-200/80 text-[11px] font-medium text-stone-800 hover:bg-amber-100/60 cursor-pointer shrink-0"
+            >
+              Resolver
+            </button>
+          </div>
+        )}
+
+        {editandoDia ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium text-stone-500">
+                Obra o tarea ({diaMeta?.nombre})
+              </label>
+              <input
+                type="text"
+                value={planDiaActual.obra}
+                onChange={(e) =>
+                  setPlanSemana((prev) => ({
+                    ...prev,
+                    [diaSeleccionado]: {
+                      ...prev[diaSeleccionado],
+                      obra: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="Ej. Excavación y transporte en obra..."
+                className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium text-stone-500">
+                Equipo / operarios
+              </label>
+              <input
+                type="text"
+                value={planDiaActual.equipo}
+                onChange={(e) =>
+                  setPlanSemana((prev) => ({
+                    ...prev,
+                    [diaSeleccionado]: {
+                      ...prev[diaSeleccionado],
+                      equipo: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="Ej. Operario 01 + camión..."
+                className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium text-stone-500">
+                Observaciones del día
+              </label>
+              <input
+                type="text"
+                value={planDiaActual.nota}
+                onChange={(e) =>
+                  setPlanSemana((prev) => ({
+                    ...prev,
+                    [diaSeleccionado]: {
+                      ...prev[diaSeleccionado],
+                      nota: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="Materiales, permisos o notas..."
+                className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200/85 text-stone-900"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
+            <div>
+              <p className="text-[10px] uppercase tracking-wide font-semibold text-stone-400">
+                Obra / actividad ({diaMeta?.nombre})
+              </p>
+              <p className="font-semibold text-stone-900 mt-1">
+                {planDiaActual.obra || "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wide font-semibold text-stone-400">
+                Equipo asignado
+              </p>
+              <p className="font-semibold text-stone-900 mt-1">
+                {planDiaActual.equipo || "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wide font-semibold text-stone-400">
+                Observaciones
+              </p>
+              <p className="text-stone-600 mt-1">
+                {planDiaActual.nota || "—"}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <ModuloShell
+      titulo="Resumen general"
+      descripcion="Panel de control de obras, flota, facturación, avisos, mensajes y planificación semanal."
+      soloOperarioPermitido={false}
+    >
+      <div
+        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
+      >
+        {/* Barra superior de control y navegación interna */}
+        <div className="bg-white border border-stone-200/85 rounded-[24px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-semibold text-stone-900">
+                Transports i Excavacions Llabrés Pocoví S.L.
+              </h2>
+              <p className="text-xs text-stone-500">
+                Fecha: {hoyIso || "—"} · Ejercicio {anioEjercicio || "—"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex rounded-full bg-[#FAF9F6] p-1 border border-stone-200/80 text-xs">
+              <button
+                type="button"
+                onClick={() => setVistaActiva("general")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                  vistaActiva === "general"
+                    ? "bg-stone-900 text-white"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>General</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setVistaActiva("avisos")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                  vistaActiva === "avisos"
+                    ? "bg-stone-900 text-white"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>Avisos y mensajes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setVistaActiva("semana")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                  vistaActiva === "semana"
+                    ? "bg-stone-900 text-white"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <CalendarRange className="w-3.5 h-3.5" />
+                <span>Semana</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
                 setPestanaAvisos("operativos");
-                setPopupActivo((prev) =>
+                setPanelFlotante((prev) =>
                   prev === "avisos" ? "ninguno" : "avisos"
                 );
               }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                popupActivo === "avisos"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                panelFlotante === "avisos"
                   ? "bg-stone-900 text-white border-stone-900"
                   : "bg-amber-50/90 hover:bg-amber-100/80 text-amber-950 border-amber-200/80"
               }`}
             >
               <Bell className="w-3.5 h-3.5" />
               <span>Avisos</span>
-              <span className="px-2 py-0.5 rounded-full bg-white/90 text-[10px] font-semibold text-stone-900">
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-[10px] font-semibold text-stone-900">
                 {avisosGestion.length +
                   faltaPorFicharHoy.length +
                   sinParteDiarioHoy.length}
@@ -1140,19 +1564,19 @@ export default function ResumenPage() {
             <button
               type="button"
               onClick={() =>
-                setPopupActivo((prev) =>
+                setPanelFlotante((prev) =>
                   prev === "mensajes" ? "ninguno" : "mensajes"
                 )
               }
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                popupActivo === "mensajes"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                panelFlotante === "mensajes"
                   ? "bg-stone-900 text-white border-stone-900"
                   : "bg-[#FAF9F6] hover:bg-stone-100 text-stone-800 border-stone-200/80"
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
               <span>Mensajes</span>
-              <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-stone-900 border border-stone-200/70">
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-[10px] font-semibold text-stone-900 border border-stone-200/70">
                 {mensajesNoLeidosCount > 0
                   ? `${mensajesNoLeidosCount}/${mensajes.length}`
                   : mensajes.length}
@@ -1170,305 +1594,77 @@ export default function ResumenPage() {
               <span>Actualizar</span>
             </button>
           </div>
-        </Tarjeta3D>
+        </div>
 
-        {popupActivo === "avisos" && (
-          <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/75 pb-3.5">
+        {/* Panel desplegable de Avisos o Mensajes */}
+        {panelFlotante !== "ninguno" && (
+          <div className="bg-white border border-stone-200/90 rounded-[24px] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-3">
               <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-amber-900" />
+                {panelFlotante === "avisos" ? (
+                  <Bell className="w-4 h-4 text-amber-900" />
+                ) : (
+                  <MessageSquare className="w-4 h-4 text-indigo-600" />
+                )}
                 <h3 className="text-sm font-semibold text-stone-900">
-                  Pantalla de avisos y mensajes ({hoyIso || "—"})
+                  {panelFlotante === "avisos"
+                    ? `Centro de avisos y mensajes (${hoyIso || "—"})`
+                    : "Bandeja de mensajes y recordatorios"}
                 </h3>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex rounded-full bg-white p-1 border border-stone-200/80 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setPestanaAvisos("operativos")}
-                    className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                      pestanaAvisos === "operativos"
-                        ? "bg-stone-900 text-white"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Avisos operativos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPestanaAvisos("mensajes")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                      pestanaAvisos === "mensajes"
-                        ? "bg-stone-900 text-white"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Mensajes ({mensajes.length})</span>
-                  </button>
-                </div>
-
+              <div className="flex items-center gap-2">
+                {panelFlotante === "avisos" && (
+                  <div className="inline-flex rounded-full bg-[#FAF9F6] p-0.5 border border-stone-200/80 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPestanaAvisos("operativos")}
+                      className={`px-3 py-1 rounded-full font-medium cursor-pointer ${
+                        pestanaAvisos === "operativos"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600"
+                      }`}
+                    >
+                      Avisos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPestanaAvisos("mensajes")}
+                      className={`px-3 py-1 rounded-full font-medium cursor-pointer ${
+                        pestanaAvisos === "mensajes"
+                          ? "bg-stone-900 text-white"
+                          : "text-stone-600"
+                      }`}
+                    >
+                      Mensajes ({mensajes.length})
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={() => setPopupActivo("ninguno")}
-                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
-                  aria-label="Cerrar pantalla de avisos"
+                  onClick={() => setPanelFlotante("ninguno")}
+                  className="p-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                  aria-label="Cerrar panel"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {pestanaAvisos === "operativos" ? (
-              <>
-                <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 sm:p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold border ${estiloEtiquetaAviso(
-                        avisoCarruselActual.tono
-                      )}`}
-                    >
-                      <Receipt className="w-3.5 h-3.5" />
-                      <span>{avisoCarruselActual.etiqueta}</span>
-                    </span>
-                    <span className="text-[11px] text-stone-400">
-                      Aviso {pasoAviso + 1} de {avisosGestion.length}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h4 className="text-sm font-semibold text-stone-900">
-                      {avisoCarruselActual.titulo}
-                    </h4>
-                    <p className="text-xs text-stone-600 mt-1">
-                      {avisoCarruselActual.detalle}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPasoAviso((prev) =>
-                            prev === 0 ? avisosGestion.length - 1 : prev - 1
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>Anterior</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPasoAviso(
-                            (prev) => (prev + 1) % avisosGestion.length
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
-                      >
-                        <span>Siguiente</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          archivarAvisoEnMensajes(avisoCarruselActual);
-                          setPestanaAvisos("mensajes");
-                        }}
-                        className="px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
-                      >
-                        Enviar a mensajes
-                      </button>
-                      <Link
-                        href={avisoCarruselActual.href}
-                        className="px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
-                      >
-                        {avisoCarruselActual.accionLabel}
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-stone-900 flex items-center gap-1.5">
-                        <Clock className="w-4 h-4 text-amber-800" />
-                        <span>
-                          Faltan por fichar hoy ({faltaPorFicharHoy.length})
-                        </span>
-                      </p>
-                      {faltaPorFicharHoy.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={enviarRecordatorioTodosSinFichar}
-                          className="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium cursor-pointer"
-                        >
-                          Recordar a todos
-                        </button>
-                      )}
-                    </div>
-                    {faltaPorFicharHoy.length === 0 ? (
-                      <p className="text-stone-500 text-xs">
-                        No hay empleados pendientes de fichar hoy.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {faltaPorFicharHoy.map((emp) => {
-                          const yaRecordado = recordatoriosEnviadosHoy.has(
-                            emp.toLowerCase()
-                          );
-                          return (
-                            <div
-                              key={emp}
-                              className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3 py-2"
-                            >
-                              <span className="font-medium text-stone-900">
-                                {emp}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => enviarRecordatorioFichaje(emp)}
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
-                                  yaRecordado
-                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
-                                    : "bg-indigo-600 hover:bg-indigo-700 text-white"
-                                }`}
-                              >
-                                <Send className="w-3 h-3" />
-                                <span>
-                                  {yaRecordado ? "Recordado" : "Recordar"}
-                                </span>
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 space-y-2.5">
-                    <p className="font-semibold text-stone-900 flex items-center gap-1.5">
-                      <FileWarning className="w-4 h-4 text-rose-700" />
-                      <span>
-                        Sin parte diario hoy ({sinParteDiarioHoy.length})
-                      </span>
-                    </p>
-                    {sinParteDiarioHoy.length === 0 ? (
-                      <p className="text-stone-500 text-xs">
-                        No hay partes diarios pendientes hoy.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {sinParteDiarioHoy.map((emp) => (
-                          <div
-                            key={emp}
-                            className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3 py-2"
-                          >
-                            <span className="font-medium text-stone-900">
-                              {emp}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  agregarMensaje({
-                                    destinatario: emp,
-                                    texto: `Recordatorio (${hoyIso}): falta el parte diario de hoy.`,
-                                    tipo: "aviso_gestion",
-                                    toast: `Aviso de parte enviado a ${emp}.`,
-                                  })
-                                }
-                                className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100/70 border border-amber-200/80 text-[11px] font-medium text-amber-950 cursor-pointer"
-                              >
-                                Avisar
-                              </button>
-                              <Link
-                                href="/partes"
-                                className="px-3 py-1 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700"
-                              >
-                                Ir a partes
-                              </Link>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="bg-white/85 border border-stone-200/80 rounded-[28px] p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Bandeja rápida de mensajes en avisos</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPestanaAvisos("mensajes")}
-                      className="text-[11px] font-medium text-indigo-600 hover:underline cursor-pointer"
-                    >
-                      Ampliar mensajes
-                    </button>
-                  </div>
-                  {renderFormularioYListaMensajes(true)}
-                </div>
-              </>
+            {panelFlotante === "avisos" ? (
+              pestanaAvisos === "operativos" ? (
+                renderBloqueAvisosOperativos()
+              ) : (
+                renderBloqueMensajes(false)
+              )
             ) : (
-              renderFormularioYListaMensajes(false)
+              renderBloqueMensajes(false)
             )}
           </div>
         )}
 
-        {popupActivo === "mensajes" && (
-          <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/75 pb-3">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-semibold text-stone-900">
-                  Mensajes y recordatorios
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPestanaAvisos("mensajes");
-                    setPopupActivo("avisos");
-                  }}
-                  className="text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-1 rounded-full bg-white border border-stone-200/80 cursor-pointer"
-                >
-                  Ver en avisos
-                </button>
-                <Link
-                  href="/notas-jefe"
-                  className="text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-1 rounded-full bg-white border border-stone-200/80"
-                >
-                  Agenda completa
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setPopupActivo("ninguno")}
-                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
-                  aria-label="Cerrar tarjeta de mensajes"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {renderFormularioYListaMensajes(false)}
-          </div>
-        )}
-
         {avisoToast && (
-          <div className="bg-emerald-50/95 border border-emerald-200/85 text-emerald-900 rounded-full px-4 py-2.5 text-xs flex items-center justify-between gap-2">
+          <div className="bg-emerald-50 border border-emerald-200/85 text-emerald-900 rounded-2xl px-4 py-2.5 text-xs flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
               <span>{avisoToast}</span>
@@ -1483,440 +1679,304 @@ export default function ResumenPage() {
           </div>
         )}
 
+        {/* KPIs principales */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {kpis.map((kpi) => {
             const Icono = kpi.icono;
             return (
-              <Tarjeta3D key={kpi.titulo}>
-                <Link
-                  href={kpi.href}
-                  className="bg-white/95 border border-stone-200/80 hover:bg-[#FAF9F6] rounded-[28px] p-5 flex flex-col justify-between transition-colors h-full"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="text-xs font-medium text-stone-500">
-                      {kpi.titulo}
-                    </span>
-                    <span
-                      className={`p-2.5 rounded-2xl border ${kpi.badgeClass}`}
-                    >
-                      <Icono className="w-4 h-4" />
-                    </span>
-                  </div>
+              <Link
+                key={kpi.titulo}
+                href={kpi.href}
+                className="bg-white border border-stone-200/85 hover:bg-[#FAF9F6] rounded-[24px] p-5 flex flex-col justify-between transition-colors"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="text-xs font-medium text-stone-500">
+                    {kpi.titulo}
+                  </span>
+                  <span className={`p-2.5 rounded-xl border ${kpi.badgeClass}`}>
+                    <Icono className="w-4 h-4" />
+                  </span>
+                </div>
 
-                  <div className="mt-4">
-                    <p className="text-2xl font-bold tracking-tight text-stone-900">
-                      {kpi.valor}
-                    </p>
-                    <p className="text-xs text-stone-500 mt-1 inline-flex items-center gap-1 font-medium">
-                      <ArrowUpRight className="w-3.5 h-3.5 text-amber-800" />
-                      <span>{kpi.subtexto}</span>
-                    </p>
-                  </div>
-                </Link>
-              </Tarjeta3D>
+                <div className="mt-4">
+                  <p className="text-2xl font-bold tracking-tight text-stone-900">
+                    {kpi.valor}
+                  </p>
+                  <p className="text-xs text-stone-500 mt-1 inline-flex items-center gap-1 font-medium">
+                    <ArrowUpRight className="w-3.5 h-3.5 text-amber-800" />
+                    <span>{kpi.subtexto}</span>
+                  </p>
+                </div>
+              </Link>
             );
           })}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-800" />
-                <h3 className="text-sm font-semibold text-stone-900">
-                  Faltan por fichar hoy ({faltaPorFicharHoy.length})
-                </h3>
-              </div>
-              <Link
-                href="/fichajes"
-                className="text-xs font-medium text-indigo-600 hover:underline"
-              >
-                Abrir fichajes
-              </Link>
+        {/* Vista dedicada de Avisos y Mensajes */}
+        {vistaActiva === "avisos" && (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div className="xl:col-span-6 bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-stone-900 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-900" />
+                <span>Avisos y control diario</span>
+              </h3>
+              {renderBloqueAvisosOperativos()}
             </div>
-
-            {faltaPorFicharHoy.length === 0 ? (
-              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
-                0 registros pendientes de fichaje hoy.
-              </p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {faltaPorFicharHoy.map((emp) => {
-                  const yaRecordado = recordatoriosEnviadosHoy.has(
-                    emp.toLowerCase()
-                  );
-                  return (
-                    <div
-                      key={emp}
-                      className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
-                    >
-                      <div>
-                        <p className="font-semibold text-stone-900">{emp}</p>
-                        <p className="text-[11px] text-stone-400">
-                          Sin fichaje registrado hoy ({hoyIso})
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => enviarRecordatorioFichaje(emp)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium cursor-pointer shrink-0 ${
-                          yaRecordado
-                            ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
-                            : "bg-indigo-600 hover:bg-indigo-700 text-white"
-                        }`}
-                      >
-                        <Send className="w-3 h-3" />
-                        <span>
-                          {yaRecordado
-                            ? "Recordatorio enviado"
-                            : "Mandar recordatorio"}
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Tarjeta3D>
-
-          <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileWarning className="w-4 h-4 text-rose-700" />
-                <h3 className="text-sm font-semibold text-stone-900">
-                  Sin parte diario hoy ({sinParteDiarioHoy.length})
-                </h3>
-              </div>
-              <Link
-                href="/partes"
-                className="text-xs font-medium text-indigo-600 hover:underline"
-              >
-                Abrir partes
-              </Link>
+            <div className="xl:col-span-6 bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-stone-900 flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-indigo-600" />
+                <span>Mensajes y recordatorios ({mensajes.length})</span>
+              </h3>
+              {renderBloqueMensajes(false)}
             </div>
+          </div>
+        )}
 
-            {sinParteDiarioHoy.length === 0 ? (
-              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
-                0 partes diarios pendientes hoy.
-              </p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {sinParteDiarioHoy.map((emp) => (
-                  <div
-                    key={emp}
-                    className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
+        {/* Vista dedicada de Semana planificada */}
+        {vistaActiva === "semana" && renderBloqueSemana()}
+
+        {/* Vista General */}
+        {vistaActiva === "general" && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-800" />
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Faltan por fichar hoy ({faltaPorFicharHoy.length})
+                    </h3>
+                  </div>
+                  <Link
+                    href="/fichajes"
+                    className="text-xs font-medium text-indigo-700 hover:underline"
                   >
-                    <div>
-                      <p className="font-semibold text-stone-900">{emp}</p>
-                      <p className="text-[11px] text-stone-400">
-                        Parte diario pendiente ({hoyIso})
-                      </p>
+                    Abrir fichajes
+                  </Link>
+                </div>
+
+                {faltaPorFicharHoy.length === 0 ? (
+                  <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
+                    0 registros pendientes de fichaje hoy.
+                  </p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {faltaPorFicharHoy.map((emp) => {
+                      const yaRecordado = recordatoriosEnviadosHoy.has(
+                        emp.toLowerCase()
+                      );
+                      return (
+                        <div
+                          key={emp}
+                          className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
+                        >
+                          <div>
+                            <p className="font-semibold text-stone-900">
+                              {emp}
+                            </p>
+                            <p className="text-[11px] text-stone-400">
+                              Sin fichaje registrado hoy ({hoyIso})
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => enviarRecordatorioFichaje(emp)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium cursor-pointer shrink-0 ${
+                              yaRecordado
+                                ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                                : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                            }`}
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>
+                              {yaRecordado
+                                ? "Recordatorio enviado"
+                                : "Mandar recordatorio"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileWarning className="w-4 h-4 text-rose-700" />
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Sin parte diario hoy ({sinParteDiarioHoy.length})
+                    </h3>
+                  </div>
+                  <Link
+                    href="/partes"
+                    className="text-xs font-medium text-indigo-700 hover:underline"
+                  >
+                    Abrir partes
+                  </Link>
+                </div>
+
+                {sinParteDiarioHoy.length === 0 ? (
+                  <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
+                    0 partes diarios pendientes hoy.
+                  </p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {sinParteDiarioHoy.map((emp) => (
+                      <div
+                        key={emp}
+                        className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
+                      >
+                        <div>
+                          <p className="font-semibold text-stone-900">{emp}</p>
+                          <p className="text-[11px] text-stone-400">
+                            Parte diario pendiente ({hoyIso})
+                          </p>
+                        </div>
+                        <Link
+                          href="/informes-diarios"
+                          className="px-3.5 py-1.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700 shrink-0"
+                        >
+                          Ver informes
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {renderBloqueSemana()}
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="lg:col-span-2 bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <ClipboardList className="w-4 h-4 text-amber-800" />
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Obras registradas en el sistema
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={busquedaObra}
+                        onChange={(e) => setBusquedaObra(e.target.value)}
+                        placeholder="Filtrar obra o cliente..."
+                        className="pl-8 pr-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-indigo-500"
+                      />
                     </div>
                     <Link
-                      href="/informes-diarios"
-                      className="px-3.5 py-1.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700 shrink-0"
+                      href="/obras"
+                      className="text-xs font-medium text-indigo-700 hover:underline shrink-0"
                     >
-                      Ver informes
+                      Ver todas
                     </Link>
                   </div>
-                ))}
-              </div>
-            )}
-          </Tarjeta3D>
-        </div>
+                </div>
 
-        <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <CalendarRange className="w-4 h-4 text-amber-800" />
-              <div>
-                <h3 className="text-sm font-semibold text-stone-900">
-                  Semana planificada
-                </h3>
-                <p className="text-[11px] text-stone-400">
-                  Selecciona un día para consultar o ajustar la planificación semanal de obras y equipos.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  if (editandoDia) {
-                    guardarPlanDiaActual();
-                  } else {
-                    setEditandoDia(true);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{editandoDia ? "Guardar día" : "Editar día"}</span>
-              </button>
-              <Link
-                href="/notas-jefe"
-                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
-              >
-                Agenda y avisos
-              </Link>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {DIAS_SEMANA.map((d) => {
-              const activa = diaSeleccionado === d.key;
-              const tieneAlerta = Boolean(planSemana[d.key]?.alerta);
-              return (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => {
-                    setDiaSeleccionado(d.key);
-                    setEditandoDia(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    activa
-                      ? "bg-stone-900 text-white"
-                      : "bg-[#FAF9F6] hover:bg-stone-100 text-stone-600 border border-stone-200/80"
-                  }`}
-                >
-                  <span>{d.label}</span>
-                  {tieneAlerta && (
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {planDiaActual.alerta && !editandoDia && (
-            <div className="flex items-center justify-between gap-2 bg-amber-50/90 border border-amber-200/80 text-amber-950 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="inline-flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
-                <span>{planDiaActual.alerta}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const actualizado = {
-                    ...planSemana,
-                    [diaSeleccionado]: {
-                      ...planSemana[diaSeleccionado],
-                      alerta: undefined,
-                    },
-                  };
-                  setPlanSemana(actualizado);
-                  void sincronizarPlanSemanaSupabase(actualizado);
-                }}
-                className="px-3 py-1 rounded-full bg-white border border-amber-200/80 text-[11px] font-medium text-stone-800 hover:bg-amber-100/60 cursor-pointer shrink-0"
-              >
-                Resolver
-              </button>
-            </div>
-          )}
-
-          {editandoDia ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
-              <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-stone-500">
-                  Obra / tarea planificada
-                </label>
-                <input
-                  type="text"
-                  value={planDiaActual.obra}
-                  onChange={(e) =>
-                    setPlanSemana((prev) => ({
-                      ...prev,
-                      [diaSeleccionado]: {
-                        ...prev[diaSeleccionado],
-                        obra: e.target.value,
-                      },
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-2xl bg-white border border-stone-200/80 text-stone-900"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-stone-500">
-                  Equipo / operarios
-                </label>
-                <input
-                  type="text"
-                  value={planDiaActual.equipo}
-                  onChange={(e) =>
-                    setPlanSemana((prev) => ({
-                      ...prev,
-                      [diaSeleccionado]: {
-                        ...prev[diaSeleccionado],
-                        equipo: e.target.value,
-                      },
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-2xl bg-white border border-stone-200/80 text-stone-900"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-stone-500">
-                  Nota operativa
-                </label>
-                <input
-                  type="text"
-                  value={planDiaActual.nota}
-                  onChange={(e) =>
-                    setPlanSemana((prev) => ({
-                      ...prev,
-                      [diaSeleccionado]: {
-                        ...prev[diaSeleccionado],
-                        nota: e.target.value,
-                      },
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-2xl bg-white border border-stone-200/80 text-stone-900"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
-              <div>
-                <p className="text-[10px] uppercase font-semibold text-stone-400">
-                  Obra / actividad
-                </p>
-                <p className="font-semibold text-stone-900 mt-0.5">
-                  {planDiaActual.obra || "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-semibold text-stone-400">
-                  Equipo asignado
-                </p>
-                <p className="font-semibold text-stone-900 mt-0.5">
-                  {planDiaActual.equipo || "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-semibold text-stone-400">
-                  Observaciones
-                </p>
-                <p className="text-stone-600 mt-0.5">
-                  {planDiaActual.nota || "—"}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div className="flex items-center gap-2">
-                <ClipboardList className="w-4 h-4 text-amber-800" />
-                <h3 className="text-sm font-semibold text-stone-900">
-                  Obras registradas en el sistema
-                </h3>
-              </div>
-              <Link
-                href="/obras"
-                className="text-xs font-medium text-indigo-600 hover:underline"
-              >
-                Ver todas
-              </Link>
-            </div>
-
-            {cargando ? (
-              <p className="text-xs text-stone-400 py-6 text-center">
-                Cargando obras desde Supabase...
-              </p>
-            ) : obrasRecientes.length === 0 ? (
-              <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
-                <p className="text-xs font-semibold text-stone-900">
-                  0 obras registradas
-                </p>
-                <p className="text-xs text-stone-500">
-                  Los registros aparecerán aquí al crearlos en Obras.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5 text-xs">
-                {obrasRecientes.map((obra) => {
-                  const tituloObra =
-                    obra.nombre || obra.titulo || `Obra #${obra.id}`;
-                  return (
-                    <div
-                      key={obra.id}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-2xl bg-[#FAF9F6] border border-stone-200/75"
-                    >
-                      <div>
-                        <p className="font-semibold text-stone-900">
-                          {tituloObra}
-                        </p>
-                        {obra.cliente && (
-                          <p className="text-xs text-stone-500 mt-0.5">
-                            Cliente: {obra.cliente}
-                          </p>
-                        )}
-                      </div>
-                      {obra.estado && (
-                        <span
-                          className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium border ${badgeEstadoObra(
-                            obra.estado
-                          )}`}
-                        >
-                          {obra.estado}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <h3 className="text-sm font-semibold text-stone-900">
-                Estado de flota
-              </h3>
-              <Link
-                href="/vehiculos"
-                className="text-xs font-medium text-indigo-600 hover:underline"
-              >
-                Gestionar
-              </Link>
-            </div>
-
-            {cargando ? (
-              <p className="text-xs text-stone-400 py-6 text-center">
-                Cargando flota desde Supabase...
-              </p>
-            ) : entradasFlota.length === 0 ? (
-              <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
-                <p className="text-xs font-semibold text-stone-900">
-                  0 vehículos registrados
-                </p>
-                <p className="text-xs text-stone-500">
-                  Añade vehículos o maquinaria en el módulo Vehículos.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5 text-xs">
-                {entradasFlota.map(([categoria, cantidad]) => (
-                  <div
-                    key={categoria}
-                    className="flex items-center justify-between text-stone-700 pb-2.5 border-b border-stone-100 last:border-b-0 last:pb-0"
-                  >
-                    <span>{categoria}</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 font-semibold text-xs">
-                      {cantidad}
-                    </span>
+                {cargando ? (
+                  <p className="text-xs text-stone-400 py-6 text-center">
+                    Cargando obras desde Supabase...
+                  </p>
+                ) : obrasFiltradas.length === 0 ? (
+                  <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
+                    <p className="text-xs font-semibold text-stone-900">
+                      {obrasRecientes.length === 0
+                        ? "0 obras registradas"
+                        : "Sin coincidencias"}
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      {obrasRecientes.length === 0
+                        ? "Los registros aparecerán aquí al crearlos en Obras."
+                        : "Prueba con otro término de búsqueda."}
+                    </p>
                   </div>
-                ))}
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {obrasFiltradas.map((obra) => {
+                      const tituloObra =
+                        obra.nombre || obra.titulo || `Obra #${obra.id}`;
+                      return (
+                        <div
+                          key={obra.id}
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-2xl bg-[#FAF9F6] border border-stone-200/75"
+                        >
+                          <div>
+                            <p className="font-semibold text-stone-900">
+                              {tituloObra}
+                            </p>
+                            {obra.cliente && (
+                              <p className="text-xs text-stone-500 mt-0.5">
+                                Cliente: {obra.cliente}
+                              </p>
+                            )}
+                          </div>
+                          {obra.estado && (
+                            <span
+                              className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium border ${badgeEstadoObra(
+                                obra.estado
+                              )}`}
+                            >
+                              {obra.estado}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
+
+              <div className="bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-stone-900">
+                    Estado de flota
+                  </h3>
+                  <Link
+                    href="/vehiculos"
+                    className="text-xs font-medium text-indigo-700 hover:underline"
+                  >
+                    Gestionar
+                  </Link>
+                </div>
+
+                {cargando ? (
+                  <p className="text-xs text-stone-400 py-6 text-center">
+                    Cargando flota desde Supabase...
+                  </p>
+                ) : entradasFlota.length === 0 ? (
+                  <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-6 text-center space-y-1">
+                    <p className="text-xs font-semibold text-stone-900">
+                      0 vehículos registrados
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      Añade vehículos o maquinaria en el módulo Vehículos.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    {entradasFlota.map(([categoria, cantidad]) => (
+                      <div
+                        key={categoria}
+                        className="flex items-center justify-between text-stone-700 pb-2.5 border-b border-stone-100 last:border-b-0 last:pb-0"
+                      >
+                        <span>{categoria}</span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 font-semibold text-xs">
+                          {cantidad}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </ModuloShell>
   );
