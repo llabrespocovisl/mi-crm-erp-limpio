@@ -461,24 +461,26 @@ function formatearPorcentaje(ratio: number): string {
 
 function estiloBadgeMargen(valorPorcentaje: number) {
   if (valorPorcentaje >= 15) {
-    return "bg-emerald-50 text-emerald-800 border-emerald-200";
+    return "bg-emerald-50 text-emerald-700 border-emerald-200/80";
   }
   if (valorPorcentaje < 0) {
-    return "bg-rose-50 text-rose-800 border-rose-200";
+    return "bg-rose-50 text-rose-700 border-rose-200/80";
   }
-  return "bg-amber-50 text-amber-800 border-amber-200";
+  return "bg-amber-50 text-amber-800 border-amber-200/80";
 }
 
 function EsquemaRentabilidad({
   fila,
   onSimular,
   onCerrar,
-  onAbrirVentanaCompleta,
+  onAbrirPantallaGrande,
+  esPantallaGrande = false,
 }: {
   fila: FilaCalculada;
   onSimular: (id: string, valor: number) => void;
   onCerrar: () => void;
-  onAbrirVentanaCompleta: (fila: FilaCalculada) => void;
+  onAbrirPantallaGrande?: () => void;
+  esPantallaGrande?: boolean;
 }) {
   const baseReferencia = Math.max(
     fila.facturacionTotalReal,
@@ -486,7 +488,10 @@ function EsquemaRentabilidad({
     fila.costeTotal,
     1
   );
-  const pctCoste = Math.min(100, Math.max(0, (fila.costeTotal / baseReferencia) * 100));
+  const pctCoste = Math.min(
+    100,
+    Math.max(0, (fila.costeTotal / baseReferencia) * 100)
+  );
   const pctFact = Math.min(
     100,
     Math.max(0, (fila.facturacionTotalReal / baseReferencia) * 100)
@@ -515,13 +520,28 @@ function EsquemaRentabilidad({
   const urlPestana = `/viabilidad?seleccion=${encodeURIComponent(fila.codigo)}`;
 
   return (
-    <div className="bg-white border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-4 text-xs tabular-nums">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+    <div
+      className={`bg-white border border-stone-200/90 ${
+        esPantallaGrande
+          ? "rounded-[28px] p-6 sm:p-8 shadow-xl max-h-[90vh] overflow-y-auto"
+          : "rounded-[28px] p-5 sm:p-6"
+      } space-y-5 text-xs tabular-nums`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
         <div>
-          <p className="text-sm font-bold text-stone-900">{fila.titulo}</p>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-semibold">
+              {esPantallaGrande ? "Vista ampliada" : "Análisis de rentabilidad"}
+            </span>
+            <span className="text-[11px] text-stone-400">{fila.codigo}</span>
+          </div>
+          <p className="text-base font-bold text-stone-900 mt-1">
+            {fila.titulo}
+          </p>
           <p className="text-[11px] text-stone-500">
-            {fila.subtitulo} · Albaranes/partes: {fila.numAlbaranes} · Horas totales:{" "}
-            {fila.totalHoras}h · Gasoil: {fila.litrosGasoil.toFixed(1)} L
+            {fila.subtitulo} · Albaranes/partes: {fila.numAlbaranes} · Horas
+            totales: {fila.totalHoras}h · Gasoil: {fila.litrosGasoil.toFixed(1)}{" "}
+            L
           </p>
         </div>
 
@@ -540,19 +560,21 @@ function EsquemaRentabilidad({
           >
             Simulado: {formatearPorcentaje(fila.margenSimuladoRatio)}
           </span>
-          <button
-            type="button"
-            onClick={() => onAbrirVentanaCompleta(fila)}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium cursor-pointer"
-          >
-            <Maximize2 className="w-3.5 h-3.5 text-indigo-600" />
-            Pantalla detalle
-          </button>
+          {!esPantallaGrande && onAbrirPantallaGrande && (
+            <button
+              type="button"
+              onClick={onAbrirPantallaGrande}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold cursor-pointer transition-colors"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              Pantalla grande
+            </button>
+          )}
           <a
             href={urlPestana}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
             Abrir en pestaña
@@ -560,7 +582,7 @@ function EsquemaRentabilidad({
           <button
             type="button"
             onClick={onCerrar}
-            className="p-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 cursor-pointer"
+            className="p-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 cursor-pointer transition-colors"
             aria-label="Cerrar esquema"
           >
             <X className="w-4 h-4" />
@@ -568,9 +590,10 @@ function EsquemaRentabilidad({
         </div>
       </div>
 
-      <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      {/* Franja tipo Holded / Factorial de diagnóstico y objetivo */}
+      <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px]">
         <div className="flex items-center gap-2 text-stone-700">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
           <span>{fila.diagnostico}</span>
         </div>
         {fila.facturacionObjetivo15 > 0 && (
@@ -579,20 +602,22 @@ function EsquemaRentabilidad({
             onClick={() =>
               onSimular(fila.id, Number(fila.facturacionObjetivo15.toFixed(2)))
             }
-            className="px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-semibold cursor-pointer"
+            className="px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-semibold cursor-pointer transition-colors"
           >
             Simular objetivo 15% ({formatearEuros(fila.facturacionObjetivo15)})
           </button>
         )}
       </div>
 
-      <div className="space-y-2">
+      {/* Barras comparativas limpias */}
+      <div className="bg-[#FAF9F6]/60 border border-stone-200/70 rounded-2xl p-4 space-y-2.5">
         <div className="flex flex-wrap justify-between gap-2 text-[11px] font-semibold">
           <span className="text-sky-800">
             Coste total: {formatearEuros(fila.costeTotal)}
           </span>
           <span className="text-stone-800">
-            Facturación final: {formatearEuros(fila.facturacionTotalReal)} · Beneficio:{" "}
+            Facturación final: {formatearEuros(fila.facturacionTotalReal)} ·
+            Beneficio:{" "}
             <strong
               className={
                 fila.beneficio >= 0 ? "text-emerald-700" : "text-rose-700"
@@ -604,13 +629,13 @@ function EsquemaRentabilidad({
         </div>
         <div className="w-full h-2.5 rounded-full bg-sky-100 overflow-hidden">
           <div
-            className="h-full bg-sky-600 rounded-full"
+            className="h-full bg-sky-600 rounded-full transition-all"
             style={{ width: `${pctCoste}%` }}
           />
         </div>
-        <div className="w-full h-2.5 rounded-full bg-stone-100 overflow-hidden">
+        <div className="w-full h-2.5 rounded-full bg-stone-200/70 overflow-hidden">
           <div
-            className={`h-full rounded-full ${
+            className={`h-full rounded-full transition-all ${
               fila.beneficio >= 0 ? "bg-emerald-500" : "bg-rose-500"
             }`}
             style={{ width: `${pctFact}%` }}
@@ -618,17 +643,22 @@ function EsquemaRentabilidad({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2">
-          <p className="text-[10px] font-bold uppercase text-stone-500">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
             Gastos y horas de albaranes
           </p>
           <div className="flex items-center justify-between gap-2">
             <span className="text-stone-600">Horas totales albaranes</span>
-            <span className="font-semibold text-stone-900">{fila.totalHoras}h</span>
+            <span className="font-semibold text-stone-900">
+              {fila.totalHoras}h
+            </span>
           </div>
           {partidasCoste.map((p) => (
-            <div key={p.label} className="flex items-center justify-between gap-2">
+            <div
+              key={p.label}
+              className="flex items-center justify-between gap-2"
+            >
               <span className="text-stone-600">{p.label}</span>
               <span className="font-semibold text-stone-900 whitespace-nowrap">
                 {formatearEuros(p.valor)}
@@ -650,12 +680,15 @@ function EsquemaRentabilidad({
         </div>
 
         <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2">
-          <p className="text-[10px] font-bold uppercase text-stone-500">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
             Producción por equipo / puntual
           </p>
           <div className="space-y-1">
             {partidasProduccion.map((p) => (
-              <div key={p.label} className="flex items-center justify-between gap-2">
+              <div
+                key={p.label}
+                className="flex items-center justify-between gap-2"
+              >
                 <span className="text-stone-600">{p.label}</span>
                 <span className="font-medium text-stone-900 whitespace-nowrap">
                   {formatearEuros(p.valor)}
@@ -672,7 +705,7 @@ function EsquemaRentabilidad({
         </div>
 
         <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2.5">
-          <p className="text-[10px] font-bold uppercase text-stone-500">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
             Facturación, ratios y simulación
           </p>
           {fila.facturacionFacturas > 0 && (
@@ -689,7 +722,8 @@ function EsquemaRentabilidad({
           <div className="flex items-center justify-between gap-2">
             <span className="text-stone-600">Coste / ingreso por hora</span>
             <span className="font-medium text-stone-900 whitespace-nowrap">
-              {formatearEuros(fila.costePorHora)} / {formatearEuros(fila.ingresoPorHora)}
+              {formatearEuros(fila.costePorHora)} /{" "}
+              {formatearEuros(fila.ingresoPorHora)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -755,9 +789,7 @@ export default function ViabilidadPage() {
   const [filtroMargen, setFiltroMargen] = useState<FiltroMargen>("TODOS");
   const [vista, setVista] = useState<"tabla" | "resumen">("resumen");
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
-  const [modalDetalleFila, setModalDetalleFila] = useState<FilaCalculada | null>(
-    null
-  );
+  const [pantallaGrandeId, setPantallaGrandeId] = useState<string | null>(null);
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
@@ -1122,6 +1154,7 @@ export default function ViabilidadPage() {
       ),
     }));
     if (seleccionadaId === fila.id) setSeleccionadaId(null);
+    if (pantallaGrandeId === fila.id) setPantallaGrandeId(null);
     setAvisoAccion({
       tipo: "exito",
       texto: `${fila.titulo} eliminado correctamente.`,
@@ -1136,11 +1169,6 @@ export default function ViabilidadPage() {
         f.id === id ? { ...f, facturacionSimulada: limpio } : f
       ),
     }));
-    if (modalDetalleFila?.id === id) {
-      setModalDetalleFila((prev) =>
-        prev ? { ...prev, facturacionSimulada: limpio } : null
-      );
-    }
   };
 
   const filasCalculadas = useMemo<FilaCalculada[]>(() => {
@@ -1307,6 +1335,11 @@ export default function ViabilidadPage() {
     [filasCalculadas, seleccionadaId]
   );
 
+  const filaPantallaGrande = useMemo(
+    () => filasCalculadas.find((f) => f.id === pantallaGrandeId) || null,
+    [filasCalculadas, pantallaGrandeId]
+  );
+
   const limpiarFiltros = () => {
     setBusqueda("");
     setFechaDesde("");
@@ -1343,6 +1376,7 @@ export default function ViabilidadPage() {
                 onClick={() => {
                   setCategoriaActiva(p.id);
                   setSeleccionadaId(null);
+                  setPantallaGrandeId(null);
                 }}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                   activa
@@ -1543,12 +1577,14 @@ export default function ViabilidadPage() {
           </div>
         )}
 
-        {filaSeleccionada && (
+        {filaSeleccionada && !filaPantallaGrande && (
           <EsquemaRentabilidad
             fila={filaSeleccionada}
             onSimular={actualizarSimulacion}
             onCerrar={() => setSeleccionadaId(null)}
-            onAbrirVentanaCompleta={(f) => setModalDetalleFila(f)}
+            onAbrirPantallaGrande={() =>
+              setPantallaGrandeId(filaSeleccionada.id)
+            }
           />
         )}
 
@@ -1636,10 +1672,10 @@ export default function ViabilidadPage() {
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => setModalDetalleFila(f)}
-                        className="text-[11px] font-medium text-indigo-700 hover:text-indigo-900 cursor-pointer"
+                        onClick={() => setPantallaGrandeId(f.id)}
+                        className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
                       >
-                        Detalle
+                        Pantalla grande
                       </button>
                       <a
                         href={`/viabilidad?seleccion=${encodeURIComponent(
@@ -1796,14 +1832,21 @@ export default function ViabilidadPage() {
         )}
       </div>
 
-      {modalDetalleFila && (
-        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl my-auto">
+      {/* Modal de pantalla grande sin recortes */}
+      {filaPantallaGrande && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/30 backdrop-blur-[1px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          onClick={() => setPantallaGrandeId(null)}
+        >
+          <div
+            className="w-full max-w-6xl my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <EsquemaRentabilidad
-              fila={modalDetalleFila}
+              fila={filaPantallaGrande}
               onSimular={actualizarSimulacion}
-              onCerrar={() => setModalDetalleFila(null)}
-              onAbrirVentanaCompleta={() => {}}
+              onCerrar={() => setPantallaGrandeId(null)}
+              esPantallaGrande={true}
             />
           </div>
         </div>
