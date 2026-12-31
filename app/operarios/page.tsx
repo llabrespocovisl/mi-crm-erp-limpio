@@ -35,8 +35,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 interface Operario {
   id: string;
-  user_id?: string | null;
   email?: string | null;
+  correo_asignado?: string | null;
   nombre?: string | null;
   nombre_completo?: string | null;
   apellidos?: string | null;
@@ -45,6 +45,7 @@ interface Operario {
   telefono?: string | null;
   dni?: string | null;
   notas?: string | null;
+  observaciones?: string | null;
   estado?: string | null;
 }
 
@@ -103,6 +104,10 @@ function obtenerCategoriaOperario(op: Operario) {
   return (op.categoria || op.puesto || "").trim();
 }
 
+function obtenerNotasOperario(op: Operario) {
+  return (op.notas || op.observaciones || "").trim();
+}
+
 function formatoEur(valor: number) {
   return `${Number(valor || 0).toLocaleString("es-ES", {
     minimumFractionDigits: 2,
@@ -136,7 +141,6 @@ function exportarCsvOperarios(nombreArchivo: string, filas: string[][]) {
 
 export default function OperariosPage() {
   const [esGestion, setEsGestion] = useState<boolean>(false);
-  const [usuarioAuthId, setUsuarioAuthId] = useState<string | null>(null);
   const [usuarioAuthEmail, setUsuarioAuthEmail] = useState<string | null>(null);
 
   const [operarios, setOperarios] = useState<Operario[]>([]);
@@ -154,8 +158,8 @@ export default function OperariosPage() {
 
   const [operarioNominasModal, setOperarioNominasModal] =
     useState<Operario | null>(null);
-  const [periodoNomina, setPeriodoNomina] = useState<string>(mesActualIso);
-  const [fechaPagoNomina, setFechaPagoNomina] = useState<string>(hoyIso);
+  const [periodoNomina, setPeriodoNomina] = useState<string>("");
+  const [fechaPagoNomina, setFechaPagoNomina] = useState<string>("");
   const [importeLiquidoNomina, setImporteLiquidoNomina] = useState<string>("");
   const [importeBrutoNomina, setImporteBrutoNomina] = useState<string>("");
   const [conceptoNomina, setConceptoNomina] =
@@ -167,6 +171,7 @@ export default function OperariosPage() {
   const [apellidosForm, setApellidosForm] = useState("");
   const [categoriaForm, setCategoriaForm] = useState("");
   const [emailForm, setEmailForm] = useState("");
+  const [correoAsignadoForm, setCorreoAsignadoForm] = useState("");
   const [telefonoForm, setTelefonoForm] = useState("");
   const [dniForm, setDniForm] = useState("");
   const [notasForm, setNotasForm] = useState("");
@@ -180,6 +185,11 @@ export default function OperariosPage() {
   } | null>(null);
 
   useEffect(() => {
+    setPeriodoNomina((prev) => prev || mesActualIso());
+    setFechaPagoNomina((prev) => prev || hoyIso());
+  }, []);
+
+  useEffect(() => {
     void (async () => {
       if (!supabase) return;
       try {
@@ -190,7 +200,6 @@ export default function OperariosPage() {
           return;
         }
 
-        setUsuarioAuthId(user.id);
         const emailUser = user.email ? user.email.toLowerCase() : null;
         setUsuarioAuthEmail(emailUser);
 
@@ -215,69 +224,76 @@ export default function OperariosPage() {
     })();
   }, []);
 
-  const cargarDatos = useCallback(async (mostrarCargando = true) => {
-    if (!supabase) {
-      setErrorCarga("No se ha configurado la conexión con Supabase.");
-      setCargando(false);
-      return;
-    }
-
-    if (mostrarCargando) setCargando(true);
-    setErrorCarga(null);
-
-    const [opsRes, nomRes] = await Promise.allSettled([
-      supabase.from("operarios").select("*"),
-      supabase
-        .from("nominas_operarios")
-        .select("*")
-        .order("periodo", { ascending: false }),
-    ]);
-
-    let listaOperarios: Operario[] = [];
-
-    if (opsRes.status === "fulfilled" && !opsRes.value.error) {
-      listaOperarios = (opsRes.value.data ?? []) as Operario[];
-
-      // Defensa adicional en cliente: un operario nunca ve fichas de otros
-      if (!esGestion) {
-        listaOperarios = listaOperarios.filter((op) => {
-          if (usuarioAuthId && op.user_id === usuarioAuthId) return true;
-          if (
-            usuarioAuthEmail &&
-            op.email &&
-            op.email.toLowerCase() === usuarioAuthEmail
-          ) {
-            return true;
-          }
-          return false;
-        });
+  const cargarDatos = useCallback(
+    async (mostrarCargando = true) => {
+      if (!supabase) {
+        setErrorCarga("No se ha configurado la conexión con Supabase.");
+        setCargando(false);
+        return;
       }
 
-      listaOperarios.sort((a, b) =>
-        obtenerNombreOperario(a).localeCompare(obtenerNombreOperario(b), "es", {
-          sensitivity: "base",
-        })
-      );
-      setOperarios(listaOperarios);
-    } else if (opsRes.status === "fulfilled" && opsRes.value.error) {
-      setErrorCarga(opsRes.value.error.message);
-      setOperarios([]);
-    }
+      if (mostrarCargando) setCargando(true);
+      setErrorCarga(null);
 
-    if (nomRes.status === "fulfilled" && !nomRes.value.error) {
-      const todasNominas = (nomRes.value.data ?? []) as NominaOperario[];
-      if (!esGestion) {
-        const idsPropios = new Set(listaOperarios.map((op) => String(op.id)));
-        setNominas(
-          todasNominas.filter((n) => idsPropios.has(String(n.operario_id)))
+      const [opsRes, nomRes] = await Promise.allSettled([
+        supabase.from("operarios").select("*"),
+        supabase
+          .from("nominas_operarios")
+          .select("*")
+          .order("periodo", { ascending: false }),
+      ]);
+
+      let listaOperarios: Operario[] = [];
+
+      if (opsRes.status === "fulfilled" && !opsRes.value.error) {
+        listaOperarios = (opsRes.value.data ?? []) as Operario[];
+
+        if (!esGestion) {
+          listaOperarios = listaOperarios.filter((op) => {
+            if (!usuarioAuthEmail) return false;
+            const matchEmail =
+              Boolean(op.email) &&
+              op.email!.toLowerCase() === usuarioAuthEmail;
+            const matchCorreoAsignado =
+              Boolean(op.correo_asignado) &&
+              op.correo_asignado!.toLowerCase() === usuarioAuthEmail;
+            return matchEmail || matchCorreoAsignado;
+          });
+        }
+
+        listaOperarios.sort((a, b) =>
+          obtenerNombreOperario(a).localeCompare(
+            obtenerNombreOperario(b),
+            "es",
+            {
+              sensitivity: "base",
+            }
+          )
         );
-      } else {
-        setNominas(todasNominas);
+        setOperarios(listaOperarios);
+      } else if (opsRes.status === "fulfilled" && opsRes.value.error) {
+        setErrorCarga(opsRes.value.error.message);
+        setOperarios([]);
       }
-    }
 
-    if (mostrarCargando) setCargando(false);
-  }, [esGestion, usuarioAuthId, usuarioAuthEmail]);
+      if (nomRes.status === "fulfilled" && !nomRes.value.error) {
+        const todasNominas = (nomRes.value.data ?? []) as NominaOperario[];
+        if (!esGestion) {
+          const idsPropios = new Set(
+            listaOperarios.map((op) => String(op.id))
+          );
+          setNominas(
+            todasNominas.filter((n) => idsPropios.has(String(n.operario_id)))
+          );
+        } else {
+          setNominas(todasNominas);
+        }
+      }
+
+      if (mostrarCargando) setCargando(false);
+    },
+    [esGestion, usuarioAuthEmail]
+  );
 
   useEffect(() => {
     void cargarDatos(true);
@@ -289,6 +305,7 @@ export default function OperariosPage() {
       apellidos: string;
       categoria: string;
       email: string;
+      correo_asignado: string;
       telefono: string;
       dni: string;
       notas: string;
@@ -315,11 +332,17 @@ export default function OperariosPage() {
       payload.puesto = datos.categoria || null;
     }
     payload.email = datos.email ? datos.email.toLowerCase() : null;
+    payload.correo_asignado = datos.correo_asignado
+      ? datos.correo_asignado.toLowerCase()
+      : null;
     if (!muestra || "telefono" in muestra) {
       payload.telefono = datos.telefono || null;
     }
     if (muestra && "dni" in muestra) {
       payload.dni = datos.dni || null;
+    }
+    if (!muestra || "observaciones" in muestra) {
+      payload.observaciones = datos.notas || null;
     }
     if (muestra && "notas" in muestra) {
       payload.notas = datos.notas || null;
@@ -338,6 +361,7 @@ export default function OperariosPage() {
     setApellidosForm("");
     setCategoriaForm("");
     setEmailForm("");
+    setCorreoAsignadoForm("");
     setTelefonoForm("");
     setDniForm("");
     setNotasForm("");
@@ -354,9 +378,10 @@ export default function OperariosPage() {
     setApellidosForm((op.apellidos || "").trim());
     setCategoriaForm(obtenerCategoriaOperario(op));
     setEmailForm((op.email || "").trim());
+    setCorreoAsignadoForm((op.correo_asignado || "").trim());
     setTelefonoForm((op.telefono || "").trim());
     setDniForm((op.dni || "").trim());
-    setNotasForm((op.notas || "").trim());
+    setNotasForm(obtenerNotasOperario(op));
     setEstadoForm((op.estado || "ACTIVO").toUpperCase());
     setAviso(null);
     setModalAbierto(true);
@@ -394,6 +419,7 @@ export default function OperariosPage() {
         apellidos: apellidosForm.trim(),
         categoria: categoriaForm.trim(),
         email: emailForm.trim(),
+        correo_asignado: correoAsignadoForm.trim(),
         telefono: telefonoForm.trim(),
         dni: dniForm.trim().toUpperCase(),
         notas: notasForm.trim(),
@@ -528,6 +554,9 @@ export default function OperariosPage() {
     e.preventDefault();
     if (!supabase || !esGestion || !operarioNominasModal) return;
 
+    const periodoFinal = periodoNomina || mesActualIso();
+    const fechaPagoFinal = fechaPagoNomina || hoyIso();
+
     const liquidoNum = Number(
       String(importeLiquidoNomina).replace(",", ".").trim()
     );
@@ -549,15 +578,15 @@ export default function OperariosPage() {
     const nombreOp =
       obtenerNombreOperario(operarioNominasModal) || "Operario";
     const conceptoFinal =
-      conceptoNomina.trim() || `Nómina mensual · ${nombreOp} (${periodoNomina})`;
+      conceptoNomina.trim() || `Nómina mensual · ${nombreOp} (${periodoFinal})`;
 
     const { error: errNom } = await supabase
       .from("nominas_operarios")
       .upsert(
         {
           operario_id: String(operarioNominasModal.id),
-          periodo: periodoNomina,
-          fecha_pago: fechaPagoNomina || hoyIso(),
+          periodo: periodoFinal,
+          fecha_pago: fechaPagoFinal,
           importe_liquido: liquidoNum,
           importe_bruto:
             brutoNum !== null && Number.isFinite(brutoNum) ? brutoNum : null,
@@ -584,7 +613,7 @@ export default function OperariosPage() {
     setObservacionesNomina("");
     setAviso({
       tipo: "exito",
-      texto: `Nómina (${periodoNomina}) guardada para ${nombreOp} y contabilizada en Gastos / Control Financiero.`,
+      texto: `Nómina (${periodoFinal}) guardada para ${nombreOp} y contabilizada en Gastos / Control Financiero.`,
     });
   }
 
@@ -693,7 +722,7 @@ export default function OperariosPage() {
       const categoria = catOp.toLowerCase();
       const telefono = (op.telefono || "").toLowerCase();
       const dni = (op.dni || "").toLowerCase();
-      const notas = (op.notas || "").toLowerCase();
+      const notas = obtenerNotasOperario(op).toLowerCase();
       const estado = estadoOp.toLowerCase();
 
       return (
@@ -727,17 +756,27 @@ export default function OperariosPage() {
   }, [nominas, propioOperario]);
 
   function descargarListadoCsv() {
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyIso();
     exportarCsvOperarios(`operarios-${hoy}.csv`, [
-      ["Nombre", "Categoría", "Email", "Teléfono", "DNI", "Estado", "Notas"],
+      [
+        "Nombre",
+        "Categoría",
+        "Email",
+        "Correo asignado",
+        "Teléfono",
+        "DNI",
+        "Estado",
+        "Observaciones",
+      ],
       ...operariosFiltrados.map((op) => [
         obtenerNombreOperario(op),
         obtenerCategoriaOperario(op),
         op.email || "",
+        op.correo_asignado || "",
         op.telefono || "",
         op.dni || "",
         (op.estado || "ACTIVO").toUpperCase(),
-        op.notas || "",
+        obtenerNotasOperario(op),
       ]),
     ]);
   }
@@ -801,7 +840,6 @@ export default function OperariosPage() {
             No se pudo cargar la información: {errorCarga}
           </div>
         ) : !esGestion ? (
-          /* VISTA MÓVIL PRIVADA PARA OPERARIO: SOLO SU FICHA Y SUS NÓMINAS */
           <div className="space-y-4">
             {!propioOperario ? (
               <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-8 text-center text-xs text-stone-500">
@@ -896,7 +934,6 @@ export default function OperariosPage() {
             )}
           </div>
         ) : (
-          /* VISTA DE GESTIÓN */
           <>
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
               <button
@@ -1125,6 +1162,7 @@ export default function OperariosPage() {
                       obtenerNombreOperario(op) || `Operario #${op.id}`;
                     const categoriaVisible =
                       obtenerCategoriaOperario(op) || null;
+                    const notasVisibles = obtenerNotasOperario(op);
                     const estadoActual = (op.estado || "ACTIVO").toUpperCase();
                     const ocupado = cambiandoEstadoId === op.id;
                     const cantidadNominas = nominas.filter(
@@ -1158,10 +1196,10 @@ export default function OperariosPage() {
                             </span>
                           )}
 
-                          {op.notas && (
+                          {notasVisibles && (
                             <span className="inline-flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/70 px-2.5 py-0.5 rounded-full truncate max-w-[220px]">
                               <FileText className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{op.notas}</span>
+                              <span className="truncate">{notasVisibles}</span>
                             </span>
                           )}
                         </div>
@@ -1237,6 +1275,7 @@ export default function OperariosPage() {
                     obtenerNombreOperario(op) || `Operario #${op.id}`;
                   const categoriaVisible =
                     obtenerCategoriaOperario(op) || null;
+                  const notasVisibles = obtenerNotasOperario(op);
                   const estadoActual = (op.estado || "ACTIVO").toUpperCase();
                   const ocupado = cambiandoEstadoId === op.id;
                   const cantidadNominas = nominas.filter(
@@ -1293,9 +1332,9 @@ export default function OperariosPage() {
                           )}
                         </div>
 
-                        {op.notas && (
+                        {notasVisibles && (
                           <p className="text-[11px] text-stone-500 bg-[#FAF9F6] border border-stone-200/60 rounded-2xl px-3 py-2 line-clamp-2">
-                            {op.notas}
+                            {notasVisibles}
                           </p>
                         )}
                       </div>
@@ -1347,7 +1386,6 @@ export default function OperariosPage() {
         )}
       </div>
 
-      {/* Modal de nóminas mensuales y contabilización a gastos */}
       {operarioNominasModal && esGestion && (
         <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[32px] w-full max-w-xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
@@ -1509,7 +1547,6 @@ export default function OperariosPage() {
         </div>
       )}
 
-      {/* Modal de ficha rápida */}
       {fichaOperario && (
         <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] w-full max-w-md p-6 sm:p-7 space-y-4 text-xs">
@@ -1551,14 +1588,15 @@ export default function OperariosPage() {
                 </strong>
               </div>
 
-              {esGestion && fichaOperario.email && (
-                <div className="flex items-center justify-between">
-                  <span className="text-stone-400">Email acceso</span>
-                  <strong className="text-stone-900 font-medium">
-                    {fichaOperario.email}
-                  </strong>
-                </div>
-              )}
+              {esGestion &&
+                (fichaOperario.email || fichaOperario.correo_asignado) && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-stone-400">Correo acceso</span>
+                    <strong className="text-stone-900 font-medium">
+                      {fichaOperario.email || fichaOperario.correo_asignado}
+                    </strong>
+                  </div>
+                )}
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-stone-400">Teléfono</span>
@@ -1592,11 +1630,11 @@ export default function OperariosPage() {
                 </div>
               )}
 
-              {fichaOperario.notas && (
+              {obtenerNotasOperario(fichaOperario) && (
                 <div className="pt-2 border-t border-stone-100 space-y-1">
                   <span className="text-stone-400 block">Notas internas</span>
                   <p className="text-stone-700 bg-[#FAF9F6] rounded-2xl p-3">
-                    {fichaOperario.notas}
+                    {obtenerNotasOperario(fichaOperario)}
                   </p>
                 </div>
               )}
@@ -1626,7 +1664,6 @@ export default function OperariosPage() {
         </div>
       )}
 
-      {/* Modal de alta / edición */}
       {modalAbierto && esGestion && (
         <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] w-full max-w-md p-6 sm:p-7 space-y-4">
@@ -1704,13 +1741,13 @@ export default function OperariosPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-stone-700 mb-1">
-                    DNI / NIE (opcional)
+                    Correo asignado (opcional)
                   </label>
                   <input
-                    type="text"
-                    value={dniForm}
-                    onChange={(e) => setDniForm(e.target.value)}
-                    placeholder="Ej. 12345678A"
+                    type="email"
+                    value={correoAsignadoForm}
+                    onChange={(e) => setCorreoAsignadoForm(e.target.value)}
+                    placeholder="opcional@empresa.local"
                     className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
@@ -1729,26 +1766,41 @@ export default function OperariosPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-medium text-stone-700 mb-1">
-                  Estado
-                </label>
-                <select
-                  value={estadoForm}
-                  onChange={(e) => setEstadoForm(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                >
-                  {ESTADOS_DISPONIBLES.map((est) => (
-                    <option key={est} value={est}>
-                      {est}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    DNI / NIE (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={dniForm}
+                    onChange={(e) => setDniForm(e.target.value)}
+                    placeholder="Ej. 12345678A"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Estado
+                  </label>
+                  <select
+                    value={estadoForm}
+                    onChange={(e) => setEstadoForm(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200/80 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  >
+                    {ESTADOS_DISPONIBLES.map((est) => (
+                      <option key={est} value={est}>
+                        {est}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
                 <label className="block font-medium text-stone-700 mb-1">
-                  Notas internas (opcional)
+                  Observaciones / notas internas (opcional)
                 </label>
                 <textarea
                   rows={2}
