@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { supabase } from "../../lib/supabaseClient";
 import {
@@ -23,6 +24,12 @@ import {
   Sparkles,
   Receipt,
 } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 interface VistaViabilidadRow {
   informe_id?: string | null;
@@ -179,6 +186,36 @@ function esCamion(texto: string): boolean {
   );
 }
 
+function imputarProduccionPorEquipo(
+  target: FilaViabilidad,
+  equipoTexto: string,
+  importe: number
+) {
+  if (!importe) return;
+  const t = equipoTexto.toUpperCase();
+  if (t.includes("TRÁILER") || t.includes("TRAILER")) {
+    target.prodTrailers += importe;
+  } else if (t.includes("3 EJES") || t.includes("3EJES")) {
+    target.prod3Ejes += importe;
+  } else if (t.includes("MIXTA") || t.includes("JCB")) {
+    target.prodMixtaJcb += importe;
+  } else if (t.includes("BOBCAT")) {
+    target.prodBobcat += importe;
+  } else if (t.includes("MULTILIFT")) {
+    target.prodMultilift += importe;
+  } else if (t.includes("MINI")) {
+    target.prodMini += importe;
+  } else if (t.includes("TAKEUCHI")) {
+    target.prodTakeuchi += importe;
+  } else if (t.includes("GÓNDOLA") || t.includes("GONDOLA")) {
+    target.prodGondola += importe;
+  } else if (t.includes("OPERARIO") || t.includes("PEÓN") || t.includes("PEON")) {
+    target.prodOperarios += importe;
+  } else {
+    target.otraProduccion += importe;
+  }
+}
+
 function normalizarObraDb(raw: ViabilidadDbRaw, index: number): FilaViabilidad {
   const cod = String(raw.cod_obra ?? raw.codObra ?? `OBR-${index + 1}`).trim();
   const obra = String(raw.obra ?? raw.nombre_obra ?? "").trim();
@@ -194,7 +231,7 @@ function normalizarObraDb(raw: ViabilidadDbRaw, index: number): FilaViabilidad {
     categoria: "OBRAS",
     fecha: String(raw.fecha ?? "").slice(0, 10),
     codigo: cod,
-    titulo: obra ? `${cod} · ${obra}` : cod,
+    titulo: obra ? (obra.startsWith(cod) ? obra : `${cod} · ${obra}`) : cod,
     subtitulo: String(raw.cliente ?? "").trim() || "Sin cliente",
     numAlbaranes: 0,
     totalHoras: parsearNumero(raw.total_horas ?? raw.totalHoras),
@@ -248,10 +285,11 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
     const costeMo = parsearNumero(r.coste_mano_obra) || horas * 30;
     const litrosGas = parsearNumero(r.litros_gasoil_imputados);
     const costeGas = parsearNumero(r.coste_gasoil_imputado);
+    const equipoTexto = String(r.matricula_o_equipo ?? "").trim();
 
-    const actual = target.get(clave);
+    let actual = target.get(clave);
     if (!actual) {
-      target.set(clave, {
+      actual = {
         id: `${categoria.toLowerCase()}-${idx}-${clave}`,
         categoria,
         fecha: fechaRow,
@@ -278,7 +316,9 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
         facturacionFinal: valoracion,
         facturacionFacturas: 0,
         facturacionSimulada: valoracion,
-      });
+      };
+      imputarProduccionPorEquipo(actual, equipoTexto, valoracion);
+      target.set(clave, actual);
     } else {
       actual.numAlbaranes += 1;
       actual.totalHoras += horas;
@@ -287,6 +327,7 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
       actual.gastoGasoil += costeGas;
       actual.facturacionFinal += valoracion;
       actual.facturacionSimulada += valoracion;
+      imputarProduccionPorEquipo(actual, equipoTexto, valoracion);
       if (fechaRow && (!actual.fecha || fechaRow > actual.fecha)) {
         actual.fecha = fechaRow;
       }
@@ -303,7 +344,7 @@ function construirCategoriasDesdeVista(rows: VistaViabilidadRow[]): {
     const claveObra = esSinObra ? "SIN_OBRA" : nombreObra.toUpperCase();
     const cliente =
       String(r.cliente_nombre ?? "").trim() ||
-      (esSinObra ? "Sin obra" : "Sin cliente");
+      (esSinObra ? "Sin cliente asignado" : "Sin cliente");
 
     acumular(
       mapObras,
@@ -420,12 +461,12 @@ function formatearPorcentaje(ratio: number): string {
 
 function estiloBadgeMargen(valorPorcentaje: number) {
   if (valorPorcentaje >= 15) {
-    return "bg-emerald-50/90 text-emerald-800 border-emerald-200/80";
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
   }
   if (valorPorcentaje < 0) {
-    return "bg-rose-50/90 text-rose-800 border-rose-200/80";
+    return "bg-rose-50 text-rose-800 border-rose-200";
   }
-  return "bg-stone-50 text-[#5C4B16] border-[#F3DF99]";
+  return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
 function EsquemaRentabilidad({
@@ -474,11 +515,11 @@ function EsquemaRentabilidad({
   const urlPestana = `/viabilidad?seleccion=${encodeURIComponent(fila.codigo)}`;
 
   return (
-    <div className="bg-white border border-[#E5E3DC] rounded-xl p-5 shadow-none space-y-4 text-xs tabular-nums">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F3E8C2] pb-3">
+    <div className="bg-white border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-4 text-xs tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
         <div>
-          <p className="text-sm font-bold text-[#292524]">{fila.titulo}</p>
-          <p className="text-[11px] text-[#6E6242]">
+          <p className="text-sm font-bold text-stone-900">{fila.titulo}</p>
+          <p className="text-[11px] text-stone-500">
             {fila.subtitulo} · Albaranes/partes: {fila.numAlbaranes} · Horas totales:{" "}
             {fila.totalHoras}h · Gasoil: {fila.litrosGasoil.toFixed(1)} L
           </p>
@@ -486,14 +527,14 @@ function EsquemaRentabilidad({
 
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`px-2.5 py-1 rounded-lg border font-semibold ${estiloBadgeMargen(
+            className={`px-3 py-1 rounded-full border font-semibold ${estiloBadgeMargen(
               fila.margenRealPct
             )}`}
           >
             Margen: {formatearPorcentaje(fila.margenRealRatio)}
           </span>
           <span
-            className={`px-2.5 py-1 rounded-lg border font-semibold ${estiloBadgeMargen(
+            className={`px-3 py-1 rounded-full border font-semibold ${estiloBadgeMargen(
               fila.margenSimuladoPct
             )}`}
           >
@@ -502,24 +543,24 @@ function EsquemaRentabilidad({
           <button
             type="button"
             onClick={() => onAbrirVentanaCompleta(fila)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[#292524] text-[11px] font-medium cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium cursor-pointer"
           >
-            <Maximize2 className="w-3.5 h-3.5 text-[#8C6D1F]" />
+            <Maximize2 className="w-3.5 h-3.5 text-indigo-600" />
             Pantalla detalle
           </button>
           <a
             href={urlPestana}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[#292524] text-[11px] font-medium"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#8C6D1F]" />
+            <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
             Abrir en pestaña
           </a>
           <button
             type="button"
             onClick={onCerrar}
-            className="p-1.5 rounded-lg border border-stone-200 text-[#6E6242] hover:bg-white cursor-pointer"
+            className="p-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 cursor-pointer"
             aria-label="Cerrar esquema"
           >
             <X className="w-4 h-4" />
@@ -527,9 +568,9 @@ function EsquemaRentabilidad({
         </div>
       </div>
 
-      <div className="bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-2 text-[#292524]">
-          <Sparkles className="w-3.5 h-3.5 text-[#8C6D1F] shrink-0" />
+      <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-2 text-stone-700">
+          <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
           <span>{fila.diagnostico}</span>
         </div>
         {fila.facturacionObjetivo15 > 0 && (
@@ -538,7 +579,7 @@ function EsquemaRentabilidad({
             onClick={() =>
               onSimular(fila.id, Number(fila.facturacionObjetivo15.toFixed(2)))
             }
-            className="px-2.5 py-1 rounded-lg bg-[#F9F8F5] hover:bg-[#F9F8F5] border border-[#E5E3DC] text-[#292524] font-semibold cursor-pointer"
+            className="px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-semibold cursor-pointer"
           >
             Simular objetivo 15% ({formatearEuros(fila.facturacionObjetivo15)})
           </button>
@@ -547,10 +588,10 @@ function EsquemaRentabilidad({
 
       <div className="space-y-2">
         <div className="flex flex-wrap justify-between gap-2 text-[11px] font-semibold">
-          <span className="text-sky-900">
+          <span className="text-sky-800">
             Coste total: {formatearEuros(fila.costeTotal)}
           </span>
-          <span className="text-[#292524]">
+          <span className="text-stone-800">
             Facturación final: {formatearEuros(fila.facturacionTotalReal)} · Beneficio:{" "}
             <strong
               className={
@@ -561,16 +602,16 @@ function EsquemaRentabilidad({
             </strong>
           </span>
         </div>
-        <div className="w-full h-2.5 rounded-lg bg-sky-100 overflow-hidden">
+        <div className="w-full h-2.5 rounded-full bg-sky-100 overflow-hidden">
           <div
-            className="h-full bg-sky-700 rounded-lg"
+            className="h-full bg-sky-600 rounded-full"
             style={{ width: `${pctCoste}%` }}
           />
         </div>
-        <div className="w-full h-2.5 rounded-lg bg-[#F9F8F5] overflow-hidden">
+        <div className="w-full h-2.5 rounded-full bg-stone-100 overflow-hidden">
           <div
-            className={`h-full rounded-lg ${
-              fila.beneficio >= 0 ? "bg-emerald-600" : "bg-rose-600"
+            className={`h-full rounded-full ${
+              fila.beneficio >= 0 ? "bg-emerald-500" : "bg-rose-500"
             }`}
             style={{ width: `${pctFact}%` }}
           />
@@ -578,29 +619,29 @@ function EsquemaRentabilidad({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2">
-          <p className="text-[10px] font-bold uppercase text-[#6E6242]">
+        <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2">
+          <p className="text-[10px] font-bold uppercase text-stone-500">
             Gastos y horas de albaranes
           </p>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[#57534E]">Horas totales albaranes</span>
-            <span className="font-semibold text-[#292524]">{fila.totalHoras}h</span>
+            <span className="text-stone-600">Horas totales albaranes</span>
+            <span className="font-semibold text-stone-900">{fila.totalHoras}h</span>
           </div>
           {partidasCoste.map((p) => (
             <div key={p.label} className="flex items-center justify-between gap-2">
-              <span className="text-[#57534E]">{p.label}</span>
-              <span className="font-semibold text-[#292524] whitespace-nowrap">
+              <span className="text-stone-600">{p.label}</span>
+              <span className="font-semibold text-stone-900 whitespace-nowrap">
                 {formatearEuros(p.valor)}
               </span>
             </div>
           ))}
-          <div className="pt-2 border-t border-stone-200 flex items-center justify-between gap-2 font-bold">
+          <div className="pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2 font-bold">
             <span>Gasoil total</span>
             <span className="whitespace-nowrap">
               {formatearEuros(fila.gastoGasoilTotal)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2 font-bold text-sky-900">
+          <div className="flex items-center justify-between gap-2 font-bold text-sky-800">
             <span>Coste total</span>
             <span className="whitespace-nowrap">
               {formatearEuros(fila.costeTotal)}
@@ -608,21 +649,21 @@ function EsquemaRentabilidad({
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2">
-          <p className="text-[10px] font-bold uppercase text-[#6E6242]">
+        <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2">
+          <p className="text-[10px] font-bold uppercase text-stone-500">
             Producción por equipo / puntual
           </p>
           <div className="space-y-1">
             {partidasProduccion.map((p) => (
               <div key={p.label} className="flex items-center justify-between gap-2">
-                <span className="text-[#57534E]">{p.label}</span>
-                <span className="font-medium text-[#292524] whitespace-nowrap">
+                <span className="text-stone-600">{p.label}</span>
+                <span className="font-medium text-stone-900 whitespace-nowrap">
                   {formatearEuros(p.valor)}
                 </span>
               </div>
             ))}
           </div>
-          <div className="pt-2 border-t border-stone-200 flex items-center justify-between gap-2 font-bold text-[#292524]">
+          <div className="pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2 font-bold text-stone-900">
             <span>Producción total</span>
             <span className="whitespace-nowrap">
               {formatearEuros(fila.produccionTotal)}
@@ -630,12 +671,12 @@ function EsquemaRentabilidad({
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2.5">
-          <p className="text-[10px] font-bold uppercase text-[#6E6242]">
+        <div className="bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 space-y-2.5">
+          <p className="text-[10px] font-bold uppercase text-stone-500">
             Facturación, ratios y simulación
           </p>
           {fila.facturacionFacturas > 0 && (
-            <div className="flex items-center justify-between gap-2 text-[11px] bg-emerald-50/70 border border-emerald-200/70 rounded-lg px-2 py-1">
+            <div className="flex items-center justify-between gap-2 text-[11px] bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
               <span className="inline-flex items-center gap-1 text-emerald-900">
                 <Receipt className="w-3 h-3" />
                 Facturas vinculadas
@@ -646,13 +687,13 @@ function EsquemaRentabilidad({
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[#57534E]">Coste / ingreso por hora</span>
-            <span className="font-medium text-[#292524] whitespace-nowrap">
+            <span className="text-stone-600">Coste / ingreso por hora</span>
+            <span className="font-medium text-stone-900 whitespace-nowrap">
               {formatearEuros(fila.costePorHora)} / {formatearEuros(fila.ingresoPorHora)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[#57534E]">Beneficio real</span>
+            <span className="text-stone-600">Beneficio real</span>
             <span
               className={`font-bold whitespace-nowrap ${
                 fila.beneficio >= 0 ? "text-emerald-700" : "text-rose-700"
@@ -662,7 +703,7 @@ function EsquemaRentabilidad({
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[#57534E]">Beneficio simulado</span>
+            <span className="text-stone-600">Beneficio simulado</span>
             <span
               className={`font-bold whitespace-nowrap ${
                 fila.beneficioSimulado >= 0
@@ -673,14 +714,14 @@ function EsquemaRentabilidad({
               {formatearEuros(fila.beneficioSimulado)}
             </span>
           </div>
-          <label className="block pt-1 font-semibold text-[#3F3A2C]">
+          <label className="block pt-1 font-semibold text-stone-700">
             Facturación simulada (€)
             <input
               type="number"
               step="0.01"
               value={fila.facturacionSimulada}
               onChange={(e) => onSimular(fila.id, parseFloat(e.target.value))}
-              className="mt-1 w-full px-2.5 py-1.5 text-right text-xs bg-white border border-stone-200 rounded-lg text-[#292524]"
+              className="mt-1 w-full px-3 py-1.5 text-right text-xs bg-white border border-stone-200 rounded-xl text-stone-900"
             />
           </label>
         </div>
@@ -727,6 +768,15 @@ export default function ViabilidadPage() {
   const [obraForm, setObraForm] = useState("");
   const [clienteForm, setClienteForm] = useState("");
   const [totalHorasForm, setTotalHorasForm] = useState("0");
+  const [prodTrailersForm, setProdTrailersForm] = useState("0");
+  const [prod3EjesForm, setProd3EjesForm] = useState("0");
+  const [prodMixtaForm, setProdMixtaForm] = useState("0");
+  const [prodBobcatForm, setProdBobcatForm] = useState("0");
+  const [prodMultiliftForm, setProdMultiliftForm] = useState("0");
+  const [prodMiniForm, setProdMiniForm] = useState("0");
+  const [prodTakeuchiForm, setProdTakeuchiForm] = useState("0");
+  const [prodGondolaForm, setProdGondolaForm] = useState("0");
+  const [prodOperariosForm, setProdOperariosForm] = useState("0");
   const [costeHorasForm, setCosteHorasForm] = useState("0");
   const [gasoilForm, setGasoilForm] = useState("0");
   const [gasoilBForm, setGasoilBForm] = useState("0");
@@ -753,12 +803,18 @@ export default function ViabilidadPage() {
     let activo = true;
 
     async function cargarDatos() {
+      if (!supabase) {
+        setAvisoTabla("No hay conexión configurada con Supabase.");
+        setCargando(false);
+        return;
+      }
+
       setCargando(true);
       setAvisoTabla(null);
 
       const [
         { data: vistaData, error: vistaError },
-        { data: dbData },
+        { data: dbData, error: dbError },
         { data: facturasData },
       ] = await Promise.all([
         supabase.from("vista_viabilidad_informes").select("*"),
@@ -779,7 +835,7 @@ export default function ViabilidadPage() {
             };
 
       const obrasDb =
-        Array.isArray(dbData) && dbData.length > 0
+        !dbError && Array.isArray(dbData) && dbData.length > 0
           ? (dbData as ViabilidadDbRaw[]).map(normalizarObraDb)
           : [];
 
@@ -813,10 +869,12 @@ export default function ViabilidadPage() {
         }
       }
 
-      if (vistaError) {
-        setAvisoTabla(
-          `Aviso al leer vista_viabilidad_informes: ${vistaError.message}.`
-        );
+      if (vistaError || dbError) {
+        const msgs = [
+          vistaError ? `vista_viabilidad_informes: ${vistaError.message}` : null,
+          dbError ? `viabilidad: ${dbError.message}` : null,
+        ].filter(Boolean);
+        setAvisoTabla(`Aviso al consultar Supabase (${msgs.join(" | ")}).`);
       }
 
       setCargando(false);
@@ -833,10 +891,19 @@ export default function ViabilidadPage() {
 
   const abrirNuevo = () => {
     setEditandoId(null);
-    setCodigoForm(`OBR-${filasActuales.length + 1}`);
+    setCodigoForm(`COD.${String(filasActuales.length + 1).padStart(2, "0")}`);
     setObraForm("");
     setClienteForm("");
     setTotalHorasForm("0");
+    setProdTrailersForm("0");
+    setProd3EjesForm("0");
+    setProdMixtaForm("0");
+    setProdBobcatForm("0");
+    setProdMultiliftForm("0");
+    setProdMiniForm("0");
+    setProdTakeuchiForm("0");
+    setProdGondolaForm("0");
+    setProdOperariosForm("0");
     setCosteHorasForm("0");
     setGasoilForm("0");
     setGasoilBForm("0");
@@ -844,6 +911,7 @@ export default function ViabilidadPage() {
     setOtraProduccionForm("0");
     setFacturacionForm("0");
     setSimulacionForm("0");
+    setAvisoAccion(null);
     setModalAbierto(true);
   };
 
@@ -854,6 +922,15 @@ export default function ViabilidadPage() {
     setObraForm(fila.titulo);
     setClienteForm(fila.subtitulo);
     setTotalHorasForm(String(fila.totalHoras));
+    setProdTrailersForm(String(fila.prodTrailers));
+    setProd3EjesForm(String(fila.prod3Ejes));
+    setProdMixtaForm(String(fila.prodMixtaJcb));
+    setProdBobcatForm(String(fila.prodBobcat));
+    setProdMultiliftForm(String(fila.prodMultilift));
+    setProdMiniForm(String(fila.prodMini));
+    setProdTakeuchiForm(String(fila.prodTakeuchi));
+    setProdGondolaForm(String(fila.prodGondola));
+    setProdOperariosForm(String(fila.prodOperarios));
     setCosteHorasForm(String(fila.costeHoras));
     setGasoilForm(String(fila.gastoGasoil));
     setGasoilBForm(String(fila.gastoGasoilB));
@@ -861,6 +938,7 @@ export default function ViabilidadPage() {
     setOtraProduccionForm(String(fila.otraProduccion));
     setFacturacionForm(String(fila.facturacionFinal));
     setSimulacionForm(String(fila.facturacionSimulada));
+    setAvisoAccion(null);
     setModalAbierto(true);
   };
 
@@ -872,6 +950,14 @@ export default function ViabilidadPage() {
 
   const guardarRegistro = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!supabase) {
+      setAvisoAccion({
+        tipo: "error",
+        texto: "No hay conexión configurada con Supabase.",
+      });
+      return;
+    }
+
     const codigoLimpio = codigoForm.trim() || `OBR-${filasActuales.length + 1}`;
     setGuardando(true);
     setAvisoAccion(null);
@@ -890,15 +976,15 @@ export default function ViabilidadPage() {
       numAlbaranes: existente?.numAlbaranes ?? 0,
       totalHoras: parsearNumero(totalHorasForm),
       litrosGasoil: existente?.litrosGasoil ?? 0,
-      prodTrailers: existente?.prodTrailers ?? 0,
-      prod3Ejes: existente?.prod3Ejes ?? 0,
-      prodMixtaJcb: existente?.prodMixtaJcb ?? 0,
-      prodBobcat: existente?.prodBobcat ?? 0,
-      prodMultilift: existente?.prodMultilift ?? 0,
-      prodMini: existente?.prodMini ?? 0,
-      prodTakeuchi: existente?.prodTakeuchi ?? 0,
-      prodGondola: existente?.prodGondola ?? 0,
-      prodOperarios: existente?.prodOperarios ?? 0,
+      prodTrailers: parsearNumero(prodTrailersForm),
+      prod3Ejes: parsearNumero(prod3EjesForm),
+      prodMixtaJcb: parsearNumero(prodMixtaForm),
+      prodBobcat: parsearNumero(prodBobcatForm),
+      prodMultilift: parsearNumero(prodMultiliftForm),
+      prodMini: parsearNumero(prodMiniForm),
+      prodTakeuchi: parsearNumero(prodTakeuchiForm),
+      prodGondola: parsearNumero(prodGondolaForm),
+      prodOperarios: parsearNumero(prodOperariosForm),
       otraProduccion: parsearNumero(otraProduccionForm),
       costeHoras: parsearNumero(costeHorasForm),
       gastoGasoil: parsearNumero(gasoilForm),
@@ -916,11 +1002,20 @@ export default function ViabilidadPage() {
         obra: nuevaFila.titulo,
         cliente: nuevaFila.subtitulo,
         total_horas: nuevaFila.totalHoras,
+        prod_trailers: nuevaFila.prodTrailers,
+        prod_3_ejes: nuevaFila.prod3Ejes,
+        prod_mixta_jcb: nuevaFila.prodMixtaJcb,
+        prod_bobcat: nuevaFila.prodBobcat,
+        prod_multilift: nuevaFila.prodMultilift,
+        prod_mini: nuevaFila.prodMini,
+        prod_takeuchi: nuevaFila.prodTakeuchi,
+        prod_gondola: nuevaFila.prodGondola,
+        prod_operarios: nuevaFila.prodOperarios,
+        otra_produccion: nuevaFila.otraProduccion,
         coste_horas: nuevaFila.costeHoras,
         gasto_gasoil: nuevaFila.gastoGasoil,
         gasto_gasoil_b: nuevaFila.gastoGasoilB,
         otros_gastos: nuevaFila.otrosGastos,
-        otra_produccion: nuevaFila.otraProduccion,
         facturacion_final: nuevaFila.facturacionFinal,
         facturacion_simulada: nuevaFila.facturacionSimulada,
       };
@@ -935,65 +1030,69 @@ export default function ViabilidadPage() {
           .from("viabilidad")
           .update(payloadDb)
           .eq("id", editandoId);
-        if (!error) {
-          setDatosPorCategoria((prev) => ({
-            ...prev,
-            OBRAS: prev.OBRAS.map((item) =>
-              item.id === editandoId ? nuevaFila : item
-            ),
-          }));
+        if (error) {
           setAvisoAccion({
-            tipo: "exito",
-            texto: `${nuevaFila.codigo} actualizado en Supabase.`,
+            tipo: "error",
+            texto: `Error al actualizar en Supabase: ${error.message}`,
           });
           setGuardando(false);
-          setModalAbierto(false);
-          setEditandoId(null);
           return;
         }
-      } else {
-        const { data, error } = await supabase
-          .from("viabilidad")
-          .insert(payloadDb)
-          .select("*")
-          .single();
-        if (!error && data) {
-          const normalizada = normalizarObraDb(data as ViabilidadDbRaw, 0);
-          setDatosPorCategoria((prev) => ({
-            ...prev,
-            OBRAS: [normalizada, ...prev.OBRAS],
-          }));
-          setAvisoAccion({
-            tipo: "exito",
-            texto: `${normalizada.codigo} guardado en Supabase.`,
-          });
-          setGuardando(false);
-          setModalAbierto(false);
-          setEditandoId(null);
-          return;
-        }
+        setDatosPorCategoria((prev) => ({
+          ...prev,
+          OBRAS: prev.OBRAS.map((item) =>
+            item.id === editandoId ? nuevaFila : item
+          ),
+        }));
+        setAvisoAccion({
+          tipo: "exito",
+          texto: `${nuevaFila.codigo} actualizado en Supabase.`,
+        });
+        setGuardando(false);
+        setModalAbierto(false);
+        setEditandoId(null);
+        return;
       }
+
+      const { data, error } = await supabase
+        .from("viabilidad")
+        .insert(payloadDb)
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        setAvisoAccion({
+          tipo: "error",
+          texto: `Error al guardar en Supabase: ${
+            error?.message || "respuesta vacía"
+          }`,
+        });
+        setGuardando(false);
+        return;
+      }
+
+      const normalizada = normalizarObraDb(data as ViabilidadDbRaw, 0);
+      setDatosPorCategoria((prev) => ({
+        ...prev,
+        OBRAS: [normalizada, ...prev.OBRAS],
+      }));
+      setAvisoAccion({
+        tipo: "exito",
+        texto: `${normalizada.codigo} guardado en Supabase.`,
+      });
+      setGuardando(false);
+      setModalAbierto(false);
+      setEditandoId(null);
+      return;
     }
 
-    setDatosPorCategoria((prev) => ({
-      ...prev,
-      [categoriaActiva]: editandoId
-        ? prev[categoriaActiva].map((item) =>
-            item.id === editandoId ? nuevaFila : item
-          )
-        : [nuevaFila, ...prev[categoriaActiva]],
-    }));
-
-    setAvisoAccion({
-      tipo: "exito",
-      texto: `${nuevaFila.codigo} guardado.`,
-    });
     setGuardando(false);
     setModalAbierto(false);
     setEditandoId(null);
   };
 
   const eliminarRegistro = async (fila: FilaViabilidad) => {
+    if (!supabase) return;
     if (!window.confirm(`¿Eliminar ${fila.titulo}?`)) return;
     setAvisoAccion(null);
 
@@ -1010,7 +1109,7 @@ export default function ViabilidadPage() {
       if (error) {
         setAvisoAccion({
           tipo: "error",
-          texto: `No se pudo borrar: ${error.message}`,
+          texto: `No se pudo borrar en Supabase: ${error.message}`,
         });
         return;
       }
@@ -1025,7 +1124,7 @@ export default function ViabilidadPage() {
     if (seleccionadaId === fila.id) setSeleccionadaId(null);
     setAvisoAccion({
       tipo: "exito",
-      texto: `${fila.titulo} eliminado.`,
+      texto: `${fila.titulo} eliminado correctamente.`,
     });
   };
 
@@ -1229,10 +1328,10 @@ export default function ViabilidadPage() {
   return (
     <ModuloShell
       titulo="Viabilidad y rentabilidad"
-      descripcion="Rentabilidad separada por obras (incluye Sin obra), camiones, máquinas y operarios: horas de albaranes, 30 €/h, gasóleo, gastos/producción puntuales y facturas."
+      descripcion="Rentabilidad separada por obras (incluye Sin obra), camiones, máquinas y operarios: horas de albaranes, 30 €/h, gasóleo, producción por equipo y facturas."
       soloOperarioPermitido={false}
     >
-      <div className="space-y-4">
+      <div className={`${plusJakarta.className} space-y-4 tabular-nums`}>
         <div className="flex flex-wrap items-center gap-2">
           {pestanas.map((p) => {
             const Icono = p.icon;
@@ -1245,13 +1344,13 @@ export default function ViabilidadPage() {
                   setCategoriaActiva(p.id);
                   setSeleccionadaId(null);
                 }}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                   activa
-                    ? "bg-[#F9F8F5] border-[#E5E3DC] text-[#292524]"
-                    : "bg-white border-stone-200 text-[#6E6242] hover:bg-white"
+                    ? "bg-indigo-50 border-indigo-200 text-indigo-800"
+                    : "bg-white border-stone-200/80 text-stone-600 hover:bg-[#FAF9F6]"
                 }`}
               >
-                <Icono className="w-3.5 h-3.5 text-[#8C6D1F]" />
+                <Icono className="w-3.5 h-3.5" />
                 {p.label}
                 <span className="text-[11px] opacity-80">
                   ({(datosPorCategoria[p.id] || []).length})
@@ -1261,41 +1360,39 @@ export default function ViabilidadPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-            <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="bg-white border border-stone-200/80 rounded-[26px] p-4">
+            <p className="text-[11px] font-medium text-stone-500">
               Horas totales albaranes
             </p>
-            <p className="text-sm font-bold text-[#292524] mt-0.5 tabular-nums">
+            <p className="text-base font-bold text-stone-900 mt-1">
               {resumen.horas}h · {resumen.albaranes} partes
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-            <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
+          <div className="bg-white border border-stone-200/80 rounded-[26px] p-4">
+            <p className="text-[11px] font-medium text-sky-700">
               Coste total sumado
             </p>
-            <p className="text-sm font-bold text-sky-900 mt-0.5 tabular-nums">
+            <p className="text-base font-bold text-sky-800 mt-1">
               {formatearEuros(resumen.coste)}
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-            <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
+          <div className="bg-white border border-stone-200/80 rounded-[26px] p-4">
+            <p className="text-[11px] font-medium text-emerald-700">
               Beneficio sumado
             </p>
-            <p className="text-sm font-bold text-[#292524] mt-0.5 tabular-nums">
+            <p className="text-base font-bold text-stone-900 mt-1">
               {formatearEuros(resumen.beneficio)}
             </p>
           </div>
 
-          <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-            <p className="text-[10px] font-semibold uppercase text-[#6E6242]">
-              Margen
-            </p>
-            <div className="mt-1">
+          <div className="bg-white border border-stone-200/80 rounded-[26px] p-4">
+            <p className="text-[11px] font-medium text-stone-500">Margen</p>
+            <div className="mt-1.5">
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-semibold tabular-nums ${estiloBadgeMargen(
+                className={`inline-flex items-center gap-1 px-3 py-0.5 rounded-full border text-xs font-semibold ${estiloBadgeMargen(
                   resumen.margenRatio * 100
                 )}`}
               >
@@ -1306,23 +1403,23 @@ export default function ViabilidadPage() {
           </div>
         </div>
 
-        <div className="bg-white/95 border border-stone-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-stone-200/80 rounded-[28px] p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <span className="text-xs text-[#6E6242]">
+            <span className="text-xs text-stone-600">
               {filasCalculadas.length} registros · {resumen.horas}h ·{" "}
               {resumen.litrosGasoil.toFixed(1)} L gasoil ·{" "}
               {formatearEuros(resumen.facturacion)} facturación final
             </span>
 
             <div className="flex items-center justify-between sm:justify-end gap-2">
-              <div className="inline-flex rounded-xl border border-stone-200 bg-white p-0.5">
+              <div className="inline-flex rounded-full border border-stone-200/80 bg-[#FAF9F6] p-1">
                 <button
                   type="button"
                   onClick={() => setVista("resumen")}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                     vista === "resumen"
-                      ? "bg-[#F9F8F5] text-[#292524]"
-                      : "text-[#6E6242] hover:text-[#292524]"
+                      ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
+                      : "text-stone-600 hover:text-stone-900"
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
@@ -1331,10 +1428,10 @@ export default function ViabilidadPage() {
                 <button
                   type="button"
                   onClick={() => setVista("tabla")}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                     vista === "tabla"
-                      ? "bg-[#F9F8F5] text-[#292524]"
-                      : "text-[#6E6242] hover:text-[#292524]"
+                      ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
+                      : "text-stone-600 hover:text-stone-900"
                   }`}
                 >
                   <LayoutList className="w-3.5 h-3.5" />
@@ -1346,7 +1443,7 @@ export default function ViabilidadPage() {
                 <button
                   type="button"
                   onClick={abrirNuevo}
-                  className="inline-flex items-center justify-center gap-1.5 bg-[#F9F8F5] hover:bg-[#F9F8F5] text-[#292524] border border-[#E5E3DC] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Nueva obra
@@ -1356,34 +1453,34 @@ export default function ViabilidadPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <label className="text-xs font-semibold text-[#3F3A2C]">
+            <label className="text-[11px] font-semibold text-stone-600">
               FECHA DESDE
               <input
                 type="date"
                 value={fechaDesde}
                 onChange={(e) => setFechaDesde(e.target.value)}
-                className="mt-1 w-full text-xs px-3 py-2 rounded-xl bg-white border border-stone-200 text-[#292524]"
+                className="mt-1 w-full text-xs px-3.5 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
               />
             </label>
 
-            <label className="text-xs font-semibold text-[#3F3A2C]">
+            <label className="text-[11px] font-semibold text-stone-600">
               FECHA HASTA
               <input
                 type="date"
                 value={fechaHasta}
                 onChange={(e) => setFechaHasta(e.target.value)}
-                className="mt-1 w-full text-xs px-3 py-2 rounded-xl bg-white border border-stone-200 text-[#292524]"
+                className="mt-1 w-full text-xs px-3.5 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
               />
             </label>
 
             <div className="sm:col-span-2 relative flex flex-col justify-end">
-              <Search className="w-4 h-4 text-[#9A8B5A] left-3.5 bottom-2.5 absolute" />
+              <Search className="w-3.5 h-3.5 text-stone-400 left-3.5 bottom-2.5 absolute" />
               <input
                 type="text"
                 placeholder="Buscar por código, nombre, matrícula o cliente..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full text-xs pl-10 pr-4 py-2 rounded-xl bg-white border border-stone-200 text-[#292524] placeholder:text-[#A89B72]"
+                className="w-full text-xs pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 placeholder:text-stone-400"
               />
             </div>
           </div>
@@ -1402,10 +1499,10 @@ export default function ViabilidadPage() {
                   key={clave}
                   type="button"
                   onClick={() => setFiltroMargen(clave)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                     filtroMargen === clave
-                      ? "bg-[#F9F8F5] border-[#E5E3DC] text-[#292524]"
-                      : "bg-white border-stone-200 text-[#6E6242] hover:bg-stone-50"
+                      ? "bg-indigo-50 border-indigo-200 text-indigo-800"
+                      : "bg-[#FAF9F6] border-stone-200/80 text-stone-600 hover:bg-stone-100"
                   }`}
                 >
                   {etiqueta}
@@ -1416,7 +1513,7 @@ export default function ViabilidadPage() {
             <button
               type="button"
               onClick={limpiarFiltros}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-xl text-[#6E6242] hover:text-[#292524] hover:bg-stone-50 transition-colors cursor-pointer"
+              className="text-[11px] font-medium px-3 py-1 rounded-full text-stone-600 hover:text-stone-900 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
             >
               Limpiar filtros
             </button>
@@ -1424,17 +1521,17 @@ export default function ViabilidadPage() {
         </div>
 
         {avisoTabla && (
-          <div className="bg-[#F9F8F5] border border-[#E5E3DC] text-[#4A4842] rounded-xl px-4 py-3 text-xs">
+          <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-xs">
             {avisoTabla}
           </div>
         )}
 
         {avisoAccion && (
           <div
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium border ${
+            className={`flex items-center gap-2 px-4 py-3 rounded-2xl text-xs font-medium border ${
               avisoAccion.tipo === "exito"
-                ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/80"
-                : "bg-rose-50/90 text-rose-800 border-rose-200/80"
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-rose-50 text-rose-800 border-rose-200"
             }`}
           >
             {avisoAccion.tipo === "exito" ? (
@@ -1456,45 +1553,45 @@ export default function ViabilidadPage() {
         )}
 
         {cargando ? (
-          <div className="bg-white border border-stone-200 rounded-xl p-10 text-center text-xs text-[#786E54]">
-            Cargando datos...
+          <div className="bg-white border border-stone-200/80 rounded-[28px] p-10 text-center text-xs text-stone-500">
+            Cargando datos desde Supabase...
           </div>
         ) : filasCalculadas.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center space-y-1">
-            <p className="text-xs font-semibold text-[#3F3A2C]">
+          <div className="bg-white border border-stone-200/80 rounded-[28px] p-12 text-center space-y-1">
+            <p className="text-xs font-semibold text-stone-800">
               No hay registros en esta pestaña con el filtro actual
             </p>
-            <p className="text-xs text-[#85795B]">
+            <p className="text-xs text-stone-500">
               Cambia de pestaña, ajusta fechas o limpia la búsqueda.
             </p>
           </div>
         ) : vista === "resumen" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 tabular-nums">
             {filasCalculadas.map((f) => {
               const activa = seleccionadaId === f.id;
               return (
                 <div
                   key={f.id}
                   onClick={() => setSeleccionadaId(activa ? null : f.id)}
-                  className={`bg-white border rounded-xl p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
+                  className={`bg-white border rounded-[28px] p-5 transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
                     activa
-                      ? "border-[#E5E3DC] ring-1 ring-[#DEC97B] bg-white"
-                      : "border-stone-200 hover:border-[#E5E3DC]"
+                      ? "border-indigo-300 ring-1 ring-indigo-200"
+                      : "border-stone-200/80 hover:bg-[#FAF9F6]"
                   }`}
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold text-[#292524]">
+                        <p className="text-xs font-bold text-stone-900">
                           {f.titulo}
                         </p>
-                        <p className="text-[11px] text-[#6E6242]">
+                        <p className="text-[11px] text-stone-500">
                           {f.subtitulo} · {f.totalHoras}h ({f.numAlbaranes}{" "}
                           partes) · {f.litrosGasoil.toFixed(1)} L
                         </p>
                       </div>
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${estiloBadgeMargen(
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${estiloBadgeMargen(
                           f.margenRealPct
                         )}`}
                       >
@@ -1502,23 +1599,23 @@ export default function ViabilidadPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-white border border-[#F8F0D4] rounded-xl p-2.5">
+                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3">
                       <div>
-                        <span className="text-[#786E54] block">Coste</span>
-                        <strong className="text-sky-900 whitespace-nowrap">
+                        <span className="text-stone-500 block">Coste</span>
+                        <strong className="text-sky-800 whitespace-nowrap">
                           {formatearEuros(f.costeTotal)}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#786E54] block">
+                        <span className="text-stone-500 block">
                           Facturación final
                         </span>
-                        <strong className="text-[#292524] whitespace-nowrap">
+                        <strong className="text-stone-900 whitespace-nowrap">
                           {formatearEuros(f.facturacionTotalReal)}
                         </strong>
                       </div>
-                      <div className="col-span-2 pt-1 border-t border-[#F3E8C2] flex items-center justify-between">
-                        <span className="text-[#786E54]">Beneficio</span>
+                      <div className="col-span-2 pt-1.5 border-t border-stone-200/70 flex items-center justify-between">
+                        <span className="text-stone-500">Beneficio</span>
                         <strong
                           className={`whitespace-nowrap ${
                             f.beneficio >= 0
@@ -1533,14 +1630,14 @@ export default function ViabilidadPage() {
                   </div>
 
                   <div
-                    className="pt-2 border-t border-[#F8F0D4] flex items-center justify-between gap-1.5"
+                    className="pt-2 border-t border-stone-100 flex items-center justify-between gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => setModalDetalleFila(f)}
-                        className="text-[11px] font-medium text-[#6E6242] hover:text-[#292524] cursor-pointer"
+                        className="text-[11px] font-medium text-indigo-700 hover:text-indigo-900 cursor-pointer"
                       >
                         Detalle
                       </button>
@@ -1550,7 +1647,7 @@ export default function ViabilidadPage() {
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] font-medium text-[#6E6242] hover:text-[#292524]"
+                        className="text-[11px] font-medium text-stone-500 hover:text-stone-800"
                       >
                         Nueva pestaña
                       </a>
@@ -1561,15 +1658,15 @@ export default function ViabilidadPage() {
                         <button
                           type="button"
                           onClick={() => abrirEditar(f)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[#3F3A2C] text-[11px] font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sky-200 bg-sky-50/70 hover:bg-sky-100/80 text-sky-800 text-[11px] font-medium cursor-pointer"
                         >
-                          <Pencil className="w-3 h-3 text-[#8C6D1F]" />
+                          <Pencil className="w-3 h-3" />
                           Editar
                         </button>
                         <button
                           type="button"
                           onClick={() => eliminarRegistro(f)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200/90 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                           Borrar
@@ -1582,18 +1679,24 @@ export default function ViabilidadPage() {
             })}
           </div>
         ) : (
-          <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+          <div className="bg-white border border-stone-200/80 rounded-[28px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-white border-b border-stone-200 text-[#6E6242] uppercase text-[10px] whitespace-nowrap">
+                  <tr className="bg-[#FAF9F6] border-b border-stone-200/80 text-stone-500 uppercase text-[10px] whitespace-nowrap">
                     <th className="py-3 px-3">CÓDIGO</th>
                     <th className="py-3 px-3">NOMBRE</th>
-                    <th className="py-3 px-3">DETALLE</th>
-                    <th className="py-3 px-3 text-right">ALBARANES</th>
+                    <th className="py-3 px-3">CLIENTE</th>
                     <th className="py-3 px-3 text-right">HORAS</th>
-                    <th className="py-3 px-3 text-right">LITROS GASOIL</th>
-                    <th className="py-3 px-3 text-right">OTRA PROD.</th>
+                    <th className="py-3 px-3 text-right">TRÁILERS</th>
+                    <th className="py-3 px-3 text-right">3 EJES</th>
+                    <th className="py-3 px-3 text-right">MIXTA/JCB</th>
+                    <th className="py-3 px-3 text-right">BOBCAT</th>
+                    <th className="py-3 px-3 text-right">MULTILIFT</th>
+                    <th className="py-3 px-3 text-right">MINI</th>
+                    <th className="py-3 px-3 text-right">TAKEUCHI</th>
+                    <th className="py-3 px-3 text-right">GÓNDOLA</th>
+                    <th className="py-3 px-3 text-right">OPERARIOS</th>
                     <th className="py-3 px-3 text-right">PROD. TOTAL</th>
                     <th className="py-3 px-3 text-right">COSTE HORAS</th>
                     <th className="py-3 px-3 text-right">GASOIL</th>
@@ -1603,41 +1706,55 @@ export default function ViabilidadPage() {
                     <th className="py-3 px-3 text-right">FACT. FINAL</th>
                     <th className="py-3 px-3 text-right">BENEFICIO</th>
                     <th className="py-3 px-3 text-right">MARGEN</th>
-                    <th className="py-3 px-3 text-right">SIMULADA</th>
-                    <th className="py-3 px-3 text-right">MARGEN SIM.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F8F0D4]">
+                <tbody className="divide-y divide-stone-100">
                   {filasCalculadas.map((f) => (
                     <tr
                       key={f.id}
                       onClick={() =>
                         setSeleccionadaId(seleccionadaId === f.id ? null : f.id)
                       }
-                      className={`hover:bg-stone-50/70 whitespace-nowrap cursor-pointer ${
-                        seleccionadaId === f.id ? "bg-[#FFFBEB]" : ""
+                      className={`hover:bg-[#FAF9F6] whitespace-nowrap cursor-pointer ${
+                        seleccionadaId === f.id ? "bg-indigo-50/40" : ""
                       }`}
                     >
-                      <td className="py-2.5 px-3 font-semibold text-[#292524]">
+                      <td className="py-2.5 px-3 font-semibold text-stone-900">
                         {f.codigo}
                       </td>
-                      <td className="py-2.5 px-3 text-[#3F3A2C]">
-                        {f.titulo}
-                      </td>
-                      <td className="py-2.5 px-3 text-[#6E6242]">
+                      <td className="py-2.5 px-3 text-stone-700">{f.titulo}</td>
+                      <td className="py-2.5 px-3 text-stone-500">
                         {f.subtitulo}
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        {f.numAlbaranes}
                       </td>
                       <td className="py-2.5 px-3 text-right">{f.totalHoras}</td>
                       <td className="py-2.5 px-3 text-right">
-                        {f.litrosGasoil.toFixed(1)} L
+                        {formatearEuros(f.prodTrailers)}
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        {formatearEuros(f.otraProduccion)}
+                        {formatearEuros(f.prod3Ejes)}
                       </td>
                       <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodMixtaJcb)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodBobcat)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodMultilift)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodMini)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodTakeuchi)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodGondola)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {formatearEuros(f.prodOperarios)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-medium text-stone-900">
                         {formatearEuros(f.produccionTotal)}
                       </td>
                       <td className="py-2.5 px-3 text-right">
@@ -1652,120 +1769,27 @@ export default function ViabilidadPage() {
                       <td className="py-2.5 px-3 text-right">
                         {formatearEuros(f.otrosGastos)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold text-sky-900">
+                      <td className="py-2.5 px-3 text-right font-semibold text-sky-800">
                         {formatearEuros(f.costeTotal)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-medium text-[#292524]">
+                      <td className="py-2.5 px-3 text-right font-medium text-stone-900">
                         {formatearEuros(f.facturacionTotalReal)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-semibold text-[#292524]">
+                      <td className="py-2.5 px-3 text-right font-semibold text-stone-900">
                         {formatearEuros(f.beneficio)}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-semibold ${estiloBadgeMargen(
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border font-semibold ${estiloBadgeMargen(
                             f.margenRealPct
                           )}`}
                         >
                           {formatearPorcentaje(f.margenRealRatio)}
                         </span>
                       </td>
-                      <td
-                        className="py-2.5 px-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={f.facturacionSimulada}
-                          onChange={(e) =>
-                            actualizarSimulacion(
-                              f.id,
-                              parseFloat(e.target.value)
-                            )
-                          }
-                          className="w-24 px-2 py-1 text-right text-xs bg-white border border-stone-200 rounded-lg text-[#292524]"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-semibold ${estiloBadgeMargen(
-                            f.margenSimuladoPct
-                          )}`}
-                        >
-                          {formatearPorcentaje(f.margenSimuladoRatio)}
-                        </span>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
-                  <tr className="bg-stone-50 border-t-2 border-[#E5E3DC] font-bold text-[#292524] whitespace-nowrap">
-                    <td className="py-3 px-3" colSpan={3}>
-                      TOTALES SUMADOS ({filasCalculadas.length})
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {resumen.albaranes}
-                    </td>
-                    <td className="py-3 px-3 text-right">{resumen.horas}</td>
-                    <td className="py-3 px-3 text-right">
-                      {resumen.litrosGasoil.toFixed(1)} L
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(
-                        filasCalculadas.reduce(
-                          (acc, f) => acc + f.otraProduccion,
-                          0
-                        )
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.produccion)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.costeHoras)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.gastoGasoil)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.gastoGasoilB)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.otrosGastos)}
-                    </td>
-                    <td className="py-3 px-3 text-right text-sky-900">
-                      {formatearEuros(resumen.coste)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.facturacion)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.beneficio)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] ${estiloBadgeMargen(
-                          resumen.margenRatio * 100
-                        )}`}
-                      >
-                        {formatearPorcentaje(resumen.margenRatio)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {formatearEuros(resumen.facturacionSimulada)}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] ${estiloBadgeMargen(
-                          resumen.margenSimuladoRatio * 100
-                        )}`}
-                      >
-                        {formatearPorcentaje(resumen.margenSimuladoRatio)}
-                      </span>
-                    </td>
-                  </tr>
-                </tfoot>
               </table>
             </div>
           </div>
@@ -1773,7 +1797,7 @@ export default function ViabilidadPage() {
       </div>
 
       {modalDetalleFila && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-4xl my-auto">
             <EsquemaRentabilidad
               fila={modalDetalleFila}
@@ -1786,25 +1810,28 @@ export default function ViabilidadPage() {
       )}
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
-          <div className="bg-white border border-stone-200 rounded-xl w-full max-w-lg p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#292524]">
+        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4">
+          <div className="bg-[#F7F5F0] border border-stone-200 rounded-[28px] w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/80">
+              <h3 className="text-base font-bold text-stone-900">
                 {editandoId ? "Editar obra" : "Nueva obra"}
               </h3>
               <button
                 type="button"
                 onClick={cerrarModal}
-                className="p-1.5 rounded-lg text-[#786E54] hover:bg-stone-50 cursor-pointer"
+                className="p-1.5 rounded-full bg-white border border-stone-200 text-stone-500 hover:bg-stone-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={guardarRegistro} className="space-y-3 text-xs">
+            <form
+              onSubmit={guardarRegistro}
+              className="bg-white rounded-[22px] border border-stone-200/80 p-4 space-y-3 text-xs"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Código
                   </label>
                   <input
@@ -1812,62 +1839,99 @@ export default function ViabilidadPage() {
                     required
                     value={codigoForm}
                     onChange={(e) => setCodigoForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Fecha
                   </label>
                   <input
                     type="date"
                     value={fechaForm}
                     onChange={(e) => setFechaForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
-                    Horas
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Total horas
                   </label>
                   <input
                     type="number"
                     step="0.5"
                     value={totalHorasForm}
                     onChange={(e) => setTotalHorasForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Obra
                   </label>
                   <input
                     type="text"
                     value={obraForm}
                     onChange={(e) => setObraForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Cliente
                   </label>
                   <input
                     type="text"
                     value={clienteForm}
                     onChange={(e) => setClienteForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <p className="text-[11px] font-semibold text-indigo-700 pt-1">
+                Producción por equipo (hoja VIABILIDAD)
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {[
+                  ["Tráilers", prodTrailersForm, setProdTrailersForm],
+                  ["3 Ejes", prod3EjesForm, setProd3EjesForm],
+                  ["Mixta/JCB", prodMixtaForm, setProdMixtaForm],
+                  ["Bobcat", prodBobcatForm, setProdBobcatForm],
+                  ["Multilift", prodMultiliftForm, setProdMultiliftForm],
+                  ["Mini", prodMiniForm, setProdMiniForm],
+                  ["Takeuchi", prodTakeuchiForm, setProdTakeuchiForm],
+                  ["Góndola", prodGondolaForm, setProdGondolaForm],
+                  ["Operarios", prodOperariosForm, setProdOperariosForm],
+                ].map(([label, val, setter]) => (
+                  <div key={String(label)}>
+                    <label className="block text-[11px] text-stone-600 mb-1">
+                      {label as string} (€)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={val as string}
+                      onChange={(e) =>
+                        (setter as React.Dispatch<React.SetStateAction<string>>)(
+                          e.target.value
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-[11px] font-semibold text-sky-700 pt-1">
+                Costes y facturación
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Coste horas (€)
                   </label>
                   <input
@@ -1875,11 +1939,11 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={costeHorasForm}
                     onChange={(e) => setCosteHorasForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Gasoil (€)
                   </label>
                   <input
@@ -1887,11 +1951,11 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={gasoilForm}
                     onChange={(e) => setGasoilForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Gasoil B (€)
                   </label>
                   <input
@@ -1899,11 +1963,11 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={gasoilBForm}
                     onChange={(e) => setGasoilBForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Otros gastos (€)
                   </label>
                   <input
@@ -1911,14 +1975,14 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={otrosGastosForm}
                     onChange={(e) => setOtrosGastosForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Otra producción (€)
                   </label>
                   <input
@@ -1926,11 +1990,11 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={otraProduccionForm}
                     onChange={(e) => setOtraProduccionForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Facturación final (€)
                   </label>
                   <input
@@ -1938,11 +2002,11 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={facturacionForm}
                     onChange={(e) => setFacturacionForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#3F3A2C] mb-1">
+                  <label className="block text-[11px] text-stone-600 mb-1">
                     Facturación simulada (€)
                   </label>
                   <input
@@ -1950,7 +2014,7 @@ export default function ViabilidadPage() {
                     step="0.01"
                     value={simulacionForm}
                     onChange={(e) => setSimulacionForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-[#292524]"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6]"
                   />
                 </div>
               </div>
@@ -1960,14 +2024,14 @@ export default function ViabilidadPage() {
                   type="button"
                   onClick={cerrarModal}
                   disabled={guardando}
-                  className="px-4 py-2 rounded-xl border border-stone-200 text-[#6E6242] font-medium hover:bg-white cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-white border border-stone-200 text-stone-700 font-medium hover:bg-stone-100 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="px-4 py-2 rounded-xl bg-[#F9F8F5] hover:bg-[#F9F8F5] border border-[#E5E3DC] text-[#292524] font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-semibold cursor-pointer disabled:opacity-60"
                 >
                   {guardando ? "Guardando..." : "Guardar"}
                 </button>
