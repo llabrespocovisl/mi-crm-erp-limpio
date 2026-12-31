@@ -383,6 +383,11 @@ export default function InformesDiariosPage() {
   const [recordatorios, setRecordatorios] = useState<RecordatorioOficina[]>([]);
   const [nuevoRecordatorioTexto, setNuevoRecordatorioTexto] = useState<string>("");
 
+  const [avisoToast, setAvisoToast] = useState<{
+    tipo: "ok" | "error" | "info";
+    texto: string;
+  } | null>(null);
+
   const [busqueda, setBusqueda] = useState<string>("");
   const [filtroOrigen, setFiltroOrigen] = useState<"todos" | OrigenInforme>("todos");
   const [filtroEstado, setFiltroEstado] = useState<"todos" | EstadoInforme>("todos");
@@ -406,6 +411,7 @@ export default function InformesDiariosPage() {
   const [horasForm, setHorasForm] = useState<string>("");
   const [conMartilloForm, setConMartilloForm] = useState<boolean>(false);
   const [precioHoraForm, setPrecioHoraForm] = useState<string>("");
+  const [tarifaManualActiva, setTarifaManualActiva] = useState<boolean>(false);
   const [adjuntoUrlForm, setAdjuntoUrlForm] = useState<string>("");
 
   const [lineasForm, setLineasForm] = useState<LineaInforme[]>([
@@ -426,6 +432,16 @@ export default function InformesDiariosPage() {
   const firmaDetalleCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const puedeBorrarInforme = !rolSesionOperario && rolActual === "direccion";
+
+  const mostrarToast = useCallback(
+    (tipo: "ok" | "error" | "info", texto: string) => {
+      setAvisoToast({ tipo, texto });
+      setTimeout(() => {
+        setAvisoToast((actual) => (actual?.texto === texto ? null : actual));
+      }, 4500);
+    },
+    []
+  );
 
   useEffect(() => {
     const hoy = new Date();
@@ -466,6 +482,7 @@ export default function InformesDiariosPage() {
   }, [informes]);
 
   useEffect(() => {
+    if (tarifaManualActiva) return;
     const calc = calcularImporteVehiculo({
       vehiculo: vehiculoForm,
       horas: Number(horasForm) || 0,
@@ -474,7 +491,7 @@ export default function InformesDiariosPage() {
     if (calc.tarifaAplicada > 0) {
       setPrecioHoraForm(String(calc.tarifaAplicada));
     }
-  }, [vehiculoForm, conMartilloForm, horasForm]);
+  }, [vehiculoForm, conMartilloForm, horasForm, tarifaManualActiva]);
 
   useEffect(() => {
     try {
@@ -656,7 +673,15 @@ export default function InformesDiariosPage() {
         }
       }
 
-      if (informesRes.status === "fulfilled" && !informesRes.value.error) {
+      if (informesRes.status === "fulfilled") {
+        if (informesRes.value.error) {
+          mostrarToast(
+            "error",
+            `Error al cargar informes desde Supabase: ${informesRes.value.error.message}`
+          );
+          return;
+        }
+
         const data = informesRes.value.data ?? [];
         const cargados: InformeDiario[] = data.map((row, idx) => {
           const r = row as Record<string, unknown>;
@@ -740,7 +765,7 @@ export default function InformesDiariosPage() {
     return () => {
       activo = false;
     };
-  }, [obrasCatalogoBase, vehiculosCatalogoBase]);
+  }, [obrasCatalogoBase, vehiculosCatalogoBase, mostrarToast]);
 
   useEffect(() => {
     if (rolSesionOperario && operarioSesionNombre) {
@@ -839,8 +864,11 @@ export default function InformesDiariosPage() {
   };
 
   const siguienteNumeroApp = () => {
-    const totalApp = informes.filter((i) => i.origen === "digital_app").length + 1;
-    return String(900000 + totalApp);
+    const correlativos = informes
+      .map((i) => Number(String(i.numero ?? "").replace(/\D/g, "")))
+      .filter((n) => Number.isFinite(n) && n >= 900000);
+    const maxActual = correlativos.length > 0 ? Math.max(...correlativos) : 900000;
+    return String(maxActual + 1);
   };
 
   const detectarAnomalias = (): AnomaliaDetectada[] => {
@@ -953,10 +981,14 @@ export default function InformesDiariosPage() {
     nuevoEstado: EstadoInforme
   ) => {
     if (rolActual !== "direccion") {
-      alert("Solo el rol Dirección puede cambiar el estado a revisado o facturado.");
+      mostrarToast(
+        "info",
+        "Solo el rol Dirección puede cambiar el estado a revisado o facturado."
+      );
       return;
     }
 
+    const anteriorInformes = informes;
     const evento = crearEventoHistorial(
       rolActual,
       `Estado cambiado a "${nuevoEstado.toUpperCase()}"`
@@ -968,24 +1000,35 @@ export default function InformesDiariosPage() {
       historial: [evento, ...(inf.historial || [])],
     };
 
-    if (supabase && actualizado.esPersistidoBD) {
-      await supabase
-        .from("informes_diarios")
-        .update({ estado: nuevoEstado.toLowerCase() })
-        .eq("id", actualizado.id);
-    }
-
     setInformes((prev) =>
       prev.map((item) => (item.id === actualizado.id ? actualizado : item))
     );
     if (informeSeleccionado?.id === actualizado.id) {
       setInformeSeleccionado(actualizado);
     }
+
+    if (supabase && actualizado.esPersistidoBD) {
+      const { error } = await supabase
+        .from("informes_diarios")
+        .update({ estado: nuevoEstado.toLowerCase() })
+        .eq("id", actualizado.id);
+
+      if (error) {
+        setInformes(anteriorInformes);
+        if (informeSeleccionado?.id === inf.id) {
+          setInformeSeleccionado(inf);
+        }
+        mostrarToast("error", `No se pudo actualizar en BD: ${error.message}`);
+        return;
+      }
+    }
+
+    mostrarToast("ok", `Informe ${inf.numero} marcado como ${nuevoEstado}.`);
   };
 
   const handleBorrarInforme = async (id: string, numero: string) => {
     if (!puedeBorrarInforme) {
-      alert("El borrado directo está reservado a Dirección.");
+      mostrarToast("info", "El borrado directo está reservado a Dirección.");
       return;
     }
 
@@ -994,7 +1037,11 @@ export default function InformesDiariosPage() {
     if (!ok) return;
 
     if (supabase && objetivo?.esPersistidoBD) {
-      await supabase.from("informes_diarios").delete().eq("id", id);
+      const { error } = await supabase.from("informes_diarios").delete().eq("id", id);
+      if (error) {
+        mostrarToast("error", `No se pudo borrar en BD: ${error.message}`);
+        return;
+      }
     }
 
     setInformes((prev) => prev.filter((inf) => inf.id !== id));
@@ -1002,6 +1049,7 @@ export default function InformesDiariosPage() {
     if (informeSeleccionado?.id === id) {
       setInformeSeleccionado(null);
     }
+    mostrarToast("ok", `Informe ${numero} eliminado.`);
   };
 
   const handleCambiarObra = (nombreObra: string) => {
@@ -1012,6 +1060,7 @@ export default function InformesDiariosPage() {
     }
     const ultimoDeObra = informes.find((i) => i.obra === nombreObra && i.vehiculo);
     if (ultimoDeObra?.vehiculo) {
+      setTarifaManualActiva(false);
       setVehiculoForm(ultimoDeObra.vehiculo);
     }
   };
@@ -1022,6 +1071,7 @@ export default function InformesDiariosPage() {
       (i) => i.operario === nombreOperario && i.vehiculo
     );
     if (ultimoDeOperario?.vehiculo) {
+      setTarifaManualActiva(false);
       setVehiculoForm(ultimoDeOperario.vehiculo);
     }
   };
@@ -1157,7 +1207,7 @@ export default function InformesDiariosPage() {
       origenEfectivo === "talonario_bloc" ? adjuntoUrlForm || undefined : undefined;
 
     const nuevoInformeItem: InformeDiario = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       esPersistidoBD: false,
       numero: numeroAsignado,
       origen: origenEfectivo,
@@ -1186,7 +1236,7 @@ export default function InformesDiariosPage() {
     };
 
     if (supabase) {
-      const { data: inserted } = await supabase
+      const { data: inserted, error } = await supabase
         .from("informes_diarios")
         .insert({
           numero: nuevoInformeItem.numero,
@@ -1214,15 +1264,22 @@ export default function InformesDiariosPage() {
         .select("*")
         .single();
 
-      if (inserted && (inserted as Record<string, unknown>).id) {
+      if (error) {
+        mostrarToast(
+          "error",
+          `Guardado en caché local, pero falló en Supabase: ${error.message}`
+        );
+      } else if (inserted && (inserted as Record<string, unknown>).id) {
         nuevoInformeItem.id = String((inserted as Record<string, unknown>).id);
         nuevoInformeItem.esPersistidoBD = true;
+        mostrarToast("ok", `Informe ${numeroAsignado} guardado en Supabase.`);
       }
     }
 
     setInformes([nuevoInformeItem, ...informes]);
     setHorasForm("");
     setConMartilloForm(false);
+    setTarifaManualActiva(false);
     setAdjuntoUrlForm("");
     setNumBlocManualForm("");
     setLineasForm([{ id: "1", concepto: "", cantidad: 1 }]);
@@ -1240,7 +1297,10 @@ export default function InformesDiariosPage() {
       firmadoPorDetalle
     );
     if (!firmaCapturada) {
-      alert("Dibuja primero la firma en el recuadro para aplicarla a las 3 copias.");
+      mostrarToast(
+        "info",
+        "Dibuja primero la firma en el recuadro para aplicarla a las 3 copias."
+      );
       return;
     }
 
@@ -1257,7 +1317,7 @@ export default function InformesDiariosPage() {
     };
 
     if (supabase && actualizado.esPersistidoBD) {
-      await supabase
+      const { error } = await supabase
         .from("informes_diarios")
         .update({
           firma_data_url: firmaCapturada.imagenDataUrl,
@@ -1265,10 +1325,16 @@ export default function InformesDiariosPage() {
           firmado_en: firmaCapturada.firmadoEn,
         })
         .eq("id", actualizado.id);
+
+      if (error) {
+        mostrarToast("error", `No se pudo guardar la firma en BD: ${error.message}`);
+        return;
+      }
     }
 
     setInformes(informes.map((i) => (i.id === actualizado.id ? actualizado : i)));
     setInformeSeleccionado(actualizado);
+    mostrarToast("ok", "Firma guardada en las 3 copias.");
   };
 
   const handleArchivoFotoSubido = (
@@ -1341,7 +1407,7 @@ export default function InformesDiariosPage() {
       );
     } catch (error) {
       console.error("Error al generar el PDF:", error);
-      alert("Hubo un error al generar el archivo PDF.");
+      mostrarToast("error", "Hubo un error al generar el archivo PDF.");
     }
   };
 
@@ -1349,12 +1415,15 @@ export default function InformesDiariosPage() {
     tipoInicial: TipoDocumentoConversion = "factura"
   ) => {
     if (rolActual !== "direccion") {
-      alert("Solo el rol Dirección puede convertir informes a albarán o factura.");
+      mostrarToast(
+        "info",
+        "Solo el rol Dirección puede convertir informes a albarán o factura."
+      );
       return;
     }
 
     if (seleccionadosFactura.length === 0) {
-      alert("Selecciona al menos un informe diario para convertir.");
+      mostrarToast("info", "Selecciona al menos un informe diario para convertir.");
       return;
     }
 
@@ -1421,7 +1490,7 @@ export default function InformesDiariosPage() {
     const numeroSugerido = `${prefijo}-${String(correlativo).padStart(3, "0")}`;
 
     const borrador: DocumentoGenerado = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       tipo: tipoInicial,
       numeroDocumento: numeroSugerido,
       cliente:
@@ -1466,7 +1535,7 @@ export default function InformesDiariosPage() {
     }
   };
 
-  const handleConfirmarConversionDocumento = () => {
+  const handleConfirmarConversionDocumento = async () => {
     if (!documentoCreadoReciente) return;
 
     const importeFinal = parseNum(importeEditado);
@@ -1480,6 +1549,49 @@ export default function InformesDiariosPage() {
       totalEstimado:
         importeFinal > 0 ? importeFinal : documentoCreadoReciente.totalEstimado,
     };
+
+    const nuevoEstado: EstadoInforme =
+      tipoConversionForm === "factura" ? "facturado" : "revisado";
+
+    if (supabase) {
+      const { error: errDoc } = await supabase.from("documentos_facturacion").insert({
+        tipo: documentoDefinitivo.tipo,
+        numero: documentoDefinitivo.numeroDocumento,
+        fecha: documentoDefinitivo.fecha,
+        cliente_nombre: documentoDefinitivo.cliente,
+        importe_base: documentoDefinitivo.totalEstimado,
+        iva_porcentaje: 0,
+        importe_total: documentoDefinitivo.totalEstimado,
+        informe_ids: documentoDefinitivo.informesIds,
+        estado: "Emitido",
+      });
+
+      if (errDoc) {
+        mostrarToast(
+          "error",
+          `No se guardó el documento en BD (${errDoc.message}); aplicado solo en sesión.`
+        );
+      } else {
+        const idsPersistidos = informes
+          .filter(
+            (i) =>
+              documentoDefinitivo.informesIds.includes(i.id) && i.esPersistidoBD
+          )
+          .map((i) => i.id);
+        if (idsPersistidos.length > 0) {
+          await supabase
+            .from("informes_diarios")
+            .update({ estado: nuevoEstado })
+            .in("id", idsPersistidos);
+        }
+        mostrarToast(
+          "ok",
+          `${
+            documentoDefinitivo.tipo === "albaran" ? "Albarán" : "Factura"
+          } ${documentoDefinitivo.numeroDocumento} guardado en Supabase.`
+        );
+      }
+    }
 
     setDocumentosGenerados((prev) => [documentoDefinitivo, ...prev]);
 
@@ -1496,9 +1608,6 @@ export default function InformesDiariosPage() {
         ...prev,
       ]);
     }
-
-    const nuevoEstado: EstadoInforme =
-      tipoConversionForm === "factura" ? "facturado" : "revisado";
 
     setInformes((prev) =>
       prev.map((i) =>
@@ -1540,15 +1649,33 @@ export default function InformesDiariosPage() {
     }
   };
 
-  const handleAgregarRecordatorio = (e: React.FormEvent) => {
+  const handleAgregarRecordatorio = async (e: React.FormEvent) => {
     e.preventDefault();
     const limpio = nuevoRecordatorioTexto.trim();
     if (!limpio) return;
-    setRecordatorios((prev) => [
-      { id: Date.now().toString(), texto: limpio, completado: false },
-      ...prev,
-    ]);
+
+    const nuevoRec: RecordatorioOficina = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      texto: limpio,
+      completado: false,
+    };
+
+    setRecordatorios((prev) => [nuevoRec, ...prev]);
     setNuevoRecordatorioTexto("");
+
+    if (supabase) {
+      const { data } = await supabase
+        .from("recordatorios_oficina")
+        .insert({ texto: limpio, completado: false })
+        .select("id")
+        .single();
+      if (data && (data as Record<string, unknown>).id) {
+        const bdId = String((data as Record<string, unknown>).id);
+        setRecordatorios((prev) =>
+          prev.map((r) => (r.id === nuevoRec.id ? { ...r, id: bdId } : r))
+        );
+      }
+    }
   };
 
   const toggleRecordatorio = (id: string) => {
@@ -2259,6 +2386,7 @@ export default function InformesDiariosPage() {
                     type="button"
                     onClick={() => {
                       setOrigenForm("digital_app");
+                      setTarifaManualActiva(false);
                       setAnomaliasConfirmadas(false);
                       setIsModalOpen(true);
                     }}
@@ -2320,7 +2448,10 @@ export default function InformesDiariosPage() {
                       </span>
                     </div>
 
-                    <form onSubmit={handleAgregarRecordatorio} className="flex gap-1.5">
+                    <form
+                      onSubmit={(e) => void handleAgregarRecordatorio(e)}
+                      className="flex gap-1.5"
+                    >
                       <input
                         type="text"
                         placeholder="Añadir nota o recordatorio..."
@@ -2821,7 +2952,7 @@ export default function InformesDiariosPage() {
                   {seleccionadosFactura.length > 0 && (
                     <button
                       type="button"
-                      onClick={handleConfirmarConversionDocumento}
+                      onClick={() => void handleConfirmarConversionDocumento()}
                       className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full cursor-pointer"
                     >
                       Generar {tipoConversionForm === "albaran" ? "albarán" : "factura"}
@@ -3036,7 +3167,10 @@ export default function InformesDiariosPage() {
                       <label className="font-medium text-stone-700">Vehículo / Recurso</label>
                       <select
                         value={vehiculoForm}
-                        onChange={(e) => setVehiculoForm(e.target.value)}
+                        onChange={(e) => {
+                          setTarifaManualActiva(false);
+                          setVehiculoForm(e.target.value);
+                        }}
                         className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
                       >
                         {vehiculosDisponibles.length === 0 ? (
@@ -3089,7 +3223,10 @@ export default function InformesDiariosPage() {
                     <input
                       type="checkbox"
                       checked={conMartilloForm}
-                      onChange={(e) => setConMartilloForm(e.target.checked)}
+                      onChange={(e) => {
+                        setTarifaManualActiva(false);
+                        setConMartilloForm(e.target.checked);
+                      }}
                     />
                     <span>Con martillo</span>
                   </label>
@@ -3104,7 +3241,10 @@ export default function InformesDiariosPage() {
                           type="number"
                           step="0.01"
                           value={precioHoraForm}
-                          onChange={(e) => setPrecioHoraForm(e.target.value)}
+                          onChange={(e) => {
+                            setTarifaManualActiva(true);
+                            setPrecioHoraForm(e.target.value);
+                          }}
                           className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl font-semibold text-stone-900"
                         />
                       </div>
@@ -3262,6 +3402,20 @@ export default function InformesDiariosPage() {
                   </div>
                 </form>
               </div>
+            </div>
+          )}
+
+          {avisoToast && (
+            <div
+              className={`fixed bottom-4 right-4 z-50 rounded-2xl px-4 py-3 text-xs font-medium shadow-lg text-white ${
+                avisoToast.tipo === "error"
+                  ? "bg-rose-700"
+                  : avisoToast.tipo === "ok"
+                  ? "bg-emerald-700"
+                  : "bg-stone-900"
+              }`}
+            >
+              {avisoToast.texto}
             </div>
           )}
         </div>
