@@ -26,7 +26,6 @@ import {
   Trash2,
   Check,
   Search,
-  Sparkles,
   ChevronRight,
   ChevronLeft,
   Receipt,
@@ -128,6 +127,13 @@ function crearIdUnico(prefijo: string): string {
     return `${prefijo}-${crypto.randomUUID()}`;
   }
   return `${prefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatoEur(valor: number): string {
+  return `${valor.toLocaleString("es-ES", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
 }
 
 function leerMensajesLocales(): MensajeRecordatorio[] {
@@ -300,7 +306,6 @@ export default function ResumenPage() {
   const [totalVehiculos, setTotalVehiculos] = useState<number>(0);
   const [totalClientes, setTotalClientes] = useState<number>(0);
   const [totalFacturacion, setTotalFacturacion] = useState<number>(0);
-  const [totalGastos, setTotalGastos] = useState<number>(0);
   const [obrasLista, setObrasLista] = useState<ObraItem[]>([]);
   const [plantillaNombres, setPlantillaNombres] = useState<string[]>([]);
   const [empleadosFichadosHoy, setEmpleadosFichadosHoy] = useState<string[]>(
@@ -438,7 +443,6 @@ export default function ResumenPage() {
       vehiculosRes,
       clientesRes,
       facturacionRes,
-      gastosRes,
       fichajesRes,
       partesRes,
       operariosRes,
@@ -447,7 +451,6 @@ export default function ResumenPage() {
       supabase.from("vehiculos").select("id").limit(100),
       supabase.from("clientes").select("id").limit(100),
       supabase.from("facturas").select("*").limit(100),
-      supabase.from("gastos").select("*").limit(100),
       supabase.from("fichajes").select("*").limit(100),
       supabase.from("partes").select("*").limit(100),
       supabase.from("operarios").select("*").limit(100),
@@ -481,27 +484,13 @@ export default function ResumenPage() {
       >[];
       setTotalFacturacion(
         rows.reduce((acc, item) => {
-          const val =
-            item.importe ?? item.total ?? item.monto ?? item.base_imponible ?? 0;
-          const num = typeof val === "number" ? val : Number(val);
-          return acc + (Number.isFinite(num) ? num : 0);
-        }, 0)
-      );
-    } else {
-      setTotalFacturacion(0);
-    }
-
-    if (gastosRes.status === "fulfilled" && !gastosRes.value.error) {
-      const rows = (gastosRes.value.data ?? []) as Record<string, unknown>[];
-      setTotalGastos(
-        rows.reduce((acc, item) => {
           const val = item.importe ?? item.total ?? item.monto ?? 0;
           const num = typeof val === "number" ? val : Number(val);
           return acc + (Number.isFinite(num) ? num : 0);
         }, 0)
       );
     } else {
-      setTotalGastos(0);
+      setTotalFacturacion(0);
     }
 
     if (operariosRes.status === "fulfilled" && !operariosRes.value.error) {
@@ -574,28 +563,23 @@ export default function ResumenPage() {
   const avisosLista: AvisoGestion[] = useMemo(
     () => [
       {
-        id: "aviso-facturacion",
-        titulo: "Revisión semanal de albaranes y facturación",
+        id: "aviso-facturas",
+        titulo: "Revisión semanal de albaranes y facturas",
         detalle:
-          "Comprueba partes diarios cerrados, albaranes firmados y facturación emitida.",
-        etiqueta: "Semana",
-        href: "/facturacion",
-        accion: "Ir a facturación",
+          "Consulta el resumen y listado completo de facturas dentro del módulo de Facturas.",
+        etiqueta: "Facturas",
+        href: "/facturacion/facturas",
+        accion: "Abrir facturas",
         tono: "sky",
       },
       {
-        id: "aviso-cierre-mes",
-        titulo: "Control de gastos y cierre mensual",
-        detalle: `Total gastos registrados: ${totalGastos.toLocaleString(
-          "es-ES",
-          { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-        )} € · Facturación: ${totalFacturacion.toLocaleString("es-ES", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })} €.`,
-        etiqueta: "Gestión",
-        href: "/gastos",
-        accion: "Ver gastos",
+        id: "aviso-control-financiero",
+        titulo: "Seguimiento financiero y cierre",
+        detalle:
+          "Revisa balances, tesorería y gastos en el apartado de Control financiero.",
+        etiqueta: "Finanzas",
+        href: "/control-financiero",
+        accion: "Abrir control financiero",
         tono: "amber",
       },
       {
@@ -609,12 +593,7 @@ export default function ResumenPage() {
         tono: "indigo",
       },
     ],
-    [
-      totalGastos,
-      totalFacturacion,
-      faltaPorFicharHoy.length,
-      sinParteDiarioHoy.length,
-    ]
+    [faltaPorFicharHoy.length, sinParteDiarioHoy.length]
   );
 
   const avisoActivo = avisosLista[indiceAvisoModal] || avisosLista[0];
@@ -837,23 +816,15 @@ export default function ResumenPage() {
         badge: "Partes",
       },
       {
-        id: "pend-facturacion",
-        titulo: "Revisión semanal de albaranes y facturación",
-        meta: `Acumulado: ${totalFacturacion.toLocaleString("es-ES", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })} €`,
-        href: "/facturacion",
-        accion: "Ir a facturación",
-        badge: "Gestión",
+        id: "pend-facturas",
+        titulo: "Revisión semanal de albaranes y facturas",
+        meta: `Acumulado: ${formatoEur(totalFacturacion)}`,
+        href: "/facturacion/facturas",
+        accion: "Ver en facturas",
+        badge: "Facturas",
       },
     ],
-    [
-      faltaPorFicharHoy.length,
-      sinParteDiarioHoy.length,
-      hoyIso,
-      totalFacturacion,
-    ]
+    [faltaPorFicharHoy.length, sinParteDiarioHoy.length, hoyIso, totalFacturacion]
   );
 
   const listaEquipoTab = useMemo(() => {
@@ -1143,7 +1114,7 @@ export default function ResumenPage() {
           </div>
         )}
 
-        {/* Fila superior de 4 métricas compactas */}
+        {/* Fila superior de 4 accesos/indicadores compactos */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           <Link
             href="/obras"
@@ -1178,20 +1149,15 @@ export default function ResumenPage() {
           </Link>
 
           <Link
-            href="/facturacion"
+            href="/facturacion/facturas"
             className="bg-white border border-stone-200/85 hover:bg-[#FAF9F6] rounded-[20px] p-4 flex items-center justify-between transition-colors"
           >
             <div>
               <p className="text-[11px] font-medium text-stone-500">
-                Facturación
+                Ver en Facturas
               </p>
               <p className="text-xl font-bold text-stone-900 mt-0.5">
-                {cargando
-                  ? "0,00 €"
-                  : `${totalFacturacion.toLocaleString("es-ES", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })} €`}
+                {cargando ? "0,00 €" : formatoEur(totalFacturacion)}
               </p>
             </div>
             <span className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/70">
@@ -1435,57 +1401,43 @@ export default function ResumenPage() {
               </div>
             </div>
 
-            {/* Balance y Obras recientes */}
+            {/* Accesos directos a módulos especializados + Obras activas */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-5 bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-stone-900 inline-flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-indigo-600" />
-                    <span>Balance de facturación y gastos</span>
-                  </h3>
+              <div className="lg:col-span-5 bg-white border border-stone-200/85 rounded-[24px] p-5 space-y-3">
+                <h3 className="text-xs font-semibold text-stone-900">
+                  Accesos directos de gestión
+                </h3>
+
+                <div className="space-y-2 text-xs">
+                  <Link
+                    href="/facturacion/facturas"
+                    className="rounded-2xl bg-[#FAF9F6] hover:bg-indigo-50/60 border border-stone-200/75 p-3.5 flex items-center justify-between transition-colors"
+                  >
+                    <div>
+                      <p className="font-semibold text-stone-900">
+                        Resumen y listado de facturas
+                      </p>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Abrir módulo de facturas y cobros
+                      </p>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-indigo-700 shrink-0" />
+                  </Link>
+
                   <Link
                     href="/control-financiero"
-                    className="text-[11px] font-medium text-indigo-700 hover:underline inline-flex items-center gap-0.5"
+                    className="rounded-2xl bg-[#FAF9F6] hover:bg-indigo-50/60 border border-stone-200/75 p-3.5 flex items-center justify-between transition-colors"
                   >
-                    <span>Control financiero</span>
-                    <ArrowUpRight className="w-3 h-3" />
+                    <div>
+                      <p className="font-semibold text-stone-900">
+                        Control financiero
+                      </p>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Abrir seguimiento financiero, saldos y gastos
+                      </p>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-indigo-700 shrink-0" />
                   </Link>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-3.5">
-                    <p className="text-[11px] text-stone-500">Ingresos / Fact.</p>
-                    <p className="text-base font-bold text-stone-900 mt-1">
-                      {totalFacturacion.toLocaleString("es-ES", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      €
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-3.5">
-                    <p className="text-[11px] text-stone-500">Gastos registrados</p>
-                    <p className="text-base font-bold text-stone-900 mt-1">
-                      {totalGastos.toLocaleString("es-ES", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      €
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-3.5 flex items-center justify-between text-xs">
-                  <span className="text-stone-600 font-medium">
-                    Margen bruto acumulado
-                  </span>
-                  <span className="font-bold text-stone-900">
-                    {(totalFacturacion - totalGastos).toLocaleString("es-ES", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    €
-                  </span>
                 </div>
               </div>
 
