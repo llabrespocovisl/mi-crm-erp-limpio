@@ -28,6 +28,10 @@ import {
   ChevronRight,
   ChevronLeft,
   AlertTriangle,
+  Trash2,
+  Check,
+  Search,
+  Inbox,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -38,8 +42,28 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 const STORAGE_MENSAJES_KEY = "nexus_resumen_mensajes_v2";
 const STORAGE_SEMANA_KEY = "nexus_resumen_semana_v2";
+const TABLA_MENSAJES = "resumen_mensajes";
+const TABLA_SEMANA = "resumen_plan_semanal";
 
 const PLANTILLA_BASE: string[] = [];
+
+const PLANTILLAS_MENSAJE: { titulo: string; texto: string; tipo: MensajeRecordatorio["tipo"] }[] = [
+  {
+    titulo: "Fichaje pendiente",
+    texto: "Recordatorio: registra tu fichaje de entrada/salida y pausas en Fichajes.",
+    tipo: "recordatorio_fichaje",
+  },
+  {
+    titulo: "Parte diario",
+    texto: "Recuerda enviar el parte diario con horas, obra, vehículo y adjuntos.",
+    tipo: "aviso_gestion",
+  },
+  {
+    titulo: "Albarán / firma",
+    texto: "Por favor revisa y sube el albarán firmado o pendiente de hoy.",
+    tipo: "aviso_gestion",
+  },
+];
 
 const DIAS_SEMANA = [
   { key: "lunes", label: "Lun" },
@@ -74,6 +98,7 @@ interface MensajeRecordatorio {
   tipo: "recordatorio_fichaje" | "aviso_gestion" | "mensaje";
   hora: string;
   fecha: string;
+  leido?: boolean;
 }
 
 interface PlanDiaSemana {
@@ -90,6 +115,7 @@ interface AvisoProgramado {
   etiqueta: string;
   href: string;
   accionLabel: string;
+  tono: "amber" | "sky" | "rose";
 }
 
 function formatearFechaISO(date: Date): string {
@@ -97,6 +123,13 @@ function formatearFechaISO(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function crearIdUnico(prefijo: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefijo}-${crypto.randomUUID()}`;
+  }
+  return `${prefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function badgeEstadoObra(estado: string | null | undefined) {
@@ -116,13 +149,49 @@ function badgeEstadoObra(estado: string | null | undefined) {
   }
 }
 
+function estiloEtiquetaAviso(tono: AvisoProgramado["tono"]) {
+  switch (tono) {
+    case "sky":
+      return "bg-sky-50 text-sky-900 border-sky-200/80";
+    case "rose":
+      return "bg-rose-50 text-rose-900 border-rose-200/80";
+    default:
+      return "bg-amber-50 text-amber-950 border-amber-200/80";
+  }
+}
+
+function estiloTipoMensaje(tipo: MensajeRecordatorio["tipo"]) {
+  switch (tipo) {
+    case "recordatorio_fichaje":
+      return {
+        label: "Fichaje",
+        cls: "bg-amber-50 text-amber-900 border-amber-200/80",
+      };
+    case "aviso_gestion":
+      return {
+        label: "Aviso gestión",
+        cls: "bg-sky-50 text-sky-900 border-sky-200/80",
+      };
+    default:
+      return {
+        label: "Mensaje",
+        cls: "bg-indigo-50 text-indigo-900 border-indigo-200/80",
+      };
+  }
+}
+
 function leerMensajesLocales(): MensajeRecordatorio[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_MENSAJES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as MensajeRecordatorio[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed as MensajeRecordatorio[]).map((m) => ({
+          ...m,
+          leido: Boolean(m.leido),
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -133,7 +202,7 @@ function guardarMensajesLocales(items: MensajeRecordatorio[]) {
   try {
     window.localStorage.setItem(
       STORAGE_MENSAJES_KEY,
-      JSON.stringify(items.slice(0, 60))
+      JSON.stringify(items.slice(0, 100))
     );
   } catch {
     // Ignorar errores de almacenamiento
@@ -152,32 +221,38 @@ function crearPlanSemanaVacio(): Record<DiaSemanaKey, PlanDiaSemana> {
   };
 }
 
-function leerPlanSemanaLocal(): Record<DiaSemanaKey, PlanDiaSemana> {
+function normalizarPlanSemana(
+  fuente: Partial<Record<DiaSemanaKey, PlanDiaSemana>> | null | undefined
+): Record<DiaSemanaKey, PlanDiaSemana> {
   const porDefecto = crearPlanSemanaVacio();
+  if (!fuente) return porDefecto;
+  const merged = { ...porDefecto };
+  for (const d of DIAS_SEMANA) {
+    if (fuente[d.key]) {
+      merged[d.key] = {
+        obra: String(fuente[d.key]?.obra ?? ""),
+        equipo: String(fuente[d.key]?.equipo ?? ""),
+        nota: String(fuente[d.key]?.nota ?? ""),
+        alerta: fuente[d.key]?.alerta
+          ? String(fuente[d.key]?.alerta)
+          : undefined,
+      };
+    }
+  }
+  return merged;
+}
 
-  if (typeof window === "undefined") return porDefecto;
+function leerPlanSemanaLocal(): Record<DiaSemanaKey, PlanDiaSemana> {
+  if (typeof window === "undefined") return crearPlanSemanaVacio();
   try {
     const raw = window.localStorage.getItem(STORAGE_SEMANA_KEY);
-    if (!raw) return porDefecto;
+    if (!raw) return crearPlanSemanaVacio();
     const parsed = JSON.parse(raw) as Partial<
       Record<DiaSemanaKey, PlanDiaSemana>
     >;
-    const merged = { ...porDefecto };
-    for (const d of DIAS_SEMANA) {
-      if (parsed[d.key]) {
-        merged[d.key] = {
-          obra: String(parsed[d.key]?.obra ?? ""),
-          equipo: String(parsed[d.key]?.equipo ?? ""),
-          nota: String(parsed[d.key]?.nota ?? ""),
-          alerta: parsed[d.key]?.alerta
-            ? String(parsed[d.key]?.alerta)
-            : undefined,
-        };
-      }
-    }
-    return merged;
+    return normalizarPlanSemana(parsed);
   } catch {
-    return porDefecto;
+    return crearPlanSemanaVacio();
   }
 }
 
@@ -187,6 +262,50 @@ function guardarPlanSemanaLocal(plan: Record<DiaSemanaKey, PlanDiaSemana>) {
     window.localStorage.setItem(STORAGE_SEMANA_KEY, JSON.stringify(plan));
   } catch {
     // Ignorar errores de almacenamiento
+  }
+}
+
+async function sincronizarMensajeSupabase(msg: MensajeRecordatorio) {
+  try {
+    await supabase.from(TABLA_MENSAJES).upsert(
+      {
+        id: msg.id,
+        destinatario: msg.destinatario,
+        texto: msg.texto,
+        tipo: msg.tipo,
+        hora: msg.hora,
+        fecha: msg.fecha,
+        leido: Boolean(msg.leido),
+      },
+      { onConflict: "id" }
+    );
+  } catch {
+    // Respaldo local ya guardado
+  }
+}
+
+async function borrarMensajeSupabase(id: string) {
+  try {
+    await supabase.from(TABLA_MENSAJES).delete().eq("id", id);
+  } catch {
+    // Ignorar si tabla no existe
+  }
+}
+
+async function sincronizarPlanSemanaSupabase(
+  plan: Record<DiaSemanaKey, PlanDiaSemana>
+) {
+  try {
+    await supabase.from(TABLA_SEMANA).upsert(
+      {
+        clave: "principal",
+        plan_json: plan,
+        actualizado_en: new Date().toISOString(),
+      },
+      { onConflict: "clave" }
+    );
+  } catch {
+    // Respaldo local ya guardado
   }
 }
 
@@ -213,8 +332,8 @@ function Tarjeta3D({
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     const y = (e.clientY - rect.top) / rect.height;
-    const ry = (x - 0.5) * 9;
-    const rx = (0.5 - y) * 9;
+    const ry = (x - 0.5) * 8;
+    const rx = (0.5 - y) * 8;
     setTilt({
       rx,
       ry,
@@ -271,10 +390,18 @@ export default function ResumenPage() {
   const [popupActivo, setPopupActivo] = useState<
     "ninguno" | "avisos" | "mensajes"
   >("ninguno");
+  const [pestanaAvisos, setPestanaAvisos] = useState<
+    "operativos" | "mensajes"
+  >("operativos");
   const [pasoAviso, setPasoAviso] = useState<number>(0);
+
   const [mensajes, setMensajes] = useState<MensajeRecordatorio[]>([]);
   const [destinatarioMensaje, setDestinatarioMensaje] = useState<string>("");
   const [textoMensaje, setTextoMensaje] = useState<string>("");
+  const [tipoMensajeNuevo, setTipoMensajeNuevo] =
+    useState<MensajeRecordatorio["tipo"]>("mensaje");
+  const [filtroMensajes, setFiltroMensajes] = useState<string>("");
+  const [soloNoLeidos, setSoloNoLeidos] = useState<boolean>(false);
 
   const [diaSeleccionado, setDiaSeleccionado] = useState<DiaSemanaKey>("lunes");
   const [planSemana, setPlanSemana] = useState<
@@ -286,13 +413,70 @@ export default function ResumenPage() {
 
   useEffect(() => {
     const ahora = new Date();
-    setHoyIso(formatearFechaISO(ahora));
+    const hoy = formatearFechaISO(ahora);
+    setHoyIso(hoy);
     setAnioEjercicio(ahora.getFullYear());
     setHoraActual(
       ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
     );
-    setMensajes(leerMensajesLocales());
-    setPlanSemana(leerPlanSemanaLocal());
+    const localesMsg = leerMensajesLocales();
+    const localesPlan = leerPlanSemanaLocal();
+    setMensajes(localesMsg);
+    setPlanSemana(localesPlan);
+
+    void (async () => {
+      try {
+        const [msgRes, planRes] = await Promise.allSettled([
+          supabase
+            .from(TABLA_MENSAJES)
+            .select("*")
+            .order("fecha", { ascending: false })
+            .order("hora", { ascending: false })
+            .limit(80),
+          supabase
+            .from(TABLA_SEMANA)
+            .select("plan_json")
+            .eq("clave", "principal")
+            .maybeSingle(),
+        ]);
+
+        if (msgRes.status === "fulfilled" && !msgRes.value.error) {
+          const rows = (msgRes.value.data ?? []) as Record<string, unknown>[];
+          if (rows.length > 0) {
+            const normalizados: MensajeRecordatorio[] = rows.map((r) => ({
+              id: String(r.id ?? crearIdUnico("msg")),
+              destinatario: String(r.destinatario ?? "General"),
+              texto: String(r.texto ?? ""),
+              tipo:
+                r.tipo === "recordatorio_fichaje" || r.tipo === "aviso_gestion"
+                  ? r.tipo
+                  : "mensaje",
+              hora: String(r.hora ?? "00:00"),
+              fecha: String(r.fecha ?? hoy),
+              leido: Boolean(r.leido),
+            }));
+            setMensajes(normalizados);
+            guardarMensajesLocales(normalizados);
+          }
+        }
+
+        if (
+          planRes.status === "fulfilled" &&
+          !planRes.value.error &&
+          planRes.value.data?.plan_json
+        ) {
+          const planBd = normalizarPlanSemana(
+            planRes.value.data.plan_json as Partial<
+              Record<DiaSemanaKey, PlanDiaSemana>
+            >
+          );
+          setPlanSemana(planBd);
+          guardarPlanSemanaLocal(planBd);
+        }
+      } catch {
+        // Mantener respaldo local
+      }
+    })();
   }, []);
 
   useEffect(() => {
@@ -451,6 +635,24 @@ export default function ResumenPage() {
     );
   }, [mensajes, hoyIso]);
 
+  const mensajesNoLeidosCount = useMemo(
+    () => mensajes.filter((m) => !m.leido).length,
+    [mensajes]
+  );
+
+  const mensajesFiltrados = useMemo(() => {
+    const q = filtroMensajes.trim().toLowerCase();
+    return mensajes.filter((m) => {
+      if (soloNoLeidos && m.leido) return false;
+      if (!q) return true;
+      return (
+        m.destinatario.toLowerCase().includes(q) ||
+        m.texto.toLowerCase().includes(q) ||
+        m.fecha.toLowerCase().includes(q)
+      );
+    });
+  }, [mensajes, filtroMensajes, soloNoLeidos]);
+
   const avisosGestion: AvisoProgramado[] = useMemo(
     () => [
       {
@@ -461,6 +663,7 @@ export default function ResumenPage() {
         etiqueta: "Semana",
         href: "/facturacion",
         accionLabel: "Ir a facturación",
+        tono: "sky",
       },
       {
         id: "cierre-fin-de-mes",
@@ -472,6 +675,7 @@ export default function ResumenPage() {
         etiqueta: "Fin de mes",
         href: "/gastos",
         accionLabel: "Revisar gastos",
+        tono: "amber",
       },
       {
         id: "fichajes-y-partes",
@@ -481,69 +685,135 @@ export default function ResumenPage() {
         etiqueta: "Hoy",
         href: "/fichajes",
         accionLabel: "Ver fichajes",
+        tono: "rose",
       },
     ],
     [totalGastosMes, faltaPorFicharHoy.length, sinParteDiarioHoy.length]
   );
 
-  const enviarRecordatorioFichaje = useCallback(
-    (empleado: string) => {
+  const agregarMensaje = useCallback(
+    (payload: {
+      destinatario: string;
+      texto: string;
+      tipo: MensajeRecordatorio["tipo"];
+      abrirMensajes?: boolean;
+      toast?: string;
+    }) => {
+      const ahora = new Date();
+      const fechaActual = hoyIso || formatearFechaISO(ahora);
+      const horaEnvio =
+        horaActual ||
+        ahora.toLocaleTimeString("es-ES", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
       const nuevo: MensajeRecordatorio = {
-        id: `rec-${empleado}-${mensajes.length + 1}`,
-        destinatario: empleado,
-        texto: `Recordatorio de fichaje diario (${hoyIso}): por favor registra tu entrada/jornada en Fichajes.`,
-        tipo: "recordatorio_fichaje",
-        hora: horaActual,
-        fecha: hoyIso,
+        id: crearIdUnico("msg"),
+        destinatario: payload.destinatario.trim(),
+        texto: payload.texto.trim(),
+        tipo: payload.tipo,
+        hora: horaEnvio,
+        fecha: fechaActual,
+        leido: false,
       };
       setMensajes((prev) => {
         const next = [nuevo, ...prev];
         guardarMensajesLocales(next);
         return next;
       });
-      setAvisoToast(`Recordatorio de fichaje enviado a ${empleado}.`);
-      setPopupActivo("mensajes");
+      void sincronizarMensajeSupabase(nuevo);
+      if (payload.toast) setAvisoToast(payload.toast);
+      if (payload.abrirMensajes) {
+        setPopupActivo("mensajes");
+      }
     },
-    [hoyIso, horaActual, mensajes.length]
+    [hoyIso, horaActual]
   );
+
+  const enviarRecordatorioFichaje = useCallback(
+    (empleado: string) => {
+      agregarMensaje({
+        destinatario: empleado,
+        texto: `Recordatorio de fichaje diario (${hoyIso}): por favor registra tu entrada/jornada en Fichajes.`,
+        tipo: "recordatorio_fichaje",
+        toast: `Recordatorio de fichaje enviado a ${empleado}.`,
+      });
+    },
+    [agregarMensaje, hoyIso]
+  );
+
+  const enviarRecordatorioTodosSinFichar = useCallback(() => {
+    if (faltaPorFicharHoy.length === 0) return;
+    for (const emp of faltaPorFicharHoy) {
+      enviarRecordatorioFichaje(emp);
+    }
+    setAvisoToast(
+      `Recordatorios enviados a ${faltaPorFicharHoy.length} empleado(s) sin fichar.`
+    );
+  }, [faltaPorFicharHoy, enviarRecordatorioFichaje]);
 
   function enviarMensajeDirecto(e: React.FormEvent) {
     e.preventDefault();
     const destinoLimpio = destinatarioMensaje.trim();
-    if (!textoMensaje.trim() || !destinoLimpio) return;
-    const nuevo: MensajeRecordatorio = {
-      id: `msg-${mensajes.length + 1}`,
+    const cuerpoLimpio = textoMensaje.trim();
+    if (!cuerpoLimpio || !destinoLimpio) return;
+    agregarMensaje({
       destinatario: destinoLimpio,
-      texto: textoMensaje.trim(),
-      tipo: "mensaje",
-      hora: horaActual,
-      fecha: hoyIso,
-    };
-    setMensajes((prev) => {
-      const next = [nuevo, ...prev];
-      guardarMensajesLocales(next);
-      return next;
+      texto: cuerpoLimpio,
+      tipo: tipoMensajeNuevo,
+      toast: `Mensaje enviado a ${destinoLimpio}.`,
     });
     setTextoMensaje("");
-    setAvisoToast(`Mensaje enviado a ${destinoLimpio}.`);
   }
 
   function archivarAvisoEnMensajes(aviso: AvisoProgramado) {
-    const nuevo: MensajeRecordatorio = {
-      id: `aviso-${aviso.id}-${mensajes.length + 1}`,
+    agregarMensaje({
       destinatario: "Administración / Jefatura",
       texto: `[${aviso.etiqueta}] ${aviso.titulo} — ${aviso.detalle}`,
       tipo: "aviso_gestion",
-      hora: horaActual,
-      fecha: hoyIso,
-    };
+      toast: `Aviso "${aviso.titulo}" guardado en mensajes.`,
+    });
+  }
+
+  function alternarLeidoMensaje(id: string) {
     setMensajes((prev) => {
-      const next = [nuevo, ...prev];
+      const next = prev.map((m) =>
+        m.id === id ? { ...m, leido: !m.leido } : m
+      );
+      guardarMensajesLocales(next);
+      const actualizado = next.find((m) => m.id === id);
+      if (actualizado) void sincronizarMensajeSupabase(actualizado);
+      return next;
+    });
+  }
+
+  function marcarTodosLeidos() {
+    setMensajes((prev) => {
+      const next = prev.map((m) => ({ ...m, leido: true }));
+      guardarMensajesLocales(next);
+      for (const item of next) {
+        void sincronizarMensajeSupabase(item);
+      }
+      return next;
+    });
+    setAvisoToast("Todos los mensajes marcados como leídos.");
+  }
+
+  function eliminarMensaje(id: string) {
+    setMensajes((prev) => {
+      const next = prev.filter((m) => m.id !== id);
       guardarMensajesLocales(next);
       return next;
     });
-    setAvisoToast(`Aviso "${aviso.titulo}" guardado en mensajes.`);
-    setPopupActivo("mensajes");
+    void borrarMensajeSupabase(id);
+  }
+
+  function guardarPlanDiaActual() {
+    setEditandoDia(false);
+    void sincronizarPlanSemanaSupabase(planSemana);
+    setAvisoToast(
+      `Planificación del ${DIAS_SEMANA.find((d) => d.key === diaSeleccionado)?.label ?? diaSeleccionado} guardada.`
+    );
   }
 
   const resumenFlotaPorTipo = useMemo(
@@ -604,6 +874,215 @@ export default function ResumenPage() {
   const planDiaActual = planSemana[diaSeleccionado];
   const avisoCarruselActual = avisosGestion[pasoAviso] || avisosGestion[0];
 
+  const renderFormularioYListaMensajes = (compactoEnAvisos = false) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-medium text-stone-500 mr-1">
+          Plantillas rápidas:
+        </span>
+        {PLANTILLAS_MENSAJE.map((tpl) => (
+          <button
+            key={tpl.titulo}
+            type="button"
+            onClick={() => {
+              setTipoMensajeNuevo(tpl.tipo);
+              setTextoMensaje(tpl.texto);
+            }}
+            className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FAF9F6] hover:bg-indigo-50/80 text-stone-700 hover:text-indigo-950 border border-stone-200/80 transition-colors cursor-pointer"
+          >
+            {tpl.titulo}
+          </button>
+        ))}
+      </div>
+
+      <form
+        onSubmit={enviarMensajeDirecto}
+        className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs bg-white/95 border border-stone-200/80 rounded-[24px] p-4"
+      >
+        <div className="sm:col-span-3 space-y-1">
+          <label className="block text-[11px] font-medium text-stone-500">
+            Destinatario
+          </label>
+          <input
+            type="text"
+            list="lista-destinatarios-resumen"
+            value={destinatarioMensaje}
+            onChange={(e) => setDestinatarioMensaje(e.target.value)}
+            placeholder="Empleado o equipo"
+            className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+          />
+          <datalist id="lista-destinatarios-resumen">
+            {plantillaNombres.map((emp) => (
+              <option key={emp} value={emp} />
+            ))}
+          </datalist>
+        </div>
+
+        <div className="sm:col-span-2 space-y-1">
+          <label className="block text-[11px] font-medium text-stone-500">
+            Categoría
+          </label>
+          <select
+            value={tipoMensajeNuevo}
+            onChange={(e) =>
+              setTipoMensajeNuevo(
+                e.target.value as MensajeRecordatorio["tipo"]
+              )
+            }
+            className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+          >
+            <option value="mensaje">Mensaje</option>
+            <option value="recordatorio_fichaje">Fichaje</option>
+            <option value="aviso_gestion">Aviso gestión</option>
+          </select>
+        </div>
+
+        <div className="sm:col-span-5 space-y-1">
+          <label className="block text-[11px] font-medium text-stone-500">
+            Mensaje o recordatorio
+          </label>
+          <input
+            type="text"
+            value={textoMensaje}
+            onChange={(e) => setTextoMensaje(e.target.value)}
+            placeholder="Escribe el aviso o recordatorio..."
+            className="w-full px-3.5 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div className="sm:col-span-2 flex items-end">
+          <button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Enviar</span>
+          </button>
+        </div>
+      </form>
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={filtroMensajes}
+            onChange={(e) => setFiltroMensajes(e.target.value)}
+            placeholder="Buscar en mensajes o destinatarios..."
+            className="w-full pl-9 pr-3 py-1.5 rounded-full bg-white/95 border border-stone-200/80 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSoloNoLeidos((prev) => !prev)}
+            className={`px-3 py-1.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+              soloNoLeidos
+                ? "bg-stone-900 text-white border-stone-900"
+                : "bg-white/95 text-stone-700 border-stone-200/80 hover:bg-[#FAF9F6]"
+            }`}
+          >
+            Sin leer ({mensajesNoLeidosCount})
+          </button>
+
+          {mensajesNoLeidosCount > 0 && (
+            <button
+              type="button"
+              onClick={marcarTodosLeidos}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-medium bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 cursor-pointer"
+            >
+              <Check className="w-3 h-3 text-emerald-700" />
+              <span>Marcar leídos</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {mensajesFiltrados.length === 0 ? (
+        <div className="rounded-2xl bg-white/80 border border-stone-200/75 p-5 text-center space-y-1">
+          <Inbox className="w-4 h-4 text-stone-400 mx-auto" />
+          <p className="text-xs font-medium text-stone-700">
+            {mensajes.length === 0
+              ? "No hay mensajes ni recordatorios registrados."
+              : "Ningún mensaje coincide con el filtro actual."}
+          </p>
+          <p className="text-[11px] text-stone-400">
+            {compactoEnAvisos
+              ? "Envía un recordatorio desde aquí o pasa un aviso operativo a mensajes."
+              : "Usa el formulario superior o una plantilla rápida para enviar uno."}
+          </p>
+        </div>
+      ) : (
+        <div
+          className={`space-y-2 ${
+            compactoEnAvisos ? "max-h-56" : "max-h-64"
+          } overflow-y-auto pr-1`}
+        >
+          {mensajesFiltrados.map((m) => {
+            const badgeTipo = estiloTipoMensaje(m.tipo);
+            return (
+              <div
+                key={m.id}
+                className={`flex items-start justify-between gap-3 rounded-2xl px-4 py-3 text-xs border transition-colors ${
+                  m.leido
+                    ? "bg-[#FAF9F6]/90 border-stone-200/70 opacity-85"
+                    : "bg-white border-stone-200/85"
+                }`}
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {!m.leido && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-indigo-600 shrink-0"
+                        title="No leído"
+                      />
+                    )}
+                    <p className="font-semibold text-stone-900 truncate">
+                      Para: {m.destinatario}
+                    </p>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${badgeTipo.cls}`}
+                    >
+                      {badgeTipo.label}
+                    </span>
+                  </div>
+                  <p className="text-stone-600 break-words">{m.texto}</p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] text-stone-400 hidden sm:inline mr-1">
+                    {m.fecha} · {m.hora}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => alternarLeidoMensaje(m.id)}
+                    title={m.leido ? "Marcar como no leído" : "Marcar como leído"}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                      m.leido
+                        ? "bg-white text-stone-600 border-stone-200/80 hover:bg-stone-100"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
+                    }`}
+                  >
+                    {m.leido ? "Leído" : "Marcar leído"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => eliminarMensaje(m.id)}
+                    aria-label="Eliminar mensaje"
+                    className="p-1.5 rounded-full bg-[#FAF9F6] hover:bg-rose-50 text-stone-500 hover:text-rose-700 border border-stone-200/80 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <ModuloShell
       titulo="Resumen general"
@@ -613,9 +1092,9 @@ export default function ResumenPage() {
       <div
         className={`${plusJakarta.className} font-normal tabular-nums text-stone-800 space-y-5`}
       >
-        <Tarjeta3D className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex items-center justify-center text-amber-900 shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -637,11 +1116,12 @@ export default function ResumenPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setPestanaAvisos("operativos");
                 setPopupActivo((prev) =>
                   prev === "avisos" ? "ninguno" : "avisos"
-                )
-              }
+                );
+              }}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                 popupActivo === "avisos"
                   ? "bg-stone-900 text-white border-stone-900"
@@ -650,7 +1130,7 @@ export default function ResumenPage() {
             >
               <Bell className="w-3.5 h-3.5" />
               <span>Avisos</span>
-              <span className="px-2 py-0.5 rounded-full bg-white/85 text-[10px] font-semibold text-stone-900">
+              <span className="px-2 py-0.5 rounded-full bg-white/90 text-[10px] font-semibold text-stone-900">
                 {avisosGestion.length +
                   faltaPorFicharHoy.length +
                   sinParteDiarioHoy.length}
@@ -673,7 +1153,9 @@ export default function ResumenPage() {
               <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
               <span>Mensajes</span>
               <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-stone-900 border border-stone-200/70">
-                {mensajes.length}
+                {mensajesNoLeidosCount > 0
+                  ? `${mensajesNoLeidosCount}/${mensajes.length}`
+                  : mensajes.length}
               </span>
             </button>
 
@@ -692,181 +1174,283 @@ export default function ResumenPage() {
 
         {popupActivo === "avisos" && (
           <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/75 pb-3.5">
               <div className="flex items-center gap-2">
                 <Bell className="w-4 h-4 text-amber-900" />
                 <h3 className="text-sm font-semibold text-stone-900">
-                  Avisos emergentes de gestión y control diario ({hoyIso || "—"})
+                  Pantalla de avisos y mensajes ({hoyIso || "—"})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setPopupActivo("ninguno")}
-                className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
-                aria-label="Cerrar tarjeta de avisos"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="bg-white/95 border border-amber-200/80 rounded-[28px] p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-950 border border-amber-200/80">
-                  <Receipt className="w-3.5 h-3.5" />
-                  <span>{avisoCarruselActual.etiqueta}</span>
-                </span>
-                <span className="text-[11px] text-stone-400">
-                  Aviso {pasoAviso + 1} de {avisosGestion.length}
-                </span>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-semibold text-stone-900">
-                  {avisoCarruselActual.titulo}
-                </h4>
-                <p className="text-xs text-stone-600 mt-1">
-                  {avisoCarruselActual.detalle}
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex rounded-full bg-white p-1 border border-stone-200/80 text-xs">
                   <button
                     type="button"
-                    onClick={() =>
-                      setPasoAviso((prev) =>
-                        prev === 0 ? avisosGestion.length - 1 : prev - 1
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
+                    onClick={() => setPestanaAvisos("operativos")}
+                    className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                      pestanaAvisos === "operativos"
+                        ? "bg-stone-900 text-white"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Anterior</span>
+                    Avisos operativos
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setPasoAviso((prev) => (prev + 1) % avisosGestion.length)
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
+                    onClick={() => setPestanaAvisos("mensajes")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                      pestanaAvisos === "mensajes"
+                        ? "bg-stone-900 text-white"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
                   >
-                    <span>Siguiente</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Mensajes ({mensajes.length})</span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => archivarAvisoEnMensajes(avisoCarruselActual)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
-                  >
-                    Pasar a mensajes
-                  </button>
-                  <Link
-                    href={avisoCarruselActual.href}
-                    className="px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
-                  >
-                    {avisoCarruselActual.accionLabel}
-                  </Link>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setPopupActivo("ninguno")}
+                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                  aria-label="Cerrar pantalla de avisos"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 space-y-2.5">
-                <p className="font-semibold text-stone-900 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-amber-800" />
-                  <span>Faltan por fichar hoy ({faltaPorFicharHoy.length})</span>
-                </p>
-                {faltaPorFicharHoy.length === 0 ? (
-                  <p className="text-stone-500 text-xs">
-                    No hay empleados pendientes de fichar hoy.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {faltaPorFicharHoy.map((emp) => {
-                      const yaRecordado = recordatoriosEnviadosHoy.has(
-                        emp.toLowerCase()
-                      );
-                      return (
-                        <div
-                          key={emp}
-                          className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2"
-                        >
-                          <span className="font-medium text-stone-900">
-                            {emp}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => enviarRecordatorioFichaje(emp)}
-                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
-                              yaRecordado
-                                ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
-                                : "bg-indigo-600 hover:bg-indigo-700 text-white"
-                            }`}
-                          >
-                            <Send className="w-3 h-3" />
-                            <span>
-                              {yaRecordado ? "Recordado" : "Recordar"}
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    })}
+            {pestanaAvisos === "operativos" ? (
+              <>
+                <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold border ${estiloEtiquetaAviso(
+                        avisoCarruselActual.tono
+                      )}`}
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                      <span>{avisoCarruselActual.etiqueta}</span>
+                    </span>
+                    <span className="text-[11px] text-stone-400">
+                      Aviso {pasoAviso + 1} de {avisosGestion.length}
+                    </span>
                   </div>
-                )}
-              </div>
 
-              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 space-y-2.5">
-                <p className="font-semibold text-stone-900 flex items-center gap-1.5">
-                  <FileWarning className="w-4 h-4 text-rose-700" />
-                  <span>Sin parte diario hoy ({sinParteDiarioHoy.length})</span>
-                </p>
-                {sinParteDiarioHoy.length === 0 ? (
-                  <p className="text-stone-500 text-xs">
-                    No hay partes diarios pendientes hoy.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {sinParteDiarioHoy.map((emp) => (
-                      <div
-                        key={emp}
-                        className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2"
+                  <div>
+                    <h4 className="text-sm font-semibold text-stone-900">
+                      {avisoCarruselActual.titulo}
+                    </h4>
+                    <p className="text-xs text-stone-600 mt-1">
+                      {avisoCarruselActual.detalle}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPasoAviso((prev) =>
+                            prev === 0 ? avisosGestion.length - 1 : prev - 1
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
                       >
-                        <span className="font-medium text-stone-900">
-                          {emp}
-                        </span>
-                        <Link
-                          href="/partes"
-                          className="px-3 py-1 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700"
-                        >
-                          Ir a partes
-                        </Link>
-                      </div>
-                    ))}
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Anterior</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPasoAviso(
+                            (prev) => (prev + 1) % avisosGestion.length
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-700 cursor-pointer"
+                      >
+                        <span>Siguiente</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          archivarAvisoEnMensajes(avisoCarruselActual);
+                          setPestanaAvisos("mensajes");
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
+                      >
+                        Enviar a mensajes
+                      </button>
+                      <Link
+                        href={avisoCarruselActual.href}
+                        className="px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
+                      >
+                        {avisoCarruselActual.accionLabel}
+                      </Link>
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-stone-900 flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-amber-800" />
+                        <span>
+                          Faltan por fichar hoy ({faltaPorFicharHoy.length})
+                        </span>
+                      </p>
+                      {faltaPorFicharHoy.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={enviarRecordatorioTodosSinFichar}
+                          className="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium cursor-pointer"
+                        >
+                          Recordar a todos
+                        </button>
+                      )}
+                    </div>
+                    {faltaPorFicharHoy.length === 0 ? (
+                      <p className="text-stone-500 text-xs">
+                        No hay empleados pendientes de fichar hoy.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {faltaPorFicharHoy.map((emp) => {
+                          const yaRecordado = recordatoriosEnviadosHoy.has(
+                            emp.toLowerCase()
+                          );
+                          return (
+                            <div
+                              key={emp}
+                              className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3 py-2"
+                            >
+                              <span className="font-medium text-stone-900">
+                                {emp}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => enviarRecordatorioFichaje(emp)}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
+                                  yaRecordado
+                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                                    : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                                }`}
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>
+                                  {yaRecordado ? "Recordado" : "Recordar"}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-4 space-y-2.5">
+                    <p className="font-semibold text-stone-900 flex items-center gap-1.5">
+                      <FileWarning className="w-4 h-4 text-rose-700" />
+                      <span>
+                        Sin parte diario hoy ({sinParteDiarioHoy.length})
+                      </span>
+                    </p>
+                    {sinParteDiarioHoy.length === 0 ? (
+                      <p className="text-stone-500 text-xs">
+                        No hay partes diarios pendientes hoy.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {sinParteDiarioHoy.map((emp) => (
+                          <div
+                            key={emp}
+                            className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3 py-2"
+                          >
+                            <span className="font-medium text-stone-900">
+                              {emp}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  agregarMensaje({
+                                    destinatario: emp,
+                                    texto: `Recordatorio (${hoyIso}): falta el parte diario de hoy.`,
+                                    tipo: "aviso_gestion",
+                                    toast: `Aviso de parte enviado a ${emp}.`,
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100/70 border border-amber-200/80 text-[11px] font-medium text-amber-950 cursor-pointer"
+                              >
+                                Avisar
+                              </button>
+                              <Link
+                                href="/partes"
+                                className="px-3 py-1 rounded-full bg-white hover:bg-stone-100 border border-stone-200/80 text-[11px] font-medium text-stone-700"
+                              >
+                                Ir a partes
+                              </Link>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white/85 border border-stone-200/80 rounded-[28px] p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Bandeja rápida de mensajes en avisos</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPestanaAvisos("mensajes")}
+                      className="text-[11px] font-medium text-indigo-600 hover:underline cursor-pointer"
+                    >
+                      Ampliar mensajes
+                    </button>
+                  </div>
+                  {renderFormularioYListaMensajes(true)}
+                </div>
+              </>
+            ) : (
+              renderFormularioYListaMensajes(false)
+            )}
           </div>
         )}
 
         {popupActivo === "mensajes" && (
           <div className="bg-[#F7F5F0] border border-stone-200/90 rounded-[34px] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-stone-200/75 pb-3">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-indigo-600" />
                 <h3 className="text-sm font-semibold text-stone-900">
-                  Tarjeta emergente de mensajes y recordatorios
+                  Mensajes y recordatorios
                 </h3>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPestanaAvisos("mensajes");
+                    setPopupActivo("avisos");
+                  }}
+                  className="text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-1 rounded-full bg-white border border-stone-200/80 cursor-pointer"
+                >
+                  Ver en avisos
+                </button>
                 <Link
                   href="/notas-jefe"
                   className="text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-1 rounded-full bg-white border border-stone-200/80"
                 >
-                  Abrir agenda completa
+                  Agenda completa
                 </Link>
                 <button
                   type="button"
@@ -879,84 +1463,14 @@ export default function ResumenPage() {
               </div>
             </div>
 
-            <form
-              onSubmit={enviarMensajeDirecto}
-              className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs bg-white/95 border border-stone-200/75 rounded-[28px] p-4"
-            >
-              <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-stone-500">
-                  Empleado / destinatario
-                </label>
-                <input
-                  type="text"
-                  list="lista-destinatarios-resumen"
-                  value={destinatarioMensaje}
-                  onChange={(e) => setDestinatarioMensaje(e.target.value)}
-                  placeholder="Destinatario"
-                  className="w-full px-3 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
-                />
-                <datalist id="lista-destinatarios-resumen">
-                  {plantillaNombres.map((emp) => (
-                    <option key={emp} value={emp} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div className="sm:col-span-2 space-y-1">
-                <label className="block text-[11px] font-medium text-stone-500">
-                  Mensaje o recordatorio
-                </label>
-                <input
-                  type="text"
-                  value={textoMensaje}
-                  onChange={(e) => setTextoMensaje(e.target.value)}
-                  placeholder="Escribe un mensaje o recordatorio"
-                  className="w-full px-3.5 py-2 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 text-stone-900"
-                />
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Enviar</span>
-                </button>
-              </div>
-            </form>
-
-            {mensajes.length === 0 ? (
-              <p className="text-xs text-stone-400 text-center py-3">
-                No hay mensajes ni recordatorios enviados aún.
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {mensajes.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 bg-white/95 border border-stone-200/75 rounded-2xl px-4 py-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-stone-900">
-                        Para: {m.destinatario}
-                      </p>
-                      <p className="text-stone-600">{m.texto}</p>
-                    </div>
-                    <span className="text-[11px] text-stone-400 shrink-0">
-                      {m.fecha} · {m.hora}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+            {renderFormularioYListaMensajes(false)}
           </div>
         )}
 
         {avisoToast && (
-          <div className="bg-emerald-50/90 border border-emerald-200/80 text-emerald-900 rounded-full px-4 py-2.5 text-xs flex items-center justify-between gap-2">
+          <div className="bg-emerald-50/95 border border-emerald-200/85 text-emerald-900 rounded-full px-4 py-2.5 text-xs flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
               <span>{avisoToast}</span>
             </span>
             <button
@@ -976,7 +1490,7 @@ export default function ResumenPage() {
               <Tarjeta3D key={kpi.titulo}>
                 <Link
                   href={kpi.href}
-                  className="bg-white/95 border border-stone-200/75 hover:bg-[#FAF9F6] rounded-[28px] p-5 flex flex-col justify-between transition-colors h-full"
+                  className="bg-white/95 border border-stone-200/80 hover:bg-[#FAF9F6] rounded-[28px] p-5 flex flex-col justify-between transition-colors h-full"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-xs font-medium text-stone-500">
@@ -1005,7 +1519,7 @@ export default function ResumenPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Tarjeta3D className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
+          <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-800" />
@@ -1022,7 +1536,7 @@ export default function ResumenPage() {
             </div>
 
             {faltaPorFicharHoy.length === 0 ? (
-              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3.5">
+              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
                 0 registros pendientes de fichaje hoy.
               </p>
             ) : (
@@ -1034,7 +1548,7 @@ export default function ResumenPage() {
                   return (
                     <div
                       key={emp}
-                      className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
                     >
                       <div>
                         <p className="font-semibold text-stone-900">{emp}</p>
@@ -1065,7 +1579,7 @@ export default function ResumenPage() {
             )}
           </Tarjeta3D>
 
-          <Tarjeta3D className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
+          <Tarjeta3D className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-3 h-full">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FileWarning className="w-4 h-4 text-rose-700" />
@@ -1082,7 +1596,7 @@ export default function ResumenPage() {
             </div>
 
             {sinParteDiarioHoy.length === 0 ? (
-              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3.5">
+              <p className="text-xs text-stone-500 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-3.5">
                 0 partes diarios pendientes hoy.
               </p>
             ) : (
@@ -1090,7 +1604,7 @@ export default function ResumenPage() {
                 {sinParteDiarioHoy.map((emp) => (
                   <div
                     key={emp}
-                    className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-2 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl px-3.5 py-2.5"
                   >
                     <div>
                       <p className="font-semibold text-stone-900">{emp}</p>
@@ -1111,7 +1625,7 @@ export default function ResumenPage() {
           </Tarjeta3D>
         </div>
 
-        <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6 space-y-4">
+        <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <CalendarRange className="w-4 h-4 text-amber-800" />
@@ -1128,11 +1642,17 @@ export default function ResumenPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => setEditandoDia((prev) => !prev)}
+                onClick={() => {
+                  if (editandoDia) {
+                    guardarPlanDiaActual();
+                  } else {
+                    setEditandoDia(true);
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-xs font-medium text-stone-800 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{editandoDia ? "Listo" : "Editar día"}</span>
+                <span>{editandoDia ? "Guardar día" : "Editar día"}</span>
               </button>
               <Link
                 href="/notas-jefe"
@@ -1178,15 +1698,17 @@ export default function ResumenPage() {
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  setPlanSemana((prev) => ({
-                    ...prev,
+                onClick={() => {
+                  const actualizado = {
+                    ...planSemana,
                     [diaSeleccionado]: {
-                      ...prev[diaSeleccionado],
+                      ...planSemana[diaSeleccionado],
                       alerta: undefined,
                     },
-                  }))
-                }
+                  };
+                  setPlanSemana(actualizado);
+                  void sincronizarPlanSemanaSupabase(actualizado);
+                }}
                 className="px-3 py-1 rounded-full bg-white border border-amber-200/80 text-[11px] font-medium text-stone-800 hover:bg-amber-100/60 cursor-pointer shrink-0"
               >
                 Resolver
@@ -1195,7 +1717,7 @@ export default function ResumenPage() {
           )}
 
           {editandoDia ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
               <div className="space-y-1">
                 <label className="block text-[11px] font-medium text-stone-500">
                   Obra / tarea planificada
@@ -1257,7 +1779,7 @@ export default function ResumenPage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/75 rounded-2xl p-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF9F6] border border-stone-200/80 rounded-2xl p-4 text-xs">
               <div>
                 <p className="text-[10px] uppercase font-semibold text-stone-400">
                   Obra / actividad
@@ -1287,7 +1809,7 @@ export default function ResumenPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6">
+          <div className="lg:col-span-2 bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-amber-800" />
@@ -1352,7 +1874,7 @@ export default function ResumenPage() {
             )}
           </div>
 
-          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 sm:p-6">
+          <div className="bg-white/95 border border-stone-200/80 rounded-[28px] p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h3 className="text-sm font-semibold text-stone-900">
                 Estado de flota
