@@ -14,6 +14,8 @@ import {
   Clock,
   CheckCircle2,
   RefreshCw,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -48,11 +50,25 @@ interface RegistroFichaje {
   created_at?: string | null;
 }
 
+const STORAGE_AVISOS_ERROR_KEY = "avisos_error_fichajes_v1";
+
 function normalizarRol(valorRol: string | null | undefined): RolInterno {
   const limpio = (valorRol || "").trim().toLowerCase();
   if (limpio === "jefe") return "jefe";
   if (limpio === "operario" || limpio === "empleado") return "operario";
   return "admin";
+}
+
+function guardarAvisoErrorLocal(payload: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_AVISOS_ERROR_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
+    const next = [payload, ...(Array.isArray(prev) ? prev : [])].slice(0, 60);
+    window.localStorage.setItem(STORAGE_AVISOS_ERROR_KEY, JSON.stringify(next));
+  } catch {
+    // Ignorar errores de cuota
+  }
 }
 
 function formatearDuracion(segundosTotales: number): string {
@@ -151,6 +167,7 @@ export default function FichajesPage() {
   const [registros, setRegistros] = useState<RegistroFichaje[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [avisoOk, setAvisoOk] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
 
   const [usuarioSesion, setUsuarioSesion] = useState<UsuarioSesion | null>(
@@ -168,8 +185,17 @@ export default function FichajesPage() {
     useState<string>("Sin registrar");
   const [nombreOperario, setNombreOperario] = useState<string>("");
 
+  const [itemAvisoError, setItemAvisoError] = useState<RegistroFichaje | null>(
+    null
+  );
+  const [motivoError, setMotivoError] = useState("");
+
   const [flotandoReloj, setFlotandoReloj] = useState(false);
   const [flotandoTabla, setFlotandoTabla] = useState(false);
+
+  const esGestion =
+    usuarioSesion?.rol === "admin" || usuarioSesion?.rol === "jefe";
+  const esOperario = usuarioSesion?.rol === "operario";
 
   useEffect(() => {
     setAhora(new Date());
@@ -314,17 +340,19 @@ export default function FichajesPage() {
     }
     setProcesando(true);
     setErrorCarga(null);
+    setAvisoOk(null);
 
     const momento = new Date();
     const hora = momento.toLocaleTimeString("es-ES", { hour12: false });
     const fecha = momento.toLocaleDateString("es-ES");
     const coords = await obtenerUbicacion();
 
-    const operarioTexto =
-      nombreOperario.trim() ||
-      usuarioSesion?.nombre ||
-      usuarioSesion?.email ||
-      "";
+    const operarioTexto = esOperario
+      ? usuarioSesion?.nombre || usuarioSesion?.email || "Operario"
+      : nombreOperario.trim() ||
+        usuarioSesion?.nombre ||
+        usuarioSesion?.email ||
+        "";
 
     const payloadConUsuario: Record<string, unknown> = {
       operario: operarioTexto,
@@ -376,6 +404,7 @@ export default function FichajesPage() {
     setPausaAcumuladaSeg(0);
     setEstadoJornada("trabajando");
     setRegistros((prev) => [creado, ...prev]);
+    setAvisoOk("Entrada registrada correctamente.");
     setProcesando(false);
   };
 
@@ -529,6 +558,45 @@ export default function FichajesPage() {
     setHoraEntrada(null);
     setPausaInicio(null);
     setPausaAcumuladaSeg(0);
+    setAvisoOk("Jornada finalizada y guardada.");
+    setProcesando(false);
+  };
+
+  const handleEnviarAvisoError = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemAvisoError || procesando) return;
+    setProcesando(true);
+    setErrorCarga(null);
+
+    const resumen = `Fichaje de ${itemAvisoError.operario || "Operario"} (${
+      itemAvisoError.fecha || "—"
+    } · Entrada ${itemAvisoError.entrada || "—"} / Salida ${
+      itemAvisoError.salida || "—"
+    })`;
+    const motivoLimpio =
+      motivoError.trim() ||
+      "Fichaje registrado por error; solicito revisión o borrado.";
+
+    const payloadAviso: Record<string, unknown> = {
+      id: `err-fic-${Date.now()}`,
+      solicitado_por:
+        usuarioSesion?.nombre || usuarioSesion?.email || "Operario",
+      tabla_origen: "fichajes",
+      registro_id: String(itemAvisoError.id),
+      resumen,
+      motivo: motivoLimpio,
+      estado: "Pendiente",
+      creado_en: new Date().toISOString(),
+    };
+
+    guardarAvisoErrorLocal(payloadAviso);
+    if (supabase) {
+      await supabase.from("solicitudes_borrado").insert(payloadAviso);
+    }
+
+    setItemAvisoError(null);
+    setMotivoError("");
+    setAvisoOk(`Aviso de error enviado para: ${resumen}.`);
     setProcesando(false);
   };
 
@@ -574,9 +642,6 @@ export default function FichajesPage() {
       })
     : "Cargando fecha...";
 
-  const esGestion =
-    usuarioSesion?.rol === "admin" || usuarioSesion?.rol === "jefe";
-
   return (
     <ModuloShell
       titulo="Control horario y fichajes"
@@ -586,6 +651,19 @@ export default function FichajesPage() {
       <div
         className={`${plusJakarta.className} font-normal space-y-6 overflow-x-hidden`}
       >
+        {avisoOk && (
+          <div className="px-4 py-2.5 rounded-full bg-emerald-50/90 border border-emerald-200/80 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
+            <span>{avisoOk}</span>
+            <button
+              type="button"
+              onClick={() => setAvisoOk(null)}
+              className="p-1 rounded-full hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div
           onMouseEnter={() => setFlotandoReloj(true)}
           onMouseLeave={() => setFlotandoReloj(false)}
@@ -624,10 +702,15 @@ export default function FichajesPage() {
               <div className="pt-2 max-w-xs mx-auto lg:mx-0">
                 <input
                   type="text"
-                  value={nombreOperario}
+                  disabled={esOperario}
+                  value={
+                    esOperario
+                      ? usuarioSesion?.nombre || usuarioSesion?.email || ""
+                      : nombreOperario
+                  }
                   onChange={(e) => setNombreOperario(e.target.value)}
                   placeholder="Nombre del operario o empleado"
-                  className="w-full text-xs px-4 py-2.5 rounded-full bg-white text-slate-800 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_10px_20px_-10px_rgba(79,70,229,0.22)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
+                  className="w-full text-xs px-4 py-2.5 rounded-full bg-white disabled:bg-slate-50 text-slate-800 disabled:text-slate-600 placeholder:text-slate-400 shadow-[inset_0_2px_4px_rgba(15,23,42,0.05),0_10px_20px_-10px_rgba(79,70,229,0.22)] focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-all"
                 />
               </div>
             )}
@@ -809,6 +892,7 @@ export default function FichajesPage() {
                     <th className="py-3 px-4">Efectivo</th>
                     <th className="py-3 px-4">Ubicación</th>
                     <th className="py-3 px-4">Estado</th>
+                    <th className="py-3 px-4 text-right">Aviso</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -871,6 +955,20 @@ export default function FichajesPage() {
                             {estadoTexto}
                           </span>
                         </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <button
+                            type="button"
+                            disabled={procesando}
+                            onClick={() => {
+                              setItemAvisoError(reg);
+                              setMotivoError("");
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 text-[11px] font-medium cursor-pointer"
+                          >
+                            <AlertTriangle className="w-3 h-3 text-amber-800" />
+                            <span>Avisar error</span>
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
@@ -879,6 +977,76 @@ export default function FichajesPage() {
             </div>
           )}
         </div>
+
+        {itemAvisoError && (
+          <div className="fixed inset-0 bg-slate-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+            <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] max-w-md w-full p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
+                <div>
+                  <h3 className="text-base font-semibold text-stone-900">
+                    Avisar de error en fichaje
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Se enviará el aviso de revisión o borrado.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setItemAvisoError(null)}
+                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  void handleEnviarAvisoError(e);
+                }}
+                className="space-y-3.5 text-xs"
+              >
+                <div className="p-3 rounded-2xl bg-white border border-stone-200/75 text-stone-700">
+                  <strong className="font-semibold text-stone-900">
+                    {itemAvisoError.operario || "Operario"} ·{" "}
+                    {itemAvisoError.fecha || "—"} ({itemAvisoError.entrada || "—"} -{" "}
+                    {itemAvisoError.salida || "—"})
+                  </strong>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-medium text-stone-700">
+                    Motivo del error
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={motivoError}
+                    onChange={(e) => setMotivoError(e.target.value)}
+                    placeholder="Ej. Olvidé fichar salida, duplicado o fichaje por error..."
+                    className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setItemAvisoError(null)}
+                    className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={procesando}
+                    className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-full cursor-pointer"
+                  >
+                    {procesando ? "Enviando..." : "Enviar aviso"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </ModuloShell>
   );
