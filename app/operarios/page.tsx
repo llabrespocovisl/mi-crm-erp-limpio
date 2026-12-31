@@ -85,15 +85,15 @@ function estiloEstadoOperario(estado: string | null | undefined) {
     texto.includes("alta") ||
     texto.includes("disponible")
   ) {
-    return "bg-emerald-50 text-emerald-900 border-emerald-300";
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
   }
   if (texto.includes("vacaciones") || texto.includes("permiso")) {
-    return "bg-sky-50 text-sky-900 border-sky-300";
+    return "bg-sky-50 text-sky-800 border-sky-200";
   }
   if (texto.includes("baja") || texto.includes("inactivo")) {
-    return "bg-rose-50 text-rose-900 border-rose-300";
+    return "bg-rose-50 text-rose-800 border-rose-200";
   }
-  return "bg-[#FAF9F6] text-stone-800 border-stone-300";
+  return "bg-[#FAF9F6] text-stone-700 border-stone-200";
 }
 
 function obtenerNombreOperario(op: Operario) {
@@ -151,7 +151,7 @@ function guardarRespaldoPdfLocal(
     actual[clave] = { url, nombre };
     window.localStorage.setItem(STORAGE_PDF_LOCAL_KEY, JSON.stringify(actual));
   } catch {
-    // Si localStorage excede cuota por un PDF grande, no bloquea el guardado
+    // No bloquea si excede cuota
   }
 }
 
@@ -715,10 +715,10 @@ export default function OperariosPage() {
       .from("nominas_operarios")
       .upsert(basePayload, { onConflict: "operario_id,periodo" });
 
-    // Si la tabla aún no tiene columnas pdf_url / pdf_nombre, reintenta sin ellas sin perder la nómina ni el respaldo del PDF
     if (
       errNom &&
-      (errNom.message.includes("pdf_url") || errNom.message.includes("pdf_nombre"))
+      (errNom.message.includes("pdf_url") ||
+        errNom.message.includes("pdf_nombre"))
     ) {
       const payloadSinPdf = { ...basePayload };
       delete payloadSinPdf.pdf_url;
@@ -938,14 +938,14 @@ export default function OperariosPage() {
       soloOperarioPermitido={true}
     >
       <div
-        className={`${plusJakarta.className} font-normal space-y-5 tabular-nums text-stone-900`}
+        className={`${plusJakarta.className} font-normal space-y-5 tabular-nums text-stone-800`}
       >
         {aviso && (
           <div
             className={`flex items-center justify-between gap-2 px-5 py-3 rounded-2xl text-xs font-medium border ${
               aviso.tipo === "exito"
-                ? "bg-emerald-50 text-emerald-900 border-emerald-300"
-                : "bg-rose-50 text-rose-900 border-rose-300"
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-rose-50 text-rose-800 border-rose-200"
             }`}
           >
             <div className="flex items-center gap-2">
@@ -967,26 +967,26 @@ export default function OperariosPage() {
         )}
 
         {cargando ? (
-          <div className="bg-white border border-stone-200 rounded-[28px] p-10 text-center text-xs text-stone-600">
+          <div className="bg-white border border-stone-200/80 rounded-[28px] p-10 text-center text-xs text-stone-500">
             Cargando información desde Supabase...
           </div>
         ) : errorCarga ? (
-          <div className="bg-rose-50 border border-rose-300 rounded-[28px] p-10 text-center text-xs text-rose-900">
+          <div className="bg-rose-50 border border-rose-200 rounded-[28px] p-10 text-center text-xs text-rose-800">
             No se pudo cargar la información: {errorCarga}
           </div>
         ) : !esGestion ? (
           <div className="space-y-4">
             {!propioOperario ? (
-              <div className="bg-white border border-stone-200 rounded-[28px] p-8 text-center text-xs text-stone-700">
+              <div className="bg-white border border-stone-200/80 rounded-[28px] p-8 text-center text-xs text-stone-600">
                 No se ha encontrado una ficha vinculada a tu cuenta. Contacta con
                 administración.
               </div>
             ) : (
               <>
-                <section className="bg-white border border-stone-200 rounded-[28px] p-5 space-y-3 text-xs">
+                <section className="bg-white border border-stone-200/80 rounded-[28px] p-5 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="text-[11px] font-semibold text-indigo-700 block">
+                      <span className="text-[11px] font-medium text-indigo-600 block">
                         Mi perfil
                       </span>
                       <h2 className="text-base font-bold text-stone-900 mt-0.5">
@@ -994,7 +994,7 @@ export default function OperariosPage() {
                       </h2>
                     </div>
                     <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-semibold border ${estiloEstadoOperario(
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium border ${estiloEstadoOperario(
                         propioOperario.estado
                       )}`}
                     >
@@ -1003,36 +1003,36 @@ export default function OperariosPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200 p-3">
-                      <span className="text-[11px] text-stone-600 block">
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/80 p-3">
+                      <span className="text-[11px] text-stone-500 block">
                         Categoría
                       </span>
-                      <strong className="text-stone-900 font-semibold mt-0.5 block">
+                      <strong className="text-stone-900 font-medium mt-0.5 block">
                         {obtenerCategoriaOperario(propioOperario) ||
                           "No especificada"}
                       </strong>
                     </div>
-                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200 p-3">
-                      <span className="text-[11px] text-stone-600 block">
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/80 p-3">
+                      <span className="text-[11px] text-stone-500 block">
                         Teléfono
                       </span>
-                      <strong className="text-stone-900 font-semibold mt-0.5 block">
+                      <strong className="text-stone-900 font-medium mt-0.5 block">
                         {propioOperario.telefono || "Sin teléfono"}
                       </strong>
                     </div>
                   </div>
                 </section>
 
-                <section className="bg-white border border-stone-200 rounded-[28px] p-5 space-y-3 text-xs">
+                <section className="bg-white border border-stone-200/80 rounded-[28px] p-5 space-y-3 text-xs">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-stone-900 inline-flex items-center gap-1.5">
-                      <Receipt className="w-4 h-4 text-indigo-700" />
+                      <Receipt className="w-4 h-4 text-indigo-600" />
                       <span>Mis nóminas mensuales ({misNominas.length})</span>
                     </h3>
                   </div>
 
                   {misNominas.length === 0 ? (
-                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200 p-6 text-center text-stone-600">
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/80 p-6 text-center text-stone-500">
                       Aún no hay nóminas registradas en tu historial.
                     </div>
                   ) : (
@@ -1040,21 +1040,21 @@ export default function OperariosPage() {
                       {misNominas.map((nom) => (
                         <div
                           key={nom.id}
-                          className="rounded-2xl bg-[#FAF9F6] border border-stone-200 p-4 flex flex-col gap-1.5"
+                          className="rounded-2xl bg-[#FAF9F6] border border-stone-200/80 p-4 flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900 text-sm">
-                              <Calendar className="w-3.5 h-3.5 text-indigo-700" />
+                              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
                               <span>Mes {nom.periodo}</span>
                             </span>
-                            <span className="font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 px-3 py-0.5 rounded-full">
+                            <span className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-0.5 rounded-full">
                               {formatoEur(nom.importe_liquido)}
                             </span>
                           </div>
-                          <p className="text-stone-800 font-medium">
+                          <p className="text-stone-700 font-medium">
                             {nom.concepto}
                           </p>
-                          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-stone-600">
+                          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-stone-500">
                             <span>
                               Fecha de pago: {nom.fecha_pago}
                               {nom.importe_bruto
@@ -1066,8 +1066,10 @@ export default function OperariosPage() {
                                 href={nom.pdf_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                download={nom.pdf_nombre || `nomina-${nom.periodo}.pdf`}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-semibold"
+                                download={
+                                  nom.pdf_nombre || `nomina-${nom.periodo}.pdf`
+                                }
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-medium"
                               >
                                 <FileText className="w-3 h-3" />
                                 <span>{nom.pdf_nombre || "Ver PDF nómina"}</span>
@@ -1085,25 +1087,26 @@ export default function OperariosPage() {
           </div>
         ) : (
           <>
+            {/* Tarjetas superiores con la paleta suave de tu app */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
               <button
                 type="button"
                 onClick={() => setFiltroEstado("TODOS")}
                 className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                   filtroEstado === "TODOS"
-                    ? "bg-white border-indigo-400"
-                    : "bg-white border-stone-200 hover:bg-[#FAF9F6]"
+                    ? "bg-indigo-50/50 border-indigo-200"
+                    : "bg-white border-stone-200/80 hover:bg-[#FAF9F6]"
                 }`}
               >
                 <div>
-                  <span className="text-[11px] text-stone-600 font-medium block">
+                  <span className="text-[11px] text-stone-500 font-medium block">
                     Plantilla total
                   </span>
                   <strong className="text-lg font-bold text-stone-900 mt-1 block">
                     {resumenEstados.total}
                   </strong>
                 </div>
-                <span className="p-2.5 rounded-2xl bg-[#FAF9F6] border border-stone-200 text-indigo-700">
+                <span className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600">
                   <Users className="w-4 h-4" />
                 </span>
               </button>
@@ -1113,19 +1116,19 @@ export default function OperariosPage() {
                 onClick={() => setFiltroEstado("ACTIVO")}
                 className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                   filtroEstado === "ACTIVO"
-                    ? "bg-emerald-50 border-emerald-400"
-                    : "bg-white border-stone-200 hover:bg-[#FAF9F6]"
+                    ? "bg-emerald-50/70 border-emerald-200"
+                    : "bg-white border-stone-200/80 hover:bg-[#FAF9F6]"
                 }`}
               >
                 <div>
-                  <span className="text-[11px] text-emerald-800 font-medium block">
+                  <span className="text-[11px] text-emerald-700 font-medium block">
                     Activos
                   </span>
-                  <strong className="text-lg font-bold text-emerald-900 mt-1 block">
+                  <strong className="text-lg font-bold text-emerald-800 mt-1 block">
                     {resumenEstados.activos}
                   </strong>
                 </div>
-                <span className="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                <span className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600">
                   <UserCheck className="w-4 h-4" />
                 </span>
               </button>
@@ -1135,19 +1138,19 @@ export default function OperariosPage() {
                 onClick={() => setFiltroEstado("VACACIONES")}
                 className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                   filtroEstado === "VACACIONES"
-                    ? "bg-sky-50 border-sky-400"
-                    : "bg-white border-stone-200 hover:bg-[#FAF9F6]"
+                    ? "bg-sky-50/70 border-sky-200"
+                    : "bg-white border-stone-200/80 hover:bg-[#FAF9F6]"
                 }`}
               >
                 <div>
-                  <span className="text-[11px] text-sky-800 font-medium block">
+                  <span className="text-[11px] text-sky-700 font-medium block">
                     Vacaciones
                   </span>
-                  <strong className="text-lg font-bold text-sky-900 mt-1 block">
+                  <strong className="text-lg font-bold text-sky-800 mt-1 block">
                     {resumenEstados.vacaciones}
                   </strong>
                 </div>
-                <span className="p-2.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800">
+                <span className="p-2.5 rounded-2xl bg-sky-50 text-sky-600">
                   <Palmtree className="w-4 h-4" />
                 </span>
               </button>
@@ -1157,44 +1160,45 @@ export default function OperariosPage() {
                 onClick={() => setFiltroEstado("BAJA")}
                 className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                   filtroEstado === "BAJA"
-                    ? "bg-rose-50 border-rose-400"
-                    : "bg-white border-stone-200 hover:bg-[#FAF9F6]"
+                    ? "bg-rose-50/70 border-rose-200"
+                    : "bg-white border-stone-200/80 hover:bg-[#FAF9F6]"
                 }`}
               >
                 <div>
-                  <span className="text-[11px] text-rose-800 font-medium block">
+                  <span className="text-[11px] text-rose-700 font-medium block">
                     De baja
                   </span>
-                  <strong className="text-lg font-bold text-rose-900 mt-1 block">
+                  <strong className="text-lg font-bold text-rose-800 mt-1 block">
                     {resumenEstados.bajas}
                   </strong>
                 </div>
-                <span className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800">
+                <span className="p-2.5 rounded-2xl bg-rose-50 text-rose-600">
                   <UserX className="w-4 h-4" />
                 </span>
               </button>
             </section>
 
-            <section className="bg-white border border-stone-200 rounded-[28px] p-4 sm:p-5 space-y-3.5">
+            {/* Barra de herramientas y filtros */}
+            <section className="bg-white border border-stone-200/80 rounded-[28px] p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5 text-xs text-stone-700">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-stone-600">
                   <span className="font-semibold text-stone-900">
                     Directorio
                   </span>
-                  <span className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200 text-stone-700 text-[11px] font-medium">
+                  <span className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600 text-[11px]">
                     Mostrando {operariosFiltrados.length} de {operarios.length}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                  <div className="inline-flex rounded-full border border-stone-200 bg-[#FAF9F6] p-1">
+                  <div className="inline-flex rounded-full border border-stone-200/80 bg-[#FAF9F6] p-1">
                     <button
                       type="button"
                       onClick={() => setVista("lista")}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                         vista === "lista"
-                          ? "bg-white text-stone-900 border border-stone-200"
-                          : "text-stone-700 hover:text-stone-900"
+                          ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       <LayoutList className="w-3.5 h-3.5" />
@@ -1205,8 +1209,8 @@ export default function OperariosPage() {
                       onClick={() => setVista("tarjetas")}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                         vista === "tarjetas"
-                          ? "bg-white text-stone-900 border border-stone-200"
-                          : "text-stone-700 hover:text-stone-900"
+                          ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
+                          : "text-stone-600 hover:text-stone-900"
                       }`}
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
@@ -1217,16 +1221,16 @@ export default function OperariosPage() {
                   <button
                     type="button"
                     onClick={descargarListadoCsv}
-                    className="inline-flex items-center justify-center gap-1.5 bg-[#FAF9F6] hover:bg-stone-100 text-stone-800 border border-stone-200 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900 border border-amber-200/80 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-stone-600" />
+                    <Download className="w-3.5 h-3.5 text-amber-700" />
                     CSV
                   </button>
 
                   <button
                     type="button"
                     onClick={abrirNuevoOperario}
-                    className="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Nuevo operario
@@ -1236,13 +1240,13 @@ export default function OperariosPage() {
 
               <div className="flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
                 <div className="relative flex-1 max-w-sm">
-                  <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Buscar nombre, categoría, teléfono, DNI o notas..."
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    className="w-full text-xs pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200 text-stone-900 placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full text-xs pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
@@ -1256,8 +1260,8 @@ export default function OperariosPage() {
                         onClick={() => setFiltroEstado(est)}
                         className={`px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                           activo
-                            ? "bg-stone-900 border-stone-900 text-white"
-                            : "bg-[#FAF9F6] border-stone-200 text-stone-700 hover:bg-stone-100"
+                            ? "bg-indigo-50 border-indigo-200 text-indigo-800 font-semibold"
+                            : "bg-[#FAF9F6] border-stone-200/80 text-stone-600 hover:bg-stone-100"
                         }`}
                       >
                         {est === "TODOS" ? "Todos" : est}
@@ -1270,7 +1274,7 @@ export default function OperariosPage() {
                       aria-label="Filtrar por categoría"
                       value={filtroCategoria}
                       onChange={(e) => setFiltroCategoria(e.target.value)}
-                      className="text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                      className="text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 cursor-pointer"
                     >
                       <option value="TODAS">Todas las categorías</option>
                       {categoriasDisponibles.map((cat) => (
@@ -1285,7 +1289,7 @@ export default function OperariosPage() {
                     <button
                       type="button"
                       onClick={limpiarFiltros}
-                      className="text-[11px] font-medium px-3 py-1.5 rounded-full text-stone-700 hover:text-stone-900 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                      className="text-[11px] font-medium px-3 py-1.5 rounded-full text-stone-600 hover:text-stone-900 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
                     >
                       Limpiar
                     </button>
@@ -1295,17 +1299,17 @@ export default function OperariosPage() {
             </section>
 
             {operariosFiltrados.length === 0 ? (
-              <div className="bg-white border border-stone-200 rounded-[32px] p-10 text-center space-y-1.5">
+              <div className="bg-white border border-stone-200/80 rounded-[32px] p-10 text-center space-y-1.5">
                 <p className="text-xs font-semibold text-stone-900">
                   No hay operarios que coincidan con los filtros
                 </p>
-                <p className="text-xs text-stone-600">
+                <p className="text-xs text-stone-500">
                   Ajusta la búsqueda, cambia los filtros o añade un operario
                   nuevo.
                 </p>
               </div>
             ) : vista === "lista" ? (
-              <div className="bg-white border border-stone-200 rounded-[32px] overflow-hidden">
+              <div className="bg-white border border-stone-200/80 rounded-[32px] overflow-hidden">
                 <div className="divide-y divide-stone-100">
                   {operariosFiltrados.map((op) => {
                     const nombreVisible =
@@ -1334,20 +1338,20 @@ export default function OperariosPage() {
                           </button>
 
                           {categoriaVisible && (
-                            <span className="px-3 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200 text-stone-800 text-[11px] font-medium">
+                            <span className="px-3 py-0.5 rounded-full bg-sky-50/70 border border-sky-200/70 text-sky-800 text-[11px] font-medium">
                               {categoriaVisible}
                             </span>
                           )}
 
                           {op.telefono && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-stone-700">
-                              <Phone className="w-3 h-3 text-indigo-700" />
+                            <span className="inline-flex items-center gap-1 text-[11px] text-stone-600">
+                              <Phone className="w-3 h-3 text-indigo-600" />
                               {op.telefono}
                             </span>
                           )}
 
                           {notasVisibles && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full truncate max-w-[220px]">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full truncate max-w-[220px]">
                               <FileText className="w-3 h-3 shrink-0" />
                               <span className="truncate">{notasVisibles}</span>
                             </span>
@@ -1362,7 +1366,7 @@ export default function OperariosPage() {
                             onChange={(e) =>
                               cambiarEstadoRapido(op, e.target.value)
                             }
-                            className={`px-3 py-1 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none ${estiloEstadoOperario(
+                            className={`px-3 py-1 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none ${estiloEstadoOperario(
                               estadoActual
                             )}`}
                           >
@@ -1379,7 +1383,7 @@ export default function OperariosPage() {
                           <button
                             type="button"
                             onClick={() => abrirModalNominas(op)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-[11px] font-medium transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-[11px] font-medium transition-colors cursor-pointer"
                           >
                             <Euro className="w-3 h-3" />
                             Nóminas ({cantidadNominas})
@@ -1388,7 +1392,7 @@ export default function OperariosPage() {
                           <button
                             type="button"
                             onClick={() => setFichaOperario(op)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-800 text-[11px] font-medium transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
                           >
                             Ficha
                           </button>
@@ -1397,9 +1401,9 @@ export default function OperariosPage() {
                             type="button"
                             disabled={ocupado}
                             onClick={() => abrirEditarOperario(op)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-white hover:bg-stone-100 text-stone-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sky-200/80 bg-sky-50/60 hover:bg-sky-100/70 text-sky-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
                           >
-                            <Pencil className="w-3 h-3 text-indigo-700" />
+                            <Pencil className="w-3 h-3" />
                             Editar
                           </button>
 
@@ -1407,7 +1411,7 @@ export default function OperariosPage() {
                             type="button"
                             disabled={ocupado}
                             onClick={() => eliminarOperario(op)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
                           >
                             <Trash2 className="w-3 h-3" />
                             Borrar
@@ -1435,7 +1439,7 @@ export default function OperariosPage() {
                   return (
                     <div
                       key={op.id}
-                      className="bg-white border border-stone-200 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
+                      className="bg-white border border-stone-200/80 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
                     >
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -1453,7 +1457,7 @@ export default function OperariosPage() {
                             onChange={(e) =>
                               cambiarEstadoRapido(op, e.target.value)
                             }
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none shrink-0 ${estiloEstadoOperario(
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none shrink-0 ${estiloEstadoOperario(
                               estadoActual
                             )}`}
                           >
@@ -1468,22 +1472,22 @@ export default function OperariosPage() {
                           </select>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-700">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-600">
                           {categoriaVisible && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200 text-stone-800 font-medium">
+                            <span className="px-2.5 py-0.5 rounded-full bg-sky-50/70 border border-sky-200/70 text-sky-800 font-medium">
                               {categoriaVisible}
                             </span>
                           )}
                           {op.telefono && (
-                            <span className="inline-flex items-center gap-1 text-stone-700">
-                              <Phone className="w-3 h-3 text-indigo-700" />
+                            <span className="inline-flex items-center gap-1 text-stone-600">
+                              <Phone className="w-3 h-3 text-indigo-600" />
                               {op.telefono}
                             </span>
                           )}
                         </div>
 
                         {notasVisibles && (
-                          <p className="text-[11px] text-stone-700 bg-[#FAF9F6] border border-stone-200 rounded-2xl px-3 py-2 line-clamp-2">
+                          <p className="text-[11px] text-stone-600 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl px-3 py-2 line-clamp-2">
                             {notasVisibles}
                           </p>
                         )}
@@ -1493,7 +1497,7 @@ export default function OperariosPage() {
                         <button
                           type="button"
                           onClick={() => abrirModalNominas(op)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-[11px] font-medium transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-[11px] font-medium transition-colors cursor-pointer"
                         >
                           <Euro className="w-3 h-3" />
                           Nóminas ({cantidadNominas})
@@ -1502,7 +1506,7 @@ export default function OperariosPage() {
                         <button
                           type="button"
                           onClick={() => setFichaOperario(op)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-[#FAF9F6] hover:bg-stone-100 text-stone-800 text-[11px] font-medium transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
                         >
                           Ficha
                         </button>
@@ -1511,9 +1515,9 @@ export default function OperariosPage() {
                           type="button"
                           disabled={ocupado}
                           onClick={() => abrirEditarOperario(op)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200 bg-white hover:bg-stone-100 text-stone-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sky-200/80 bg-sky-50/60 hover:bg-sky-100/70 text-sky-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
                         >
-                          <Pencil className="w-3 h-3 text-indigo-700" />
+                          <Pencil className="w-3 h-3" />
                           Editar
                         </button>
 
@@ -1521,7 +1525,7 @@ export default function OperariosPage() {
                           type="button"
                           disabled={ocupado}
                           onClick={() => eliminarOperario(op)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <Trash2 className="w-3 h-3" />
                           Borrar
@@ -1536,13 +1540,13 @@ export default function OperariosPage() {
         )}
       </div>
 
-      {/* Modal de nóminas mensuales + subida de PDF (sin desenfoque artificial) */}
+      {/* Modal de nóminas mensuales + subida de PDF */}
       {operarioNominasModal && esGestion && (
-        <div className="fixed inset-0 z-50 bg-stone-900/35 flex items-center justify-center p-4">
-          <div className="bg-[#F7F5F0] border border-stone-300 rounded-[28px] w-full max-w-xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto shadow-lg">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4">
+          <div className="bg-[#F7F5F0] border border-stone-200 rounded-[28px] w-full max-w-xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/80">
               <div>
-                <span className="text-[11px] text-indigo-700 font-semibold block">
+                <span className="text-[11px] text-indigo-700 font-medium block">
                   Nóminas mensuales · Contabiliza en Gastos / Control Financiero
                 </span>
                 <h3 className="text-base font-bold text-stone-900">
@@ -1552,7 +1556,7 @@ export default function OperariosPage() {
               <button
                 type="button"
                 onClick={() => setOperarioNominasModal(null)}
-                className="p-1.5 rounded-full bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="p-1.5 rounded-full bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1560,11 +1564,11 @@ export default function OperariosPage() {
 
             <form
               onSubmit={guardarNominaYContabilizar}
-              className="bg-white rounded-[22px] border border-stone-200 p-4 space-y-3"
+              className="bg-white rounded-[22px] border border-stone-200/80 p-4 space-y-3"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Mes (YYYY-MM)
                   </label>
                   <input
@@ -1572,11 +1576,11 @@ export default function OperariosPage() {
                     required
                     value={periodoNomina}
                     onChange={(e) => setPeriodoNomina(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Líquido (€)
                   </label>
                   <input
@@ -1587,11 +1591,11 @@ export default function OperariosPage() {
                     value={importeLiquidoNomina}
                     onChange={(e) => setImporteLiquidoNomina(e.target.value)}
                     placeholder="1650.00"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Fecha pago
                   </label>
                   <input
@@ -1599,25 +1603,25 @@ export default function OperariosPage() {
                     required
                     value={fechaPagoNomina}
                     onChange={(e) => setFechaPagoNomina(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Concepto
                   </label>
                   <input
                     type="text"
                     value={conceptoNomina}
                     onChange={(e) => setConceptoNomina(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Bruto (€ opcional)
                   </label>
                   <input
@@ -1627,25 +1631,25 @@ export default function OperariosPage() {
                     value={importeBrutoNomina}
                     onChange={(e) => setImporteBrutoNomina(e.target.value)}
                     placeholder="Opcional"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-stone-800 mb-1">
+                <label className="block font-medium text-stone-700 mb-1">
                   PDF de la nómina (opcional)
                 </label>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] hover:bg-stone-100 cursor-pointer">
-                  <span className="inline-flex items-center gap-2 text-stone-800 font-medium truncate">
-                    <Upload className="w-4 h-4 text-indigo-700 shrink-0" />
+                <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/80 cursor-pointer">
+                  <span className="inline-flex items-center gap-2 text-stone-700 font-medium truncate">
+                    <Upload className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span className="truncate">
                       {archivoPdfNomina
                         ? archivoPdfNomina.name
                         : "Seleccionar archivo PDF de la nómina..."}
                     </span>
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-white border border-stone-300 text-[11px] font-semibold text-stone-800 shrink-0">
+                  <span className="px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-medium text-indigo-800 shrink-0">
                     Elegir PDF
                   </span>
                   <input
@@ -1659,7 +1663,7 @@ export default function OperariosPage() {
                   />
                 </label>
                 {archivoPdfNomina && (
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-indigo-800">
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-indigo-700">
                     <span>PDF listo para adjuntar: {archivoPdfNomina.name}</span>
                     <button
                       type="button"
@@ -1673,7 +1677,7 @@ export default function OperariosPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-stone-800 mb-1">
+                <label className="block font-medium text-stone-700 mb-1">
                   Notas (opcional)
                 </label>
                 <input
@@ -1681,7 +1685,7 @@ export default function OperariosPage() {
                   value={observacionesNomina}
                   onChange={(e) => setObservacionesNomina(e.target.value)}
                   placeholder="Pagas, dietas, observaciones..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-900"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF9F6] text-stone-900"
                 />
               </div>
 
@@ -1689,7 +1693,7 @@ export default function OperariosPage() {
                 <button
                   type="submit"
                   disabled={guardandoNomina}
-                  className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold cursor-pointer disabled:opacity-60"
                 >
                   {guardandoNomina
                     ? "Guardando y contabilizando..."
@@ -1698,12 +1702,12 @@ export default function OperariosPage() {
               </div>
             </form>
 
-            <div className="bg-white rounded-[22px] border border-stone-200 p-4 space-y-2.5">
+            <div className="bg-white rounded-[22px] border border-stone-200/80 p-4 space-y-2.5">
               <h4 className="font-semibold text-stone-900">
                 Historial guardado ({nominasDelOperarioModal.length})
               </h4>
               {nominasDelOperarioModal.length === 0 ? (
-                <p className="text-stone-600">
+                <p className="text-stone-500">
                   Sin nóminas guardadas todavía para este operario.
                 </p>
               ) : (
@@ -1711,13 +1715,13 @@ export default function OperariosPage() {
                   {nominasDelOperarioModal.map((nom) => (
                     <div
                       key={nom.id}
-                      className="rounded-2xl bg-[#FAF9F6] border border-stone-200 px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap"
+                      className="rounded-2xl bg-[#FAF9F6] border border-stone-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap"
                     >
                       <div className="space-y-0.5">
                         <p className="font-semibold text-stone-900">
                           {nom.periodo} · {formatoEur(nom.importe_liquido)}
                         </p>
-                        <p className="text-[11px] text-stone-600">
+                        <p className="text-[11px] text-stone-500">
                           {nom.concepto} · Pago: {nom.fecha_pago}
                         </p>
                         {nom.pdf_url && (
@@ -1728,7 +1732,7 @@ export default function OperariosPage() {
                             download={
                               nom.pdf_nombre || `nomina-${nom.periodo}.pdf`
                             }
-                            className="inline-flex items-center gap-1 text-[11px] text-indigo-800 hover:text-indigo-950 font-semibold pt-0.5"
+                            className="inline-flex items-center gap-1 text-[11px] text-indigo-700 hover:text-indigo-900 font-medium pt-0.5"
                           >
                             <FileText className="w-3 h-3" />
                             <span>{nom.pdf_nombre || "PDF adjunto"}</span>
@@ -1739,7 +1743,7 @@ export default function OperariosPage() {
                       <button
                         type="button"
                         onClick={() => void borrarNomina(nom)}
-                        className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 cursor-pointer"
+                        className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 cursor-pointer"
                         title="Eliminar nómina"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1755,11 +1759,11 @@ export default function OperariosPage() {
 
       {/* Modal de ficha rápida */}
       {fichaOperario && (
-        <div className="fixed inset-0 z-50 bg-stone-900/35 flex items-center justify-center p-4">
-          <div className="bg-[#F7F5F0] border border-stone-300 rounded-[28px] w-full max-w-md p-6 sm:p-7 space-y-4 text-xs shadow-lg">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4">
+          <div className="bg-[#F7F5F0] border border-stone-200 rounded-[28px] w-full max-w-md p-6 sm:p-7 space-y-4 text-xs shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/80">
               <div>
-                <span className="text-[11px] text-indigo-700 font-semibold block">
+                <span className="text-[11px] text-indigo-700 font-medium block">
                   Ficha del operario
                 </span>
                 <h3 className="text-base font-bold text-stone-900">
@@ -1770,17 +1774,17 @@ export default function OperariosPage() {
               <button
                 type="button"
                 onClick={() => setFichaOperario(null)}
-                className="p-1.5 rounded-full bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="p-1.5 rounded-full bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="bg-white rounded-[22px] border border-stone-200 p-4 space-y-2.5">
+            <div className="bg-white rounded-[22px] border border-stone-200/80 p-4 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-stone-600">Estado</span>
+                <span className="text-stone-500">Estado</span>
                 <span
-                  className={`px-3 py-0.5 rounded-full text-[11px] font-semibold border ${estiloEstadoOperario(
+                  className={`px-3 py-0.5 rounded-full text-[11px] font-medium border ${estiloEstadoOperario(
                     fichaOperario.estado
                   )}`}
                 >
@@ -1789,8 +1793,8 @@ export default function OperariosPage() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-stone-600">Categoría / puesto</span>
-                <strong className="text-stone-900 font-semibold">
+                <span className="text-stone-500">Categoría / puesto</span>
+                <strong className="text-stone-900 font-medium">
                   {obtenerCategoriaOperario(fichaOperario) || "No especificada"}
                 </strong>
               </div>
@@ -1798,18 +1802,18 @@ export default function OperariosPage() {
               {esGestion &&
                 (fichaOperario.email || fichaOperario.correo_asignado) && (
                   <div className="flex items-center justify-between">
-                    <span className="text-stone-600">Correo acceso</span>
-                    <strong className="text-stone-900 font-semibold">
+                    <span className="text-stone-500">Correo acceso</span>
+                    <strong className="text-stone-900 font-medium">
                       {fichaOperario.email || fichaOperario.correo_asignado}
                     </strong>
                   </div>
                 )}
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-stone-600">Teléfono</span>
+                <span className="text-stone-500">Teléfono</span>
                 {fichaOperario.telefono ? (
                   <div className="flex items-center gap-1.5">
-                    <strong className="text-stone-900 font-semibold">
+                    <strong className="text-stone-900 font-medium">
                       {fichaOperario.telefono}
                     </strong>
                     <button
@@ -1817,21 +1821,21 @@ export default function OperariosPage() {
                       onClick={() =>
                         void copiarTelefono(fichaOperario.telefono!)
                       }
-                      className="p-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-300 text-stone-700 cursor-pointer"
+                      className="p-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200 text-stone-600 cursor-pointer"
                       title="Copiar teléfono"
                     >
                       <Copy className="w-3 h-3" />
                     </button>
                   </div>
                 ) : (
-                  <span className="text-stone-600">Sin teléfono</span>
+                  <span className="text-stone-500">Sin teléfono</span>
                 )}
               </div>
 
               {fichaOperario.dni && (
                 <div className="flex items-center justify-between">
-                  <span className="text-stone-600">DNI / NIE</span>
-                  <strong className="text-stone-900 font-semibold">
+                  <span className="text-stone-500">DNI / NIE</span>
+                  <strong className="text-stone-900 font-medium">
                     {fichaOperario.dni}
                   </strong>
                 </div>
@@ -1839,8 +1843,8 @@ export default function OperariosPage() {
 
               {obtenerNotasOperario(fichaOperario) && (
                 <div className="pt-2 border-t border-stone-100 space-y-1">
-                  <span className="text-stone-600 block">Notas internas</span>
-                  <p className="text-stone-800 bg-[#FAF9F6] border border-stone-200 rounded-2xl p-3">
+                  <span className="text-stone-500 block">Notas internas</span>
+                  <p className="text-stone-700 bg-[#FAF9F6] border border-stone-200/70 rounded-2xl p-3">
                     {obtenerNotasOperario(fichaOperario)}
                   </p>
                 </div>
@@ -1852,7 +1856,7 @@ export default function OperariosPage() {
                 <button
                   type="button"
                   onClick={() => abrirModalNominas(fichaOperario)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-medium cursor-pointer"
                 >
                   <Euro className="w-3.5 h-3.5" />
                   Nóminas
@@ -1860,7 +1864,7 @@ export default function OperariosPage() {
                 <button
                   type="button"
                   onClick={() => abrirEditarOperario(fichaOperario)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-medium cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   Editar ficha
@@ -1873,16 +1877,16 @@ export default function OperariosPage() {
 
       {/* Modal de alta / edición */}
       {modalAbierto && esGestion && (
-        <div className="fixed inset-0 z-50 bg-stone-900/35 flex items-center justify-center p-4">
-          <div className="bg-[#F7F5F0] border border-stone-300 rounded-[28px] w-full max-w-md p-6 sm:p-7 space-y-4 shadow-lg">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+        <div className="fixed inset-0 z-50 bg-stone-900/20 flex items-center justify-center p-4">
+          <div className="bg-[#F7F5F0] border border-stone-200 rounded-[28px] w-full max-w-md p-6 sm:p-7 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/80">
               <h3 className="text-base font-bold text-stone-900">
                 {editandoId ? "Editar operario" : "Nuevo operario"}
               </h3>
               <button
                 type="button"
                 onClick={cerrarModal}
-                className="p-1.5 rounded-full bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="p-1.5 rounded-full bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1891,7 +1895,7 @@ export default function OperariosPage() {
             <form onSubmit={guardarOperario} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Nombre
                   </label>
                   <input
@@ -1900,12 +1904,12 @@ export default function OperariosPage() {
                     value={nombreForm}
                     onChange={(e) => setNombreForm(e.target.value)}
                     placeholder="Ej. Joan"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Apellidos
                   </label>
                   <input
@@ -1913,14 +1917,14 @@ export default function OperariosPage() {
                     value={apellidosForm}
                     onChange={(e) => setApellidosForm(e.target.value)}
                     placeholder="Ej. D. Orell Moreno"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Categoría / puesto
                   </label>
                   <input
@@ -1928,12 +1932,12 @@ export default function OperariosPage() {
                     value={categoriaForm}
                     onChange={(e) => setCategoriaForm(e.target.value)}
                     placeholder="Ej. Chófer, Maquinista..."
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Email de acceso (móvil)
                   </label>
                   <input
@@ -1941,14 +1945,14 @@ export default function OperariosPage() {
                     value={emailForm}
                     onChange={(e) => setEmailForm(e.target.value)}
                     placeholder="operario@empresa.local"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Correo asignado (opcional)
                   </label>
                   <input
@@ -1956,12 +1960,12 @@ export default function OperariosPage() {
                     value={correoAsignadoForm}
                     onChange={(e) => setCorreoAsignadoForm(e.target.value)}
                     placeholder="opcional@empresa.local"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Teléfono
                   </label>
                   <input
@@ -1969,14 +1973,14 @@ export default function OperariosPage() {
                     value={telefonoForm}
                     onChange={(e) => setTelefonoForm(e.target.value)}
                     placeholder="Ej. 600123456"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     DNI / NIE (opcional)
                   </label>
                   <input
@@ -1984,18 +1988,18 @@ export default function OperariosPage() {
                     value={dniForm}
                     onChange={(e) => setDniForm(e.target.value)}
                     placeholder="Ej. 12345678A"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-stone-800 mb-1">
+                  <label className="block font-medium text-stone-700 mb-1">
                     Estado
                   </label>
                   <select
                     value={estadoForm}
                     onChange={(e) => setEstadoForm(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   >
                     {ESTADOS_DISPONIBLES.map((est) => (
                       <option key={est} value={est}>
@@ -2007,7 +2011,7 @@ export default function OperariosPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-stone-800 mb-1">
+                <label className="block font-medium text-stone-700 mb-1">
                   Observaciones / notas internas (opcional)
                 </label>
                 <textarea
@@ -2015,7 +2019,7 @@ export default function OperariosPage() {
                   value={notasForm}
                   onChange={(e) => setNotasForm(e.target.value)}
                   placeholder="Carnets, habilitaciones, obra asignada o recordatorios..."
-                  className="w-full px-3.5 py-2 rounded-2xl border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full px-3.5 py-2 rounded-2xl border border-stone-200 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                 />
               </div>
 
@@ -2024,14 +2028,14 @@ export default function OperariosPage() {
                   type="button"
                   onClick={cerrarModal}
                   disabled={guardando}
-                  className="px-4 py-2 rounded-full bg-white border border-stone-300 text-stone-800 font-medium hover:bg-stone-100 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-white border border-stone-200 text-stone-700 font-medium hover:bg-stone-100 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold cursor-pointer disabled:opacity-60"
                 >
                   {guardando ? "Guardando..." : "Guardar"}
                 </button>
