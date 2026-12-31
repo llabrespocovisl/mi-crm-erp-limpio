@@ -22,6 +22,9 @@ import {
   UserX,
   FileText,
   Copy,
+  Euro,
+  Calendar,
+  Receipt,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -32,6 +35,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 interface Operario {
   id: string;
+  user_id?: string | null;
+  email?: string | null;
   nombre?: string | null;
   nombre_completo?: string | null;
   apellidos?: string | null;
@@ -41,6 +46,20 @@ interface Operario {
   dni?: string | null;
   notas?: string | null;
   estado?: string | null;
+}
+
+interface NominaOperario {
+  id: string;
+  operario_id: string;
+  periodo: string; // YYYY-MM
+  fecha_pago: string;
+  importe_liquido: number;
+  importe_bruto?: number | null;
+  seguridad_social?: number | null;
+  irpf?: number | null;
+  concepto: string;
+  observaciones?: string | null;
+  gasto_id?: string | null;
 }
 
 const ESTADOS_DISPONIBLES = ["ACTIVO", "VACACIONES", "BAJA"];
@@ -76,6 +95,22 @@ function obtenerCategoriaOperario(op: Operario) {
   return (op.categoria || op.puesto || "").trim();
 }
 
+function formatoEur(valor: number) {
+  return `${Number(valor || 0).toLocaleString("es-ES", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
+}
+
+function mesActualIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function hoyIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function exportarCsvOperarios(nombreArchivo: string, filas: string[][]) {
   const csv = filas
     .map((r) =>
@@ -92,7 +127,12 @@ function exportarCsvOperarios(nombreArchivo: string, filas: string[][]) {
 }
 
 export default function OperariosPage() {
+  const [esGestion, setEsGestion] = useState<boolean>(true);
+  const [usuarioAuthId, setUsuarioAuthId] = useState<string | null>(null);
+  const [usuarioAuthEmail, setUsuarioAuthEmail] = useState<string | null>(null);
+
   const [operarios, setOperarios] = useState<Operario[]>([]);
+  const [nominas, setNominas] = useState<NominaOperario[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -103,6 +143,18 @@ export default function OperariosPage() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [fichaOperario, setFichaOperario] = useState<Operario | null>(null);
+
+  // Modal de nóminas mensuales por operario
+  const [operarioNominasModal, setOperarioNominasModal] =
+    useState<Operario | null>(null);
+  const [periodoNomina, setPeriodoNomina] = useState<string>(mesActualIso);
+  const [fechaPagoNomina, setFechaPagoNomina] = useState<string>(hoyIso);
+  const [importeLiquidoNomina, setImporteLiquidoNomina] = useState<string>("");
+  const [importeBrutoNomina, setImporteBrutoNomina] = useState<string>("");
+  const [conceptoNomina, setConceptoNomina] =
+    useState<string>("Nómina mensual");
+  const [observacionesNomina, setObservacionesNomina] = useState<string>("");
+  const [guardandoNomina, setGuardandoNomina] = useState<boolean>(false);
 
   const [nombreForm, setNombreForm] = useState("");
   const [apellidosForm, setApellidosForm] = useState("");
@@ -119,7 +171,35 @@ export default function OperariosPage() {
     texto: string;
   } | null>(null);
 
-  const cargarOperarios = useCallback(async (mostrarCargando = true) => {
+  useEffect(() => {
+    void (async () => {
+      if (!supabase) return;
+      try {
+        const { data } = await supabase.auth.getUser();
+        const user = data?.user;
+        if (user) {
+          setUsuarioAuthId(user.id);
+          setUsuarioAuthEmail(user.email ? user.email.toLowerCase() : null);
+          const rolMeta = String(
+            user.app_metadata?.rol || user.user_metadata?.rol || ""
+          ).toLowerCase();
+          if (rolMeta === "operario" || rolMeta === "empleado") {
+            setEsGestion(false);
+          } else if (
+            ["admin", "administracion", "direccion", "gerencia", "oficina"].includes(
+              rolMeta
+            )
+          ) {
+            setEsGestion(true);
+          }
+        }
+      } catch {
+        // Si no hay sesión auth activa, se respeta la respuesta filtrada de Supabase
+      }
+    })();
+  }, []);
+
+  const cargarDatos = useCallback(async (mostrarCargando = true) => {
     if (!supabase) {
       setErrorCarga("No se ha configurado la conexión con Supabase.");
       setCargando(false);
@@ -129,26 +209,76 @@ export default function OperariosPage() {
     if (mostrarCargando) setCargando(true);
     setErrorCarga(null);
 
-    const { data, error } = await supabase.from("operarios").select("*");
+    const [opsRes, nomRes] = await Promise.allSettled([
+      supabase.from("operarios").select("*"),
+      supabase
+        .from("nominas_operarios")
+        .select("*")
+        .order("periodo", { ascending: false }),
+    ]);
 
-    if (error) {
-      setErrorCarga(error.message);
-      setOperarios([]);
-    } else {
-      const lista = ((data ?? []) as Operario[]).sort((a, b) =>
+    if (opsRes.status === "fulfilled" && !opsRes.value.error) {
+      let lista = (opsRes.value.data ?? []) as Operario[];
+
+      // Aislamiento estricto en cliente si el usuario actual no es gestión
+      if (!esGestion) {
+        lista = lista.filter((op) => {
+          if (usuarioAuthId && op.user_id === usuarioAuthId) return true;
+          if (
+            usuarioAuthEmail &&
+            op.email &&
+            op.email.toLowerCase() === usuarioAuthEmail
+          ) {
+            return true;
+          }
+          return false;
+        });
+      }
+
+      lista.sort((a, b) =>
         obtenerNombreOperario(a).localeCompare(obtenerNombreOperario(b), "es", {
           sensitivity: "base",
         })
       );
       setOperarios(lista);
+    } else if (opsRes.status === "fulfilled" && opsRes.value.error) {
+      setErrorCarga(opsRes.value.error.message);
+      setOperarios([]);
+    }
+
+    if (nomRes.status === "fulfilled" && !nomRes.value.error) {
+      const todasNominas = (nomRes.value.data ?? []) as NominaOperario[];
+      if (!esGestion) {
+        const idsPropios = new Set(
+          operarios
+            .filter((op) => {
+              if (usuarioAuthId && op.user_id === usuarioAuthId) return true;
+              if (
+                usuarioAuthEmail &&
+                op.email &&
+                op.email.toLowerCase() === usuarioAuthEmail
+              ) {
+                return true;
+              }
+              return false;
+            })
+            .map((op) => String(op.id))
+        );
+        setNominas(
+          todasNominas.filter((n) => idsPropios.has(String(n.operario_id)))
+        );
+      } else {
+        setNominas(todasNominas);
+      }
     }
 
     if (mostrarCargando) setCargando(false);
-  }, []);
+  }, [esGestion, usuarioAuthId, usuarioAuthEmail, operarios]);
 
   useEffect(() => {
-    void cargarOperarios(true);
-  }, [cargarOperarios]);
+    void cargarDatos(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esGestion, usuarioAuthId, usuarioAuthEmail]);
 
   function construirPayload(
     datos: {
@@ -159,6 +289,7 @@ export default function OperariosPage() {
       dni: string;
       notas: string;
       estado: string;
+      email?: string;
     },
     referencia?: Operario
   ) {
@@ -197,6 +328,7 @@ export default function OperariosPage() {
   }
 
   function abrirNuevoOperario() {
+    if (!esGestion) return;
     setEditandoId(null);
     setNombreForm("");
     setApellidosForm("");
@@ -210,6 +342,7 @@ export default function OperariosPage() {
   }
 
   function abrirEditarOperario(op: Operario) {
+    if (!esGestion) return;
     setFichaOperario(null);
     setEditandoId(op.id);
     setNombreForm((op.nombre || op.nombre_completo || "").trim());
@@ -231,7 +364,7 @@ export default function OperariosPage() {
 
   async function guardarOperario(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase) return;
+    if (!supabase || !esGestion) return;
 
     const nombreLimpio = nombreForm.trim();
     if (!nombreLimpio) {
@@ -299,14 +432,14 @@ export default function OperariosPage() {
       });
     }
 
-    await cargarOperarios(false);
+    await cargarDatos(false);
     setGuardando(false);
     setModalAbierto(false);
     setEditandoId(null);
   }
 
   async function cambiarEstadoRapido(op: Operario, nuevoEstado: string) {
-    if (!supabase) return;
+    if (!supabase || !esGestion) return;
     if ((op.estado || "").toUpperCase() === nuevoEstado) return;
 
     setCambiandoEstadoId(op.id);
@@ -329,7 +462,9 @@ export default function OperariosPage() {
         )
       );
       if (fichaOperario?.id === op.id) {
-        setFichaOperario((prev) => (prev ? { ...prev, estado: nuevoEstado } : null));
+        setFichaOperario((prev) =>
+          prev ? { ...prev, estado: nuevoEstado } : null
+        );
       }
       setAviso({
         tipo: "exito",
@@ -343,7 +478,7 @@ export default function OperariosPage() {
   }
 
   async function eliminarOperario(op: Operario) {
-    if (!supabase) return;
+    if (!supabase || !esGestion) return;
     const nombre = obtenerNombreOperario(op) || `Operario #${op.id}`;
     if (!window.confirm(`¿Seguro que quieres eliminar a ${nombre}?`)) return;
 
@@ -367,6 +502,143 @@ export default function OperariosPage() {
     }
 
     setCambiandoEstadoId(null);
+  }
+
+  function abrirModalNominas(op: Operario) {
+    setFichaOperario(null);
+    setOperarioNominasModal(op);
+    setPeriodoNomina(mesActualIso());
+    setFechaPagoNomina(hoyIso());
+    setImporteLiquidoNomina("");
+    setImporteBrutoNomina("");
+    setConceptoNomina("Nómina mensual");
+    setObservacionesNomina("");
+    setAviso(null);
+  }
+
+  async function guardarNominaYContabilizar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !esGestion || !operarioNominasModal) return;
+
+    const liquidoNum = Number(
+      String(importeLiquidoNomina).replace(",", ".").trim()
+    );
+    if (!Number.isFinite(liquidoNum) || liquidoNum <= 0) {
+      setAviso({
+        tipo: "error",
+        texto: "Introduce un importe líquido de nómina válido mayor que 0.",
+      });
+      return;
+    }
+
+    const brutoNum = importeBrutoNomina.trim()
+      ? Number(String(importeBrutoNomina).replace(",", ".").trim())
+      : null;
+
+    setGuardandoNomina(true);
+    setAviso(null);
+
+    const nombreOp =
+      obtenerNombreOperario(operarioNominasModal) || "Operario";
+    const conceptoFinal =
+      conceptoNomina.trim() || `Nómina mensual · ${nombreOp} (${periodoNomina})`;
+
+    const { data: nomGuardada, error: errNom } = await supabase
+      .from("nominas_operarios")
+      .upsert(
+        {
+          operario_id: String(operarioNominasModal.id),
+          periodo: periodoNomina,
+          fecha_pago: fechaPagoNomina || hoyIso(),
+          importe_liquido: liquidoNum,
+          importe_bruto:
+            brutoNum !== null && Number.isFinite(brutoNum) ? brutoNum : null,
+          concepto: conceptoFinal,
+          observaciones: observacionesNomina.trim() || null,
+          actualizado_en: new Date().toISOString(),
+        },
+        { onConflict: "operario_id,periodo" }
+      )
+      .select("*")
+      .single();
+
+    if (errNom) {
+      setAviso({
+        tipo: "error",
+        texto: `No se pudo guardar la nómina: ${errNom.message}`,
+      });
+      setGuardandoNomina(false);
+      return;
+    }
+
+    // Respaldo de contabilización en gastos si el trigger de BD aún no está creado
+    const nomId = String((nomGuardada as NominaOperario)?.id || "");
+    if (nomId) {
+      const descripcionGasto = `${conceptoFinal} — ${nombreOp} (${periodoNomina})`;
+      await supabase
+        .from("gastos")
+        .upsert(
+          {
+            fecha: fechaPagoNomina || hoyIso(),
+            importe: liquidoNum,
+            total: liquidoNum,
+            categoria: "Nóminas",
+            concepto: descripcionGasto,
+            descripcion: observacionesNomina.trim() || descripcionGasto,
+            origen_tipo: "nomina_operario",
+            origen_id: nomId,
+          },
+          { onConflict: "origen_tipo,origen_id" }
+        )
+        .select("id")
+        .maybeSingle();
+    }
+
+    await cargarDatos(false);
+    setGuardandoNomina(false);
+    setImporteLiquidoNomina("");
+    setImporteBrutoNomina("");
+    setObservacionesNomina("");
+    setAviso({
+      tipo: "exito",
+      texto: `Nómina (${periodoNomina}) guardada para ${nombreOp} y contabilizada en Gastos / Control Financiero.`,
+    });
+  }
+
+  async function borrarNomina(nom: NominaOperario) {
+    if (!supabase || !esGestion) return;
+    if (
+      !window.confirm(
+        `¿Eliminar la nómina del periodo ${nom.periodo} y su gasto asociado?`
+      )
+    ) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from("nominas_operarios")
+      .delete()
+      .eq("id", nom.id);
+
+    if (error) {
+      setAviso({
+        tipo: "error",
+        texto: `No se pudo borrar la nómina: ${error.message}`,
+      });
+      return;
+    }
+
+    await supabase
+      .from("gastos")
+      .delete()
+      .eq("origen_tipo", "nomina_operario")
+      .eq("origen_id", String(nom.id));
+
+    await cargarDatos(false);
+    setAviso({
+      tipo: "exito",
+      texto: `Nómina (${nom.periodo}) eliminada.`,
+    });
   }
 
   async function copiarTelefono(telefono: string) {
@@ -458,6 +730,25 @@ export default function OperariosPage() {
     });
   }, [operarios, busqueda, filtroEstado, filtroCategoria]);
 
+  const nominasDelOperarioModal = useMemo(() => {
+    if (!operarioNominasModal) return [];
+    return nominas.filter(
+      (n) => String(n.operario_id) === String(operarioNominasModal.id)
+    );
+  }, [nominas, operarioNominasModal]);
+
+  const propioOperario = useMemo(() => {
+    if (esGestion) return null;
+    return operarios[0] || null;
+  }, [esGestion, operarios]);
+
+  const misNominas = useMemo(() => {
+    if (!propioOperario) return [];
+    return nominas.filter(
+      (n) => String(n.operario_id) === String(propioOperario.id)
+    );
+  }, [nominas, propioOperario]);
+
   function descargarListadoCsv() {
     const hoy = new Date().toISOString().slice(0, 10);
     exportarCsvOperarios(`operarios-${hoy}.csv`, [
@@ -486,225 +777,20 @@ export default function OperariosPage() {
 
   return (
     <ModuloShell
-      titulo="Operarios y personal"
-      descripcion="Fichas de chóferes, maquinistas, categorías profesionales, contacto y estado."
-      soloOperarioPermitido={false}
+      titulo={esGestion ? "Operarios y personal" : "Mi ficha y nóminas"}
+      descripcion={
+        esGestion
+          ? "Fichas de chóferes, maquinistas, categorías profesionales, contacto y nóminas mensuales."
+          : "Consulta privada de tu ficha y tus nóminas mensuales."
+      }
+      soloOperarioPermitido={true}
     >
       <div
         className={`${plusJakarta.className} font-normal space-y-5 tabular-nums text-stone-800`}
       >
-        {/* KPIs rápidos interactivos estilo One UI */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setFiltroEstado("TODOS")}
-            className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              filtroEstado === "TODOS"
-                ? "bg-white border-indigo-300"
-                : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
-            }`}
-          >
-            <div>
-              <span className="text-[11px] text-stone-400 font-medium block">
-                Plantilla total
-              </span>
-              <strong className="text-lg font-semibold text-stone-900 mt-1 block">
-                {resumenEstados.total}
-              </strong>
-            </div>
-            <span className="p-2.5 rounded-2xl bg-[#FAF9F6] text-indigo-600">
-              <Users className="w-4 h-4" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFiltroEstado("ACTIVO")}
-            className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              filtroEstado === "ACTIVO"
-                ? "bg-emerald-50/70 border-emerald-300"
-                : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
-            }`}
-          >
-            <div>
-              <span className="text-[11px] text-emerald-700/80 font-medium block">
-                Activos
-              </span>
-              <strong className="text-lg font-semibold text-emerald-700 mt-1 block">
-                {resumenEstados.activos}
-              </strong>
-            </div>
-            <span className="p-2.5 rounded-2xl bg-emerald-50/90 text-emerald-600">
-              <UserCheck className="w-4 h-4" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFiltroEstado("VACACIONES")}
-            className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              filtroEstado === "VACACIONES"
-                ? "bg-sky-50/70 border-sky-300"
-                : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
-            }`}
-          >
-            <div>
-              <span className="text-[11px] text-sky-700/80 font-medium block">
-                Vacaciones
-              </span>
-              <strong className="text-lg font-semibold text-sky-700 mt-1 block">
-                {resumenEstados.vacaciones}
-              </strong>
-            </div>
-            <span className="p-2.5 rounded-2xl bg-sky-50/90 text-sky-600">
-              <Palmtree className="w-4 h-4" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFiltroEstado("BAJA")}
-            className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              filtroEstado === "BAJA"
-                ? "bg-rose-50/70 border-rose-300"
-                : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
-            }`}
-          >
-            <div>
-              <span className="text-[11px] text-rose-700/80 font-medium block">
-                De baja
-              </span>
-              <strong className="text-lg font-semibold text-rose-700 mt-1 block">
-                {resumenEstados.bajas}
-              </strong>
-            </div>
-            <span className="p-2.5 rounded-2xl bg-rose-50/90 text-rose-600">
-              <UserX className="w-4 h-4" />
-            </span>
-          </button>
-        </section>
-
-        {/* Barra de controles, búsqueda y filtros */}
-        <section className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-3.5">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs text-stone-600">
-              <span className="font-semibold text-stone-900">Directorio</span>
-              <span className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600 text-[11px]">
-                Mostrando {operariosFiltrados.length} de {operarios.length}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-              <div className="inline-flex rounded-full border border-stone-200/80 bg-[#FAF9F6] p-1">
-                <button
-                  type="button"
-                  onClick={() => setVista("lista")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    vista === "lista"
-                      ? "bg-white text-stone-900 border border-stone-200/70"
-                      : "text-stone-600 hover:text-stone-900"
-                  }`}
-                >
-                  <LayoutList className="w-3.5 h-3.5" />
-                  Lista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVista("tarjetas")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    vista === "tarjetas"
-                      ? "bg-white text-stone-900 border border-stone-200/70"
-                      : "text-stone-600 hover:text-stone-900"
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  Tarjetas
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={descargarListadoCsv}
-                className="inline-flex items-center justify-center gap-1.5 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-stone-500" />
-                CSV
-              </button>
-
-              <button
-                type="button"
-                onClick={abrirNuevoOperario}
-                className="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Nuevo operario
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar nombre, categoría, teléfono, DNI o notas..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full text-xs pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(["TODOS", ...ESTADOS_DISPONIBLES] as const).map((est) => {
-                const activo = filtroEstado === est;
-                return (
-                  <button
-                    key={est}
-                    type="button"
-                    onClick={() => setFiltroEstado(est)}
-                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-                      activo
-                        ? "bg-stone-900 border-stone-900 text-white"
-                        : "bg-[#FAF9F6] border-stone-200/80 text-stone-600 hover:bg-stone-100"
-                    }`}
-                  >
-                    {est === "TODOS" ? "Todos" : est}
-                  </button>
-                );
-              })}
-
-              {categoriasDisponibles.length > 0 && (
-                <select
-                  aria-label="Filtrar por categoría"
-                  value={filtroCategoria}
-                  onChange={(e) => setFiltroCategoria(e.target.value)}
-                  className="text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
-                >
-                  <option value="TODAS">Todas las categorías</option>
-                  {categoriasDisponibles.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {hayFiltrosActivos && (
-                <button
-                  type="button"
-                  onClick={limpiarFiltros}
-                  className="text-[11px] font-medium px-3 py-1.5 rounded-full text-stone-600 hover:text-stone-900 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
-                >
-                  Limpiar
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-
         {aviso && (
           <div
-            className={`flex items-center justify-between gap-2 px-5 py-3 rounded-full text-xs font-medium border ${
+            className={`flex items-center justify-between gap-2 px-5 py-3 rounded-2xl text-xs font-medium border ${
               aviso.tipo === "exito"
                 ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/80"
                 : "bg-rose-50/90 text-rose-800 border-rose-200/80"
@@ -729,223 +815,721 @@ export default function OperariosPage() {
         )}
 
         {cargando ? (
-          <div className="bg-white/95 border border-stone-200/75 rounded-[32px] p-10 text-center text-xs text-stone-400">
-            Cargando operarios desde Supabase...
+          <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-10 text-center text-xs text-stone-400">
+            Cargando información desde Supabase...
           </div>
         ) : errorCarga ? (
-          <div className="bg-rose-50/60 border border-rose-200/80 rounded-[32px] p-10 text-center text-xs text-rose-700">
-            No se pudieron cargar los operarios: {errorCarga}
+          <div className="bg-rose-50/60 border border-rose-200/80 rounded-[28px] p-10 text-center text-xs text-rose-700">
+            No se pudo cargar la información: {errorCarga}
           </div>
-        ) : operariosFiltrados.length === 0 ? (
-          <div className="bg-white/95 border border-stone-200/75 rounded-[32px] p-10 text-center space-y-1.5">
-            <p className="text-xs font-semibold text-stone-900">
-              No hay operarios que coincidan con los filtros
-            </p>
-            <p className="text-xs text-stone-400">
-              Ajusta la búsqueda, cambia los filtros o añade un operario nuevo.
-            </p>
-          </div>
-        ) : vista === "lista" ? (
-          <div className="bg-white/95 border border-stone-200/75 rounded-[32px] overflow-hidden">
-            <div className="divide-y divide-stone-100">
-              {operariosFiltrados.map((op) => {
-                const nombreVisible =
-                  obtenerNombreOperario(op) || `Operario #${op.id}`;
-                const categoriaVisible = obtenerCategoriaOperario(op) || null;
-                const estadoActual = (op.estado || "ACTIVO").toUpperCase();
-                const ocupado = cambiandoEstadoId === op.id;
-
-                return (
-                  <div
-                    key={op.id}
-                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs hover:bg-[#FAF9F6] transition-colors"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setFichaOperario(op)}
-                        className="font-semibold text-stone-900 hover:text-indigo-700 text-[13px] truncate text-left cursor-pointer"
-                      >
-                        {nombreVisible}
-                      </button>
-
-                      {categoriaVisible && (
-                        <span className="px-3 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 text-[11px] font-medium">
-                          {categoriaVisible}
-                        </span>
-                      )}
-
-                      {op.telefono && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-stone-500">
-                          <Phone className="w-3 h-3 text-indigo-600" />
-                          {op.telefono}
-                        </span>
-                      )}
-
-                      {op.notas && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/70 px-2.5 py-0.5 rounded-full truncate max-w-[220px]">
-                          <FileText className="w-3 h-3 shrink-0" />
-                          <span className="truncate">{op.notas}</span>
-                        </span>
-                      )}
+        ) : !esGestion ? (
+          /* VISTA EXCLUSIVA PARA OPERARIO (OPTIMIZADA PARA MÓVIL, SOLO SU FICHA Y SUS NÓMINAS) */
+          <div className="space-y-4">
+            {!propioOperario ? (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[28px] p-8 text-center text-xs text-stone-500">
+                No se ha encontrado una ficha vinculada a tu cuenta. Contacta con
+                administración.
+              </div>
+            ) : (
+              <>
+                <section className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-medium text-indigo-600 block">
+                        Mi perfil
+                      </span>
+                      <h2 className="text-base font-bold text-stone-900 mt-0.5">
+                        {obtenerNombreOperario(propioOperario)}
+                      </h2>
                     </div>
+                    <span
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium border ${estiloEstadoOperario(
+                        propioOperario.estado
+                      )}`}
+                    >
+                      {(propioOperario.estado || "ACTIVO").toUpperCase()}
+                    </span>
+                  </div>
 
-                    <div className="flex items-center justify-end gap-1.5 shrink-0">
-                      <select
-                        aria-label={`Estado de ${nombreVisible}`}
-                        value={estadoActual}
-                        disabled={ocupado}
-                        onChange={(e) =>
-                          cambiarEstadoRapido(op, e.target.value)
-                        }
-                        className={`px-3 py-1 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none ${estiloEstadoOperario(
-                          estadoActual
-                        )}`}
-                      >
-                        {ESTADOS_DISPONIBLES.map((est) => (
-                          <option key={est} value={est}>
-                            {est}
-                          </option>
-                        ))}
-                        {!ESTADOS_DISPONIBLES.includes(estadoActual) && (
-                          <option value={estadoActual}>{estadoActual}</option>
-                        )}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => setFichaOperario(op)}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
-                      >
-                        Ficha
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={ocupado}
-                        onClick={() => abrirEditarOperario(op)}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <Pencil className="w-3 h-3 text-indigo-600" />
-                        Editar
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={ocupado}
-                        onClick={() => eliminarOperario(op)}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Borrar
-                      </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/70 p-3">
+                      <span className="text-[11px] text-stone-400 block">
+                        Categoría
+                      </span>
+                      <strong className="text-stone-900 font-medium mt-0.5 block">
+                        {obtenerCategoriaOperario(propioOperario) ||
+                          "No especificada"}
+                      </strong>
+                    </div>
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/70 p-3">
+                      <span className="text-[11px] text-stone-400 block">
+                        Teléfono
+                      </span>
+                      <strong className="text-stone-900 font-medium mt-0.5 block">
+                        {propioOperario.telefono || "Sin teléfono"}
+                      </strong>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                </section>
+
+                <section className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-stone-900 inline-flex items-center gap-1.5">
+                      <Receipt className="w-4 h-4 text-indigo-600" />
+                      <span>Mis nóminas mensuales ({misNominas.length})</span>
+                    </h3>
+                  </div>
+
+                  {misNominas.length === 0 ? (
+                    <div className="rounded-2xl bg-[#FAF9F6] border border-stone-200/70 p-6 text-center text-stone-500">
+                      Aún no hay nóminas registradas en tu historial.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {misNominas.map((nom) => (
+                        <div
+                          key={nom.id}
+                          className="rounded-2xl bg-[#FAF9F6] border border-stone-200/75 p-4 flex flex-col gap-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900 text-sm">
+                              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Mes {nom.periodo}</span>
+                            </span>
+                            <span className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-3 py-0.5 rounded-full">
+                              {formatoEur(nom.importe_liquido)}
+                            </span>
+                          </div>
+                          <p className="text-stone-700 font-medium">
+                            {nom.concepto}
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            Fecha de pago: {nom.fecha_pago}
+                            {nom.importe_bruto
+                              ? ` · Bruto: ${formatoEur(nom.importe_bruto)}`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {operariosFiltrados.map((op) => {
-              const nombreVisible =
-                obtenerNombreOperario(op) || `Operario #${op.id}`;
-              const categoriaVisible = obtenerCategoriaOperario(op) || null;
-              const estadoActual = (op.estado || "ACTIVO").toUpperCase();
-              const ocupado = cambiandoEstadoId === op.id;
-
-              return (
-                <div
-                  key={op.id}
-                  className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setFichaOperario(op)}
-                        className="font-semibold text-stone-900 hover:text-indigo-700 text-xs sm:text-[13px] leading-snug text-left cursor-pointer"
-                      >
-                        {nombreVisible}
-                      </button>
-                      <select
-                        aria-label={`Estado de ${nombreVisible}`}
-                        value={estadoActual}
-                        disabled={ocupado}
-                        onChange={(e) =>
-                          cambiarEstadoRapido(op, e.target.value)
-                        }
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none shrink-0 ${estiloEstadoOperario(
-                          estadoActual
-                        )}`}
-                      >
-                        {ESTADOS_DISPONIBLES.map((est) => (
-                          <option key={est} value={est}>
-                            {est}
-                          </option>
-                        ))}
-                        {!ESTADOS_DISPONIBLES.includes(estadoActual) && (
-                          <option value={estadoActual}>{estadoActual}</option>
-                        )}
-                      </select>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-600">
-                      {categoriaVisible && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 font-medium">
-                          {categoriaVisible}
-                        </span>
-                      )}
-                      {op.telefono && (
-                        <span className="inline-flex items-center gap-1 text-stone-500">
-                          <Phone className="w-3 h-3 text-indigo-600" />
-                          {op.telefono}
-                        </span>
-                      )}
-                    </div>
-
-                    {op.notas && (
-                      <p className="text-[11px] text-stone-500 bg-[#FAF9F6] border border-stone-200/60 rounded-2xl px-3 py-2 line-clamp-2">
-                        {op.notas}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setFichaOperario(op)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
-                    >
-                      Ficha
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={() => abrirEditarOperario(op)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      <Pencil className="w-3 h-3 text-indigo-600" />
-                      Editar
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={() => eliminarOperario(op)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Borrar
-                    </button>
-                  </div>
+          /* VISTA DE GESTIÓN (ADMINISTRACIÓN / OFICINA) */
+          <>
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setFiltroEstado("TODOS")}
+                className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  filtroEstado === "TODOS"
+                    ? "bg-white border-indigo-300"
+                    : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
+                }`}
+              >
+                <div>
+                  <span className="text-[11px] text-stone-400 font-medium block">
+                    Plantilla total
+                  </span>
+                  <strong className="text-lg font-semibold text-stone-900 mt-1 block">
+                    {resumenEstados.total}
+                  </strong>
                 </div>
-              );
-            })}
-          </div>
+                <span className="p-2.5 rounded-2xl bg-[#FAF9F6] text-indigo-600">
+                  <Users className="w-4 h-4" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFiltroEstado("ACTIVO")}
+                className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  filtroEstado === "ACTIVO"
+                    ? "bg-emerald-50/70 border-emerald-300"
+                    : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
+                }`}
+              >
+                <div>
+                  <span className="text-[11px] text-emerald-700/80 font-medium block">
+                    Activos
+                  </span>
+                  <strong className="text-lg font-semibold text-emerald-700 mt-1 block">
+                    {resumenEstados.activos}
+                  </strong>
+                </div>
+                <span className="p-2.5 rounded-2xl bg-emerald-50/90 text-emerald-600">
+                  <UserCheck className="w-4 h-4" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFiltroEstado("VACACIONES")}
+                className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  filtroEstado === "VACACIONES"
+                    ? "bg-sky-50/70 border-sky-300"
+                    : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
+                }`}
+              >
+                <div>
+                  <span className="text-[11px] text-sky-700/80 font-medium block">
+                    Vacaciones
+                  </span>
+                  <strong className="text-lg font-semibold text-sky-700 mt-1 block">
+                    {resumenEstados.vacaciones}
+                  </strong>
+                </div>
+                <span className="p-2.5 rounded-2xl bg-sky-50/90 text-sky-600">
+                  <Palmtree className="w-4 h-4" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFiltroEstado("BAJA")}
+                className={`text-left rounded-[26px] border px-5 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  filtroEstado === "BAJA"
+                    ? "bg-rose-50/70 border-rose-300"
+                    : "bg-white/95 border-stone-200/75 hover:bg-[#FAF9F6]"
+                }`}
+              >
+                <div>
+                  <span className="text-[11px] text-rose-700/80 font-medium block">
+                    De baja
+                  </span>
+                  <strong className="text-lg font-semibold text-rose-700 mt-1 block">
+                    {resumenEstados.bajas}
+                  </strong>
+                </div>
+                <span className="p-2.5 rounded-2xl bg-rose-50/90 text-rose-600">
+                  <UserX className="w-4 h-4" />
+                </span>
+              </button>
+            </section>
+
+            <section className="bg-white/95 border border-stone-200/75 rounded-[28px] p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-stone-600">
+                  <span className="font-semibold text-stone-900">
+                    Directorio
+                  </span>
+                  <span className="px-3 py-1 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-600 text-[11px]">
+                    Mostrando {operariosFiltrados.length} de {operarios.length}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+                  <div className="inline-flex rounded-full border border-stone-200/80 bg-[#FAF9F6] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setVista("lista")}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        vista === "lista"
+                          ? "bg-white text-stone-900 border border-stone-200/70"
+                          : "text-stone-600 hover:text-stone-900"
+                      }`}
+                    >
+                      <LayoutList className="w-3.5 h-3.5" />
+                      Lista
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVista("tarjetas")}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        vista === "tarjetas"
+                          ? "bg-white text-stone-900 border border-stone-200/70"
+                          : "text-stone-600 hover:text-stone-900"
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      Tarjetas
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={descargarListadoCsv}
+                    className="inline-flex items-center justify-center gap-1.5 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-stone-500" />
+                    CSV
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={abrirNuevoOperario}
+                    className="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Nuevo operario
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Buscar nombre, categoría, teléfono, DNI o notas..."
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    className="w-full text-xs pl-9 pr-4 py-2 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["TODOS", ...ESTADOS_DISPONIBLES] as const).map((est) => {
+                    const activo = filtroEstado === est;
+                    return (
+                      <button
+                        key={est}
+                        type="button"
+                        onClick={() => setFiltroEstado(est)}
+                        className={`px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                          activo
+                            ? "bg-stone-900 border-stone-900 text-white"
+                            : "bg-[#FAF9F6] border-stone-200/80 text-stone-600 hover:bg-stone-100"
+                        }`}
+                      >
+                        {est === "TODOS" ? "Todos" : est}
+                      </button>
+                    );
+                  })}
+
+                  {categoriasDisponibles.length > 0 && (
+                    <select
+                      aria-label="Filtrar por categoría"
+                      value={filtroCategoria}
+                      onChange={(e) => setFiltroCategoria(e.target.value)}
+                      className="text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                    >
+                      <option value="TODAS">Todas las categorías</option>
+                      {categoriasDisponibles.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {hayFiltrosActivos && (
+                    <button
+                      type="button"
+                      onClick={limpiarFiltros}
+                      className="text-[11px] font-medium px-3 py-1.5 rounded-full text-stone-600 hover:text-stone-900 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {operariosFiltrados.length === 0 ? (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[32px] p-10 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-stone-900">
+                  No hay operarios que coincidan con los filtros
+                </p>
+                <p className="text-xs text-stone-400">
+                  Ajusta la búsqueda, cambia los filtros o añade un operario
+                  nuevo.
+                </p>
+              </div>
+            ) : vista === "lista" ? (
+              <div className="bg-white/95 border border-stone-200/75 rounded-[32px] overflow-hidden">
+                <div className="divide-y divide-stone-100">
+                  {operariosFiltrados.map((op) => {
+                    const nombreVisible =
+                      obtenerNombreOperario(op) || `Operario #${op.id}`;
+                    const categoriaVisible =
+                      obtenerCategoriaOperario(op) || null;
+                    const estadoActual = (op.estado || "ACTIVO").toUpperCase();
+                    const ocupado = cambiandoEstadoId === op.id;
+                    const cantidadNominas = nominas.filter(
+                      (n) => String(n.operario_id) === String(op.id)
+                    ).length;
+
+                    return (
+                      <div
+                        key={op.id}
+                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs hover:bg-[#FAF9F6] transition-colors"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setFichaOperario(op)}
+                            className="font-semibold text-stone-900 hover:text-indigo-700 text-[13px] truncate text-left cursor-pointer"
+                          >
+                            {nombreVisible}
+                          </button>
+
+                          {categoriaVisible && (
+                            <span className="px-3 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 text-[11px] font-medium">
+                              {categoriaVisible}
+                            </span>
+                          )}
+
+                          {op.telefono && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-stone-500">
+                              <Phone className="w-3 h-3 text-indigo-600" />
+                              {op.telefono}
+                            </span>
+                          )}
+
+                          {op.notas && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/70 px-2.5 py-0.5 rounded-full truncate max-w-[220px]">
+                              <FileText className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{op.notas}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5 shrink-0 flex-wrap">
+                          <select
+                            aria-label={`Estado de ${nombreVisible}`}
+                            value={estadoActual}
+                            disabled={ocupado}
+                            onChange={(e) =>
+                              cambiarEstadoRapido(op, e.target.value)
+                            }
+                            className={`px-3 py-1 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none ${estiloEstadoOperario(
+                              estadoActual
+                            )}`}
+                          >
+                            {ESTADOS_DISPONIBLES.map((est) => (
+                              <option key={est} value={est}>
+                                {est}
+                              </option>
+                            ))}
+                            {!ESTADOS_DISPONIBLES.includes(estadoActual) && (
+                              <option value={estadoActual}>{estadoActual}</option>
+                            )}
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => abrirModalNominas(op)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200/80 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium transition-colors cursor-pointer"
+                          >
+                            <Euro className="w-3 h-3" />
+                            Nóminas ({cantidadNominas})
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setFichaOperario(op)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
+                          >
+                            Ficha
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={ocupado}
+                            onClick={() => abrirEditarOperario(op)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <Pencil className="w-3 h-3 text-indigo-600" />
+                            Editar
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={ocupado}
+                            onClick={() => eliminarOperario(op)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Borrar
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {operariosFiltrados.map((op) => {
+                  const nombreVisible =
+                    obtenerNombreOperario(op) || `Operario #${op.id}`;
+                  const categoriaVisible =
+                    obtenerCategoriaOperario(op) || null;
+                  const estadoActual = (op.estado || "ACTIVO").toUpperCase();
+                  const ocupado = cambiandoEstadoId === op.id;
+                  const cantidadNominas = nominas.filter(
+                    (n) => String(n.operario_id) === String(op.id)
+                  ).length;
+
+                  return (
+                    <div
+                      key={op.id}
+                      className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFichaOperario(op)}
+                            className="font-semibold text-stone-900 hover:text-indigo-700 text-xs sm:text-[13px] leading-snug text-left cursor-pointer"
+                          >
+                            {nombreVisible}
+                          </button>
+                          <select
+                            aria-label={`Estado de ${nombreVisible}`}
+                            value={estadoActual}
+                            disabled={ocupado}
+                            onChange={(e) =>
+                              cambiarEstadoRapido(op, e.target.value)
+                            }
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer focus:outline-none shrink-0 ${estiloEstadoOperario(
+                              estadoActual
+                            )}`}
+                          >
+                            {ESTADOS_DISPONIBLES.map((est) => (
+                              <option key={est} value={est}>
+                                {est}
+                              </option>
+                            ))}
+                            {!ESTADOS_DISPONIBLES.includes(estadoActual) && (
+                              <option value={estadoActual}>{estadoActual}</option>
+                            )}
+                          </select>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-600">
+                          {categoriaVisible && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-700 font-medium">
+                              {categoriaVisible}
+                            </span>
+                          )}
+                          {op.telefono && (
+                            <span className="inline-flex items-center gap-1 text-stone-500">
+                              <Phone className="w-3 h-3 text-indigo-600" />
+                              {op.telefono}
+                            </span>
+                          )}
+                        </div>
+
+                        {op.notas && (
+                          <p className="text-[11px] text-stone-500 bg-[#FAF9F6] border border-stone-200/60 rounded-2xl px-3 py-2 line-clamp-2">
+                            {op.notas}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-stone-100 flex items-center justify-end gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => abrirModalNominas(op)}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-indigo-200/80 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-800 text-[11px] font-medium transition-colors cursor-pointer"
+                        >
+                          <Euro className="w-3 h-3" />
+                          Nóminas ({cantidadNominas})
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setFichaOperario(op)}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
+                        >
+                          Ficha
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() => abrirEditarOperario(op)}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-stone-200/80 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Pencil className="w-3 h-3 text-indigo-600" />
+                          Editar
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() => eliminarOperario(op)}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Borrar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
+
+      {/* Modal de nóminas mensuales y contabilización a gastos */}
+      {operarioNominasModal && esGestion && (
+        <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[32px] w-full max-w-xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
+              <div>
+                <span className="text-[11px] text-indigo-600 font-medium block">
+                  Nóminas mensuales · Contabiliza en Gastos / Control Financiero
+                </span>
+                <h3 className="text-base font-semibold text-stone-900">
+                  {obtenerNombreOperario(operarioNominasModal)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOperarioNominasModal(null)}
+                className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={guardarNominaYContabilizar}
+              className="bg-white rounded-[24px] border border-stone-200/75 p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Mes (YYYY-MM)
+                  </label>
+                  <input
+                    type="month"
+                    required
+                    value={periodoNomina}
+                    onChange={(e) => setPeriodoNomina(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Líquido (€)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={importeLiquidoNomina}
+                    onChange={(e) => setImporteLiquidoNomina(e.target.value)}
+                    placeholder="1650.00"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Fecha pago
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={fechaPagoNomina}
+                    onChange={(e) => setFechaPagoNomina(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Concepto
+                  </label>
+                  <input
+                    type="text"
+                    value={conceptoNomina}
+                    onChange={(e) => setConceptoNomina(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    Bruto (€ opcional)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={importeBrutoNomina}
+                    onChange={(e) => setImporteBrutoNomina(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-stone-700 mb-1">
+                  Notas (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={observacionesNomina}
+                  onChange={(e) => setObservacionesNomina(e.target.value)}
+                  placeholder="Pagas, dietas, observaciones..."
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] text-stone-900"
+                />
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={guardandoNomina}
+                  className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer disabled:opacity-60"
+                >
+                  {guardandoNomina
+                    ? "Guardando y contabilizando..."
+                    : "Guardar nómina y contabilizar"}
+                </button>
+              </div>
+            </form>
+
+            <div className="bg-white rounded-[24px] border border-stone-200/75 p-4 space-y-2.5">
+              <h4 className="font-semibold text-stone-900">
+                Historial guardado ({nominasDelOperarioModal.length})
+              </h4>
+              {nominasDelOperarioModal.length === 0 ? (
+                <p className="text-stone-500">
+                  Sin nóminas guardadas todavía para este operario.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {nominasDelOperarioModal.map((nom) => (
+                    <div
+                      key={nom.id}
+                      className="rounded-2xl bg-[#FAF9F6] border border-stone-200/70 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="font-semibold text-stone-900">
+                          {nom.periodo} · {formatoEur(nom.importe_liquido)}
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          {nom.concepto} · Pago: {nom.fecha_pago}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void borrarNomina(nom)}
+                        className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/80 cursor-pointer"
+                        title="Eliminar nómina"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de ficha rápida */}
       {fichaOperario && (
@@ -998,7 +1582,9 @@ export default function OperariosPage() {
                     </strong>
                     <button
                       type="button"
-                      onClick={() => void copiarTelefono(fichaOperario.telefono!)}
+                      onClick={() =>
+                        void copiarTelefono(fichaOperario.telefono!)
+                      }
                       className="p-1.5 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-stone-600 cursor-pointer"
                       title="Copiar teléfono"
                     >
@@ -1029,22 +1615,32 @@ export default function OperariosPage() {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => abrirEditarOperario(fichaOperario)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Editar ficha
-              </button>
-            </div>
+            {esGestion && (
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => abrirModalNominas(fichaOperario)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 font-medium cursor-pointer"
+                >
+                  <Euro className="w-3.5 h-3.5" />
+                  Nóminas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirEditarOperario(fichaOperario)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Editar ficha
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Modal de alta / edición */}
-      {modalAbierto && (
+      {modalAbierto && esGestion && (
         <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] w-full max-w-md p-6 sm:p-7 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
