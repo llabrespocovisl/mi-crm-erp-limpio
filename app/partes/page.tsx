@@ -52,6 +52,7 @@ interface ParteHoras {
 }
 
 const STORAGE_PARTES_KEY = "partes_horas_locales_v1";
+const STORAGE_AVISOS_ERROR_KEY = "avisos_error_partes_v1";
 
 const SQL_TABLA_PARTES = `create table if not exists public.partes (
   id uuid primary key default gen_random_uuid(),
@@ -165,6 +166,18 @@ function guardarPartesLocales(lista: ParteHoras[]) {
   }
 }
 
+function guardarAvisoErrorLocal(payload: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_AVISOS_ERROR_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
+    const next = [payload, ...(Array.isArray(prev) ? prev : [])].slice(0, 60);
+    window.localStorage.setItem(STORAGE_AVISOS_ERROR_KEY, JSON.stringify(next));
+  } catch {
+    // Ignorar
+  }
+}
+
 function exportarCsv(nombreArchivo: string, filas: string[][]) {
   const csv = filas
     .map((r) =>
@@ -215,7 +228,7 @@ export default function PartesPage() {
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [formEmpleado, setFormEmpleado] = useState(EMPLEADOS_SUGERIDOS[0]);
-  const [formFecha, setFormFecha] = useState("2026-12-23");
+  const [formFecha, setFormFecha] = useState("");
   const [formObra, setFormObra] = useState("");
   const [formTarea, setFormTarea] = useState("");
   const [formHoras, setFormHoras] = useState("8");
@@ -224,6 +237,9 @@ export default function PartesPage() {
   const [formNotas, setFormNotas] = useState("");
   const [formFotoUrl, setFormFotoUrl] = useState<string | null>(null);
   const [formFotoNombre, setFormFotoNombre] = useState<string>("");
+
+  const [itemAvisoError, setItemAvisoError] = useState<ParteHoras | null>(null);
+  const [motivoError, setMotivoError] = useState("");
 
   const [visorFoto, setVisorFoto] = useState<{
     titulo: string;
@@ -234,6 +250,12 @@ export default function PartesPage() {
   const inputFotoRef = useRef<HTMLInputElement | null>(null);
   const puedeGestionar = rolActual === "admin" || rolActual === "jefe";
   const esOperario = rolActual === "operario";
+
+  useEffect(() => {
+    const hoy = new Date().toISOString().slice(0, 10);
+    setFormFecha((prev) => prev || hoy);
+    setMesFiltro((prev) => prev || hoy.slice(0, 7));
+  }, []);
 
   useEffect(() => {
     if (esOperario && usuarioEmail) setFormEmpleado(usuarioEmail);
@@ -455,12 +477,13 @@ export default function PartesPage() {
 
     const horasNum = aNumero(formHoras);
     const extraNum = aNumero(formHorasExtra);
+    const fechaFinal = formFecha || new Date().toISOString().slice(0, 10);
 
     const registroCompleto: ParteHoras = {
       id: `parte-${Date.now()}`,
       operario: formEmpleado.trim(),
       empleado: formEmpleado.trim(),
-      fecha: formFecha,
+      fecha: fechaFinal,
       obra: formObra.trim() || null,
       tarea: formTarea.trim() || null,
       descripcion: formTarea.trim() || null,
@@ -574,6 +597,47 @@ export default function PartesPage() {
     } finally {
       setGuardando(false);
     }
+  }
+
+  async function handleEnviarAvisoError(e: React.FormEvent) {
+    e.preventDefault();
+    if (!itemAvisoError || guardando) return;
+    setGuardando(true);
+    setAviso(null);
+
+    const nombreOp =
+      itemAvisoError.operario || itemAvisoError.empleado || "Operario";
+    const fechaTxt = formatearFechaParte(itemAvisoError) || "Sin fecha";
+    const resumen = `Parte de ${nombreOp} (${fechaTxt} · ${
+      itemAvisoError.obra || "Sin obra"
+    } · ${formatearHorasCorta(aNumero(itemAvisoError.horas))})`;
+    const motivoLimpio =
+      motivoError.trim() ||
+      "Parte anotado por error; solicito revisión o borrado.";
+
+    const payloadAviso: Record<string, unknown> = {
+      id: `err-par-${Date.now()}`,
+      solicitado_por: usuarioEmail || nombreOp || "Operario",
+      tabla_origen: "partes",
+      registro_id: String(itemAvisoError.id),
+      resumen,
+      motivo: motivoLimpio,
+      estado: "Pendiente",
+      creado_en: new Date().toISOString(),
+    };
+
+    guardarAvisoErrorLocal(payloadAviso);
+    if (supabase) {
+      await supabase.from("solicitudes_borrado").insert(payloadAviso);
+    }
+
+    setItemAvisoError(null);
+    setMotivoError("");
+    setAviso({
+      tipo: "ok",
+      texto: `Aviso de error enviado para: ${resumen}.`,
+    });
+    setGuardando(false);
   }
 
   async function copiarSqlTabla() {
@@ -911,7 +975,7 @@ export default function PartesPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/80 font-semibold">
                           <Clock className="w-3.5 h-3.5" />
                           {formatearHorasCorta(horasBaseNum)}
@@ -922,6 +986,19 @@ export default function PartesPage() {
                             +{formatearHorasCorta(horasExtraNum)} extra
                           </span>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setItemAvisoError(parte);
+                            setMotivoError("");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 text-[11px] font-medium cursor-pointer"
+                          title="Avisar error o solicitar revisión/borrado"
+                        >
+                          <AlertTriangle className="w-3 h-3 text-amber-800" />
+                          <span>Avisar error</span>
+                        </button>
 
                         {puedeGestionar && (
                           <button
@@ -1281,6 +1358,78 @@ export default function PartesPage() {
                     className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-full cursor-pointer"
                   >
                     {guardando ? "Guardando..." : "Guardar parte"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {itemAvisoError && (
+          <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+            <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] max-w-md w-full p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
+                <div>
+                  <h3 className="text-base font-semibold text-stone-900">
+                    Avisar de error en parte
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Se enviará el aviso de revisión o borrado.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setItemAvisoError(null)}
+                  className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  void handleEnviarAvisoError(e);
+                }}
+                className="space-y-3.5 text-xs"
+              >
+                <div className="p-3 rounded-2xl bg-white border border-stone-200/75 text-stone-700">
+                  <strong className="font-semibold text-stone-900">
+                    {itemAvisoError.operario ||
+                      itemAvisoError.empleado ||
+                      "Operario"}{" "}
+                    · {formatearFechaParte(itemAvisoError) || "Sin fecha"} (
+                    {formatearHorasCorta(aNumero(itemAvisoError.horas))})
+                  </strong>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-medium text-stone-700">
+                    Motivo del error
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={motivoError}
+                    onChange={(e) => setMotivoError(e.target.value)}
+                    placeholder="Ej. Horas equivocadas, obra incorrecta o parte duplicado..."
+                    className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setItemAvisoError(null)}
+                    className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guardando}
+                    className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-full cursor-pointer"
+                  >
+                    {guardando ? "Enviando..." : "Enviar aviso"}
                   </button>
                 </div>
               </form>
