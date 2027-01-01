@@ -8,8 +8,6 @@ import {
   Building2,
   Users,
   Truck,
-  LayoutGrid,
-  Table as TableIcon,
   RefreshCw,
   Download,
   FileText,
@@ -17,25 +15,23 @@ import {
   AlertTriangle,
   X,
   Calendar,
-  SlidersHorizontal,
   TrendingUp,
   TrendingDown,
   ShieldAlert,
   Sparkles,
-  Scale,
+  Plus,
+  RotateCcw,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
 type RolInterno = "admin" | "jefe" | "operario";
 type NivelAnalisis = "OBRAS" | "OPERARIOS" | "VEHICULOS";
-type VistaModulo = "TARJETAS" | "TABLA";
-type PestanaTarjeta = "RESUMEN" | "ESQUEMA" | "SIMULAR" | "DESGLOSE";
-type FiltroRentabilidad = "TODOS" | "GANANCIA" | "PERDIDA" | "SIN_FACTURAR";
+type ModoGraficoDerecho = "PRODUCCION" | "COSTES";
 
 interface FilaViabilidadBd {
   id: string;
@@ -134,6 +130,7 @@ interface FilaAnalisis {
   beneficio: number;
   margenReal: number;
   facturacionSimulada: number;
+  beneficioSimulado: number;
   margenSimulado: number;
   sinFacturar: boolean;
   enPerdida: boolean;
@@ -146,8 +143,7 @@ interface ToastItem {
   mensaje: string;
 }
 
-const INPUT_ESTILO =
-  "w-full text-xs px-3.5 py-2.5 rounded-2xl bg-slate-50/90 hover:bg-white focus:bg-white text-slate-800 placeholder:text-slate-400 border border-slate-200/80 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all";
+const ALL_KEY = "__TODAS__";
 
 function normalizarRol(valorRol: string | null | undefined): RolInterno {
   const limpio = (valorRol || "").trim().toLowerCase();
@@ -244,31 +240,90 @@ function formatearPorcentaje(valor: number | null | undefined): string {
   })}%`;
 }
 
+function escaparPdf(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
+
+function construirBlobPdfEsquematico(
+  titulo: string,
+  subtitulo: string,
+  lineas: string[]
+): Blob {
+  const cmds: string[] = [
+    "BT",
+    "/F1 16 Tf",
+    "42 795 Td",
+    `(${escaparPdf(titulo)}) Tj`,
+    "/F1 10 Tf",
+    "0 -18 Td",
+    `(${escaparPdf(subtitulo)}) Tj`,
+    "0 -24 Td",
+    "/F1 10 Tf",
+  ];
+
+  for (const linea of lineas) {
+    cmds.push(`(${escaparPdf(linea)}) Tj`);
+    cmds.push("0 -15 Td");
+  }
+  cmds.push("ET");
+
+  const streamContent = cmds.join("\n");
+  const objects = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
+    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+    `5 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj`,
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj + "\n";
+  }
+
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += "0000000000 65535 f \n";
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
 export default function ViabilidadPage() {
   const [rolUsuario, setRolUsuario] = useState<RolInterno>("admin");
   const [cargando, setCargando] = useState(true);
-  const [guardandoSimId, setGuardandoSimId] = useState<string | null>(null);
+  const [guardandoSim, setGuardandoSim] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [nivel, setNivel] = useState<NivelAnalisis>("OBRAS");
-  const [vista, setVista] = useState<VistaModulo>("TARJETAS");
-  const [filtroRentabilidad, setFiltroRentabilidad] =
-    useState<FiltroRentabilidad>("TODOS");
+  const [seleccionadaClave, setSeleccionadaClave] = useState<string>(ALL_KEY);
+  const [modoGrafico, setModoGrafico] =
+    useState<ModoGraficoDerecho>("PRODUCCION");
   const [busqueda, setBusqueda] = useState("");
 
   const [usarRangoFecha, setUsarRangoFecha] = useState(false);
   const [fechaDesde, setFechaDesde] = useState("2026-11-01");
   const [fechaHasta, setFechaHasta] = useState("2026-11-30");
 
-  const [pestanaPorClave, setPestanaPorClave] = useState<
-    Record<string, PestanaTarjeta>
-  >({});
-  const [simulacionDraft, setSimulacionDraft] = useState<Record<string, string>>(
+  const [umbralViable, setUmbralViable] = useState(15);
+  const [umbralAjustado, setUmbralAjustado] = useState(0);
+  const [simulacionDraft, setSimulacionDraft] = useState<Record<string, number>>(
     {}
   );
-  const [margenObjetivo, setMargenObjetivo] = useState("20");
-  const [descuentoPrueba, setDescuentoPrueba] = useState("10");
+  const [ajustePctSlider, setAjustePctSlider] = useState(0);
 
   const [viabilidadBd, setViabilidadBd] = useState<FilaViabilidadBd[]>([]);
   const [obras, setObras] = useState<ObraFila[]>([]);
@@ -287,7 +342,7 @@ export default function ViabilidadPage() {
       setToasts((prev) => [...prev.slice(-3), { id, variante, titulo, mensaje }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 5500);
+      }, 5000);
     },
     []
   );
@@ -349,7 +404,7 @@ export default function ViabilidadPage() {
         setOperarios((opData ?? []) as OperarioFila[]);
         setVehiculos((vehData ?? []) as VehiculoFila[]);
 
-        const inicialSim: Record<string, string> = {};
+        const inicialSim: Record<string, number> = {};
         listaViab.forEach((row) => {
           const cod = normalizarCodigoObra(row.cod_obra);
           if (
@@ -357,7 +412,7 @@ export default function ViabilidadPage() {
             row.facturacion_simulada !== undefined &&
             row.facturacion_simulada !== null
           ) {
-            inicialSim[cod] = String(row.facturacion_simulada);
+            inicialSim[cod] = Number(row.facturacion_simulada) || 0;
           }
         });
         setSimulacionDraft((prev) => ({ ...inicialSim, ...prev }));
@@ -595,61 +650,61 @@ export default function ViabilidadPage() {
       }
     }
 
-    const todasLasObras = Array.from(obrasMeta.keys());
+    const filasObras: FilaAnalisis[] = Array.from(obrasMeta.keys()).map(
+      (cod) => {
+        const meta = obrasMeta.get(cod)!;
+        const horas = horasPorObra.get(cod) || 0;
+        const prodPartes = produccionPorObra.get(cod) || 0;
+        const facEmitida = facturacionPorObra.get(cod) || 0;
+        const facBase = facEmitida > 0 ? facEmitida : prodPartes;
+        const costeHoras = costeHorasPorObra.get(cod) || 0;
 
-    const filasObras: FilaAnalisis[] = todasLasObras.map((cod) => {
-      const meta = obrasMeta.get(cod)!;
-      const horas = horasPorObra.get(cod) || 0;
-      const prodPartes = produccionPorObra.get(cod) || 0;
-      const facEmitida = facturacionPorObra.get(cod) || 0;
-      const facBase = facEmitida > 0 ? facEmitida : prodPartes;
-      const costeHoras = costeHorasPorObra.get(cod) || 0;
+        const propHoras = totalHorasGlobal > 0 ? horas / totalHorasGlobal : 0;
+        const gasA =
+          (gasoilADirectoObra.get(cod) || 0) + gasoilASinObra * propHoras;
+        const gasB =
+          (gasoilBDirectoObra.get(cod) || 0) + gasoilBSinObra * propHoras;
+        const gasTotal = gasA + gasB;
 
-      const propHoras = totalHorasGlobal > 0 ? horas / totalHorasGlobal : 0;
+        const costeTotal = costeHoras + gasTotal;
+        const beneficio = facBase - costeTotal;
+        const margenReal = facBase > 0 ? (beneficio / facBase) * 100 : 0;
 
-      const gasA =
-        (gasoilADirectoObra.get(cod) || 0) + gasoilASinObra * propHoras;
-      const gasB =
-        (gasoilBDirectoObra.get(cod) || 0) + gasoilBSinObra * propHoras;
-      const gasTotal = gasA + gasB;
+        const simGuardada = mapaBdSim.get(cod);
+        const simDraft = simulacionDraft[cod];
+        const facSim =
+          simDraft !== undefined
+            ? Math.max(0, Number(simDraft) || 0)
+            : simGuardada !== undefined && simGuardada > 0
+            ? simGuardada
+            : facBase;
 
-      const costeTotal = costeHoras + gasTotal;
-      const beneficio = facBase - costeTotal;
-      const margenReal = facBase > 0 ? (beneficio / facBase) * 100 : 0;
+        const benSim = facSim - costeTotal;
+        const margenSim = facSim > 0 ? (benSim / facSim) * 100 : 0;
 
-      const simGuardada = mapaBdSim.get(cod);
-      const simDraft = simulacionDraft[cod];
-      const facSim =
-        simDraft !== undefined && simDraft !== ""
-          ? Math.max(0, Number(simDraft) || 0)
-          : simGuardada !== undefined && simGuardada > 0
-          ? simGuardada
-          : facBase;
-
-      const benSim = facSim - costeTotal;
-      const margenSim = facSim > 0 ? (benSim / facSim) * 100 : 0;
-
-      return {
-        clave: cod,
-        titulo: `${cod} · ${meta.nombre}`,
-        subtitulo: `Cliente: ${meta.cliente}`,
-        horas,
-        produccionPartes: prodPartes,
-        facturacionEmitida: facEmitida,
-        facturacionBase: facBase,
-        costeHoras,
-        gasoilA: gasA,
-        gasoilB: gasB,
-        gasoilTotal: gasTotal,
-        costeTotal,
-        beneficio,
-        margenReal,
-        facturacionSimulada: facSim,
-        margenSimulado: margenSim,
-        sinFacturar: facEmitida <= 0 && prodPartes <= 0,
-        enPerdida: beneficio < 0,
-      };
-    });
+        return {
+          clave: cod,
+          titulo: `${cod} · ${meta.nombre}`,
+          subtitulo: `Cliente: ${meta.cliente}`,
+          horas,
+          produccionPartes: prodPartes,
+          facturacionEmitida: facEmitida,
+          facturacionBase: facBase,
+          costeHoras,
+          gasoilA: gasA,
+          gasoilB: gasB,
+          gasoilTotal: gasTotal,
+          costeTotal,
+          beneficio,
+          margenReal,
+          facturacionSimulada: facSim,
+          beneficioSimulado: benSim,
+          margenSimulado: margenSim,
+          sinFacturar: facEmitida <= 0 && prodPartes <= 0,
+          enPerdida: beneficio < 0,
+        };
+      }
+    );
 
     const mapaOperarios = new Map<
       string,
@@ -693,6 +748,9 @@ export default function ViabilidadPage() {
     ).map(([key, item]) => {
       const beneficio = item.prod - item.costeHoras;
       const margen = item.prod > 0 ? (beneficio / item.prod) * 100 : 0;
+      const simVal = simulacionDraft[`OP-${key}`] ?? item.prod;
+      const benSim = simVal - item.costeHoras;
+      const marSim = simVal > 0 ? (benSim / simVal) * 100 : 0;
       return {
         clave: `OP-${key}`,
         titulo: key,
@@ -711,8 +769,9 @@ export default function ViabilidadPage() {
         costeTotal: item.costeHoras,
         beneficio,
         margenReal: margen,
-        facturacionSimulada: item.prod,
-        margenSimulado: margen,
+        facturacionSimulada: simVal,
+        beneficioSimulado: benSim,
+        margenSimulado: marSim,
         sinFacturar: item.prod <= 0,
         enPerdida: beneficio < 0,
       };
@@ -766,6 +825,9 @@ export default function ViabilidadPage() {
         const costeTot = infoVeh.costeHoras + gTot;
         const beneficio = infoVeh.prod - costeTot;
         const margen = infoVeh.prod > 0 ? (beneficio / infoVeh.prod) * 100 : 0;
+        const simVal = simulacionDraft[`VEH-${mat}`] ?? infoVeh.prod;
+        const benSim = simVal - costeTot;
+        const marSim = simVal > 0 ? (benSim / simVal) * 100 : 0;
 
         return {
           clave: `VEH-${mat}`,
@@ -782,8 +844,9 @@ export default function ViabilidadPage() {
           costeTotal: costeTot,
           beneficio,
           margenReal: margen,
-          facturacionSimulada: infoVeh.prod,
-          margenSimulado: margen,
+          facturacionSimulada: simVal,
+          beneficioSimulado: benSim,
+          margenSimulado: marSim,
           sinFacturar: infoVeh.prod <= 0,
           enPerdida: beneficio < 0,
         };
@@ -810,58 +873,202 @@ export default function ViabilidadPage() {
     fechaHasta,
   ]);
 
-  const filasActivas = useMemo(() => {
-    const base = calculosCompletos[nivel] || [];
-    const texto = busqueda.trim().toLowerCase();
+  const listaNivel = useMemo(
+    () => calculosCompletos[nivel] || [],
+    [calculosCompletos, nivel]
+  );
 
-    return base.filter((f) => {
-      if (filtroRentabilidad === "GANANCIA" && f.beneficio <= 0) return false;
-      if (filtroRentabilidad === "PERDIDA" && !f.enPerdida) return false;
-      if (filtroRentabilidad === "SIN_FACTURAR" && !f.sinFacturar) return false;
-      if (!texto) return true;
-      return (
-        f.titulo.toLowerCase().includes(texto) ||
-        f.subtitulo.toLowerCase().includes(texto) ||
-        f.clave.toLowerCase().includes(texto)
+  const registroActivo = useMemo<FilaAnalisis>(() => {
+    if (seleccionadaClave !== ALL_KEY) {
+      const encontrada = listaNivel.find((f) => f.clave === seleccionadaClave);
+      if (encontrada) return encontrada;
+    }
+
+    const horas = listaNivel.reduce((a, f) => a + f.horas, 0);
+    const prodPartes = listaNivel.reduce((a, f) => a + f.produccionPartes, 0);
+    const facEmitida = listaNivel.reduce((a, f) => a + f.facturacionEmitida, 0);
+    const facBase = listaNivel.reduce((a, f) => a + f.facturacionBase, 0);
+    const costeHoras = listaNivel.reduce((a, f) => a + f.costeHoras, 0);
+    const gasA = listaNivel.reduce((a, f) => a + f.gasoilA, 0);
+    const gasB = listaNivel.reduce((a, f) => a + f.gasoilB, 0);
+    const gasTotal = listaNivel.reduce((a, f) => a + f.gasoilTotal, 0);
+    const costeTotal = listaNivel.reduce((a, f) => a + f.costeTotal, 0);
+    const beneficio = facBase - costeTotal;
+    const margenReal = facBase > 0 ? (beneficio / facBase) * 100 : 0;
+    const facSim = listaNivel.reduce((a, f) => a + f.facturacionSimulada, 0);
+    const benSim = facSim - costeTotal;
+    const margenSim = facSim > 0 ? (benSim / facSim) * 100 : 0;
+
+    return {
+      clave: ALL_KEY,
+      titulo: `Consolidado general (${nivel.toLowerCase()})`,
+      subtitulo: `${listaNivel.length} registros incluidos`,
+      horas,
+      produccionPartes: prodPartes,
+      facturacionEmitida: facEmitida,
+      facturacionBase: facBase,
+      costeHoras,
+      gasoilA: gasA,
+      gasoilB: gasB,
+      gasoilTotal: gasTotal,
+      costeTotal,
+      beneficio,
+      margenReal,
+      facturacionSimulada: facSim,
+      beneficioSimulado: benSim,
+      margenSimulado: margenSim,
+      sinFacturar: facBase <= 0,
+      enPerdida: beneficio < 0,
+    };
+  }, [listaNivel, seleccionadaClave, nivel]);
+
+  const semaforo = useMemo(() => {
+    const refMargen =
+      Math.abs(registroActivo.facturacionSimulada - registroActivo.facturacionBase) >
+      0.01
+        ? registroActivo.margenSimulado
+        : registroActivo.margenReal;
+
+    if (refMargen >= umbralViable) {
+      return {
+        estado: "VIABLE",
+        badgeClass: "bg-emerald-100 text-emerald-900",
+        dotClass: "bg-emerald-500 ring-4 ring-emerald-100",
+        cardClass: "border-emerald-200/80 from-emerald-50/55 via-white to-white",
+        desc: `Margen (${formatearPorcentaje(
+          refMargen
+        )}) por encima o igual al umbral viable (${formatearPorcentaje(
+          umbralViable
+        )}).`,
+      };
+    }
+    if (refMargen >= umbralAjustado) {
+      return {
+        estado: "MARGEN AJUSTADO",
+        badgeClass: "bg-amber-100 text-amber-950",
+        dotClass: "bg-amber-500 ring-4 ring-amber-100",
+        cardClass: "border-amber-200/80 from-amber-50/60 via-white to-white",
+        desc: `Margen (${formatearPorcentaje(
+          refMargen
+        )}) en zona ajustada; conviene revisar costes o facturación para llegar a ${formatearPorcentaje(
+          umbralViable
+        )}.`,
+      };
+    }
+    return {
+      estado: "NO VIABLE",
+      badgeClass: "bg-rose-100 text-rose-900",
+      dotClass: "bg-rose-500 ring-4 ring-rose-100",
+      cardClass: "border-rose-200/85 from-rose-50/65 via-white to-white",
+      desc: `Margen (${formatearPorcentaje(
+        refMargen
+      )}) por debajo del mínimo (${formatearPorcentaje(
+        umbralAjustado
+      )}). Costes superiores al ingreso o margen insuficiente.`,
+    };
+  }, [registroActivo, umbralViable, umbralAjustado]);
+
+  const filasTabla = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return listaNivel;
+    return listaNivel.filter(
+      (f) =>
+        f.titulo.toLowerCase().includes(q) ||
+        f.subtitulo.toLowerCase().includes(q) ||
+        f.clave.toLowerCase().includes(q)
+    );
+  }, [listaNivel, busqueda]);
+
+  function actualizarSimulacionActiva(nuevoValor: number) {
+    const limpio = Math.max(0, Number(nuevoValor) || 0);
+    if (registroActivo.clave === ALL_KEY) {
+      const baseActual = registroActivo.facturacionBase;
+      if (baseActual > 0) {
+        const ratio = limpio / baseActual;
+        setSimulacionDraft((prev) => {
+          const next = { ...prev };
+          listaNivel.forEach((f) => {
+            next[f.clave] = Math.round(f.facturacionBase * ratio * 100) / 100;
+          });
+          return next;
+        });
+      }
+    } else {
+      setSimulacionDraft((prev) => ({
+        ...prev,
+        [registroActivo.clave]: limpio,
+      }));
+    }
+
+    const base = registroActivo.facturacionBase;
+    if (base > 0) {
+      const pct = Math.round(((limpio - base) / base) * 100);
+      setAjustePctSlider(Math.max(-50, Math.min(50, pct)));
+    } else {
+      setAjustePctSlider(0);
+    }
+  }
+
+  function aplicarAjustePorcentual(pct: number) {
+    setAjustePctSlider(pct);
+    const base = registroActivo.facturacionBase;
+    const calculado = Math.max(0, Math.round(base * (1 + pct / 100) * 100) / 100);
+    if (registroActivo.clave === ALL_KEY) {
+      setSimulacionDraft((prev) => {
+        const next = { ...prev };
+        listaNivel.forEach((f) => {
+          next[f.clave] =
+            Math.round(f.facturacionBase * (1 + pct / 100) * 100) / 100;
+        });
+        return next;
+      });
+    } else {
+      setSimulacionDraft((prev) => ({
+        ...prev,
+        [registroActivo.clave]: calculado,
+      }));
+    }
+  }
+
+  async function guardarSimulacionEnSupabase() {
+    if (nivel !== "OBRAS" || registroActivo.clave === ALL_KEY) {
+      pushToast(
+        "alerta",
+        "Selecciona una obra",
+        "Para guardar en base de datos, selecciona una obra individual."
       );
-    });
-  }, [calculosCompletos, nivel, filtroRentabilidad, busqueda]);
+      return;
+    }
 
-  const kpisGlobales = useMemo(() => {
-    const ingresos = filasActivas.reduce((acc, f) => acc + f.facturacionBase, 0);
-    const costes = filasActivas.reduce((acc, f) => acc + f.costeTotal, 0);
-    const beneficio = ingresos - costes;
-    const margen = ingresos > 0 ? (beneficio / ingresos) * 100 : 0;
-    const gasoil = filasActivas.reduce((acc, f) => acc + f.gasoilTotal, 0);
-    return { ingresos, costes, beneficio, margen, gasoil };
-  }, [filasActivas]);
-
-  async function guardarSimulacionObra(codObra: string, valorSimulado: number) {
-    setGuardandoSimId(codObra);
+    setGuardandoSim(true);
     try {
+      const cod = registroActivo.clave;
+      const valor = registroActivo.facturacionSimulada;
       const existente = viabilidadBd.find(
-        (r) => normalizarCodigoObra(r.cod_obra) === codObra
+        (r) => normalizarCodigoObra(r.cod_obra) === cod
       );
+
       if (existente) {
         const { error } = await supabase
           .from("viabilidad")
           .update({
-            facturacion_simulada: valorSimulado,
+            facturacion_simulada: valor,
             updated_at: new Date().toISOString(),
           })
           .eq("id", existente.id);
         if (error) throw error;
       } else {
         const { error } = await supabase.from("viabilidad").insert({
-          cod_obra: codObra,
-          facturacion_simulada: valorSimulado,
+          cod_obra: cod,
+          facturacion_simulada: valor,
         });
         if (error) throw error;
       }
+
       pushToast(
         "exito",
         "Simulación guardada",
-        `${codObra}: ${formatearMoneda(valorSimulado)}.`
+        `${cod}: ${formatearMoneda(valor)}.`
       );
       await cargarDatos(false);
     } catch (err: unknown) {
@@ -869,8 +1076,72 @@ export default function ViabilidadPage() {
         err instanceof Error ? err.message : "No se pudo guardar simulación";
       pushToast("error", "Error", msg);
     } finally {
-      setGuardandoSimId(null);
+      setGuardandoSim(false);
     }
+  }
+
+  function descargarPdfReal() {
+    const fechaHoy = new Date().toLocaleDateString("es-ES");
+    const r = registroActivo;
+    const suelo20 =
+      100 - Math.min(95, Math.max(0, umbralViable)) > 0
+        ? r.costeTotal /
+          (1 - Math.min(95, Math.max(0, umbralViable)) / 100)
+        : r.costeTotal;
+
+    const lineasPdf = [
+      `Fecha de informe: ${fechaHoy} | Estado: ${semaforo.estado}`,
+      `Detalle: ${r.subtitulo} | Horas registradas: ${formatearHoras(r.horas)}`,
+      "------------------------------------------------------------------------",
+      "ESQUEMA DE VIABILIDAD (ORIGEN -> CONSUMOS -> BALANCE)",
+      `1. ORIGEN: Facturas validas ${formatearMoneda(
+        r.facturacionEmitida
+      )} | Partes ${formatearMoneda(
+        r.produccionPartes
+      )} | Base ${formatearMoneda(r.facturacionBase)}`,
+      `2. CONSUMOS: Coste horas ${formatearMoneda(
+        r.costeHoras
+      )} | Gasoil A ${formatearMoneda(r.gasoilA)} | Gasoil B ${formatearMoneda(
+        r.gasoilB
+      )}`,
+      `   Gasoil total: ${formatearMoneda(
+        r.gasoilTotal
+      )} | Coste total: ${formatearMoneda(r.costeTotal)}`,
+      `3. BALANCE REAL: Beneficio ${formatearMoneda(
+        r.beneficio
+      )} | Margen real ${formatearPorcentaje(r.margenReal)}`,
+      "------------------------------------------------------------------------",
+      "ESCENARIO SIMULADO Y OBJETIVO",
+      `Facturacion simulada: ${formatearMoneda(
+        r.facturacionSimulada
+      )} | Beneficio simulado: ${formatearMoneda(
+        r.beneficioSimulado
+      )} | Margen sim.: ${formatearPorcentaje(r.margenSimulado)}`,
+      `Facturacion orientativa para margen ${formatearPorcentaje(
+        umbralViable
+      )}: ${formatearMoneda(suelo20)}`,
+    ];
+
+    const blob = construirBlobPdfEsquematico(
+      `INFORME ESQUEMATICO DE VIABILIDAD - ${r.titulo}`,
+      "APP GESTION INTEGRA - Analisis economico y operativo",
+      lineasPdf
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `viabilidad-${r.clave.toLowerCase()}-${new Date()
+      .toISOString()
+      .slice(0, 10)}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    pushToast(
+      "exito",
+      "PDF generado",
+      "Se ha descargado el informe esquemático en formato PDF."
+    );
   }
 
   function exportarCsv() {
@@ -890,7 +1161,7 @@ export default function ViabilidadPage() {
         "Facturación simulada",
         "Margen simulado %",
       ],
-      ...filasActivas.map((f) => [
+      ...filasTabla.map((f) => [
         f.titulo,
         String(f.horas),
         String(f.facturacionBase),
@@ -905,8 +1176,8 @@ export default function ViabilidadPage() {
         String(f.margenSimulado.toFixed(1)),
       ]),
     ]
-      .map((r) =>
-        r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
+      .map((row) =>
+        row.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
       )
       .join("\n");
 
@@ -919,90 +1190,6 @@ export default function ViabilidadPage() {
     a.download = `viabilidad-${nivel.toLowerCase()}-${hoy}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }
-
-  function exportarPdf(filaUnica?: FilaAnalisis) {
-    const lista = filaUnica ? [filaUnica] : filasActivas;
-    const tituloInforme = filaUnica
-      ? `Informe de Viabilidad · ${filaUnica.titulo}`
-      : `Informe de Viabilidad (${nivel.toLowerCase()})`;
-    const fechaHoy = new Date().toLocaleDateString("es-ES");
-
-    const filasHtml = lista
-      .map(
-        (f) => `
-      <div style="border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:14px;background:#ffffff;page-break-inside:avoid;">
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f5f9;padding-bottom:8px;margin-bottom:10px;">
-          <div>
-            <div style="font-size:14px;font-weight:600;color:#0f172a;">${f.titulo}</div>
-            <div style="font-size:11px;color:#64748b;">${f.subtitulo} · ${formatearHoras(f.horas)}</div>
-          </div>
-          <div style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:${
-            f.beneficio < 0 ? "#fff1f2" : "#ecfdf5"
-          };color:${f.beneficio < 0 ? "#be123c" : "#047857"};">
-            ${formatearMoneda(f.beneficio)} (${formatearPorcentaje(f.margenReal)})
-          </div>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:11px;margin-bottom:10px;">
-          <div style="background:#f8fafc;padding:8px 10px;border-radius:10px;">
-            <span style="color:#64748b;display:block;font-size:10px;">Ingresos / prod.</span>
-            <strong style="color:#0f172a;">${formatearMoneda(f.facturacionBase)}</strong>
-          </div>
-          <div style="background:#f8fafc;padding:8px 10px;border-radius:10px;">
-            <span style="color:#64748b;display:block;font-size:10px;">Coste horas</span>
-            <strong style="color:#0f172a;">${formatearMoneda(f.costeHoras)}</strong>
-          </div>
-          <div style="background:#f8fafc;padding:8px 10px;border-radius:10px;">
-            <span style="color:#64748b;display:block;font-size:10px;">Gasoil A / B</span>
-            <strong style="color:#0f172a;">${formatearMoneda(f.gasoilA)} / ${formatearMoneda(f.gasoilB)}</strong>
-          </div>
-          <div style="background:#f8fafc;padding:8px 10px;border-radius:10px;">
-            <span style="color:#64748b;display:block;font-size:10px;">Coste total</span>
-            <strong style="color:#0f172a;">${formatearMoneda(f.costeTotal)}</strong>
-          </div>
-        </div>
-        <div style="font-size:11px;color:#334155;background:#eef2ff;padding:8px 12px;border-radius:10px;">
-          Esquema: <strong>Entradas</strong> (${formatearMoneda(f.facturacionBase)}) − <strong>Costes</strong> (${formatearMoneda(f.costeTotal)}) = <strong>${formatearMoneda(f.beneficio)}</strong> · Margen: <strong>${formatearPorcentaje(f.margenReal)}</strong>
-        </div>
-      </div>
-    `
-      )
-      .join("");
-
-    const ventana = window.open("", "_blank", "width=920,height=720");
-    if (!ventana) {
-      pushToast(
-        "alerta",
-        "Ventana bloqueada",
-        "Permite ventanas emergentes para generar el PDF."
-      );
-      return;
-    }
-
-    ventana.document.write(`
-      <!doctype html>
-      <html lang="es">
-      <head>
-        <meta charset="utf-8" />
-        <title>${tituloInforme}</title>
-        <style>
-          body { font-family: system-ui, -apple-system, sans-serif; padding: 28px; color: #0f172a; background: #f8fafc; }
-          h1 { font-size: 20px; margin: 0 0 4px 0; }
-          .sub { font-size: 12px; color: #64748b; margin-bottom: 18px; }
-          @media print { body { background: #ffffff; padding: 12px; } }
-        </style>
-      </head>
-      <body>
-        <h1>${tituloInforme}</h1>
-        <div class="sub">Generado el ${fechaHoy} · Margen objetivo configurado: ${margenObjetivo}%</div>
-        ${filasHtml}
-        <script>
-          window.onload = function () { window.print(); };
-        </script>
-      </body>
-      </html>
-    `);
-    ventana.document.close();
   }
 
   if (esOperario) {
@@ -1028,10 +1215,89 @@ export default function ViabilidadPage() {
     );
   }
 
+  const barrasEcon = [
+    {
+      etiqueta: "Coste total",
+      valor: registroActivo.costeTotal,
+      color: "bg-rose-500",
+    },
+    {
+      etiqueta: "Fact. base",
+      valor: registroActivo.facturacionBase,
+      color: "bg-slate-900",
+    },
+    {
+      etiqueta: "Fact. simulada",
+      valor: registroActivo.facturacionSimulada,
+      color: "bg-blue-600",
+    },
+    {
+      etiqueta: "Beneficio real",
+      valor: registroActivo.beneficio,
+      color: registroActivo.beneficio >= 0 ? "bg-emerald-500" : "bg-rose-400",
+    },
+    {
+      etiqueta: "Beneficio sim.",
+      valor: registroActivo.beneficioSimulado,
+      color:
+        registroActivo.beneficioSimulado >= 0
+          ? "bg-indigo-500"
+          : "bg-rose-400",
+    },
+  ];
+  const maxAbsEcon = Math.max(
+    ...barrasEcon.map((b) => Math.abs(b.valor)),
+    1
+  );
+
+  const barrasDerecha =
+    modoGrafico === "PRODUCCION"
+      ? [
+          {
+            etiqueta: "Horas",
+            valor: registroActivo.horas,
+            texto: formatearHoras(registroActivo.horas),
+            color: "bg-sky-500",
+          },
+          {
+            etiqueta: "Partes (€)",
+            valor: registroActivo.produccionPartes,
+            texto: formatearMoneda(registroActivo.produccionPartes),
+            color: "bg-indigo-500",
+          },
+          {
+            etiqueta: "Facturas (€)",
+            valor: registroActivo.facturacionEmitida,
+            texto: formatearMoneda(registroActivo.facturacionEmitida),
+            color: "bg-emerald-500",
+          },
+        ]
+      : [
+          {
+            etiqueta: "Coste horas",
+            valor: registroActivo.costeHoras,
+            texto: formatearMoneda(registroActivo.costeHoras),
+            color: "bg-blue-500",
+          },
+          {
+            etiqueta: "Gasoil A",
+            valor: registroActivo.gasoilA,
+            texto: formatearMoneda(registroActivo.gasoilA),
+            color: "bg-amber-500",
+          },
+          {
+            etiqueta: "Gasoil B",
+            valor: registroActivo.gasoilB,
+            texto: formatearMoneda(registroActivo.gasoilB),
+            color: "bg-orange-500",
+          },
+        ];
+  const maxDerecha = Math.max(...barrasDerecha.map((b) => b.valor), 1);
+
   return (
     <ModuloShell
       titulo="Viabilidad y rentabilidad"
-      descripcion="Cruce de informes diarios, Gasoil A/B (directo y proporcional por horas) y facturas emitidas."
+      descripcion="Panel interactivo de simulación, esquema de costes y rentabilidad sobre datos reales."
       soloOperarioPermitido={false}
     >
       <div
@@ -1043,151 +1309,167 @@ export default function ViabilidadPage() {
           </div>
         )}
 
-        {/* Barra superior estilo Gasóleo */}
-        <section className="bg-gradient-to-r from-indigo-50/65 via-white to-sky-50/55 border border-slate-200/80 rounded-3xl p-4 sm:px-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.12)] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => setNivel("OBRAS")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
-                nivel === "OBRAS"
-                  ? "bg-sky-100 text-sky-950 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              Obras
-            </button>
-            <button
-              type="button"
-              onClick={() => setNivel("OPERARIOS")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
-                nivel === "OPERARIOS"
-                  ? "bg-indigo-100 text-indigo-950 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              Operarios
-            </button>
-            <button
-              type="button"
-              onClick={() => setNivel("VEHICULOS")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
-                nivel === "VEHICULOS"
-                  ? "bg-amber-100 text-amber-950 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Truck className="w-3.5 h-3.5" />
-              Vehículos
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => setVista("TARJETAS")}
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl cursor-pointer transition-all ${
-                  vista === "TARJETAS"
-                    ? "bg-indigo-100 text-indigo-950 font-medium"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                Tarjetas
-              </button>
-              <button
-                type="button"
-                onClick={() => setVista("TABLA")}
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl cursor-pointer transition-all ${
-                  vista === "TABLA"
-                    ? "bg-indigo-100 text-indigo-950 font-medium"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <TableIcon className="w-3.5 h-3.5" />
-                Tabla
-              </button>
+        {/* Cabecera de nivel, selector y exportación PDF/CSV */}
+        <section className="bg-gradient-to-r from-indigo-50/70 via-white to-sky-50/60 border border-slate-200/80 rounded-3xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.12)] space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs">
+                VO
+              </span>
+              <div>
+                <h2 className="text-sm sm:text-base font-semibold text-slate-900">
+                  Viabilidad de Obra — Panel Interactivo
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Cruce de partes diarios, Gasoil A/B y facturas válidas.
+                </p>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void cargarDatos(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-100/85 hover:bg-sky-200/80 text-sky-950 font-medium cursor-pointer transition-all"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
-              />
-              Actualizar
-            </button>
-
-            <button
-              type="button"
-              onClick={() => exportarPdf()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer transition-all"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              PDF
-            </button>
-
-            <button
-              type="button"
-              onClick={exportarCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100/80 hover:bg-amber-200/75 text-amber-950 font-medium cursor-pointer transition-all"
-            >
-              <Download className="w-3.5 h-3.5" />
-              CSV
-            </button>
-          </div>
-        </section>
-
-        {/* Bloque de filtros y parámetros de defensa de precio */}
-        <section className="bg-gradient-to-br from-amber-50/55 via-white to-indigo-50/40 border border-slate-200/80 rounded-3xl p-5 space-y-3.5 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)] text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por código, obra, cliente, operario o matrícula..."
-              className={`${INPUT_ESTILO} max-w-sm bg-white`}
-            />
-
-            <div className="inline-flex flex-wrap items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-[11px]">
-              {(
-                [
-                  { id: "TODOS", label: "Todos" },
-                  { id: "GANANCIA", label: "Con ganancia" },
-                  { id: "PERDIDA", label: "En pérdida" },
-                  { id: "SIN_FACTURAR", label: "Sin facturar" },
-                ] as const
-              ).map((item) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => setFiltroRentabilidad(item.id)}
-                  className={`px-3 py-1 rounded-xl cursor-pointer transition-all ${
-                    filtroRentabilidad === item.id
-                      ? "bg-indigo-100 text-indigo-950 font-medium"
+                  onClick={() => {
+                    setNivel("OBRAS");
+                    setSeleccionadaClave(ALL_KEY);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                    nivel === "OBRAS"
+                      ? "bg-sky-100 text-sky-950"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  {item.label}
+                  <Building2 className="w-3.5 h-3.5" />
+                  Obras
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNivel("OPERARIOS");
+                    setSeleccionadaClave(ALL_KEY);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                    nivel === "OPERARIOS"
+                      ? "bg-indigo-100 text-indigo-950"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Operarios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNivel("VEHICULOS");
+                    setSeleccionadaClave(ALL_KEY);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                    nivel === "VEHICULOS"
+                      ? "bg-amber-100 text-amber-950"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  Vehículos
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void cargarDatos(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-100/85 hover:bg-sky-200/80 text-sky-950 font-medium cursor-pointer transition-all"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
+                />
+                Actualizar
+              </button>
+
+              <button
+                type="button"
+                onClick={descargarPdfReal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer transition-all"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Descargar PDF
+              </button>
+
+              <button
+                type="button"
+                onClick={exportarCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100/85 hover:bg-amber-200/80 text-amber-950 font-medium cursor-pointer transition-all"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/70">
+          <div className="pt-3 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+              <label
+                htmlFor="selectorViabilidad"
+                className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              >
+                Elemento activo:
+              </label>
+              <select
+                id="selectorViabilidad"
+                value={seleccionadaClave}
+                onChange={(e) => setSeleccionadaClave(e.target.value)}
+                className="flex-1 max-w-md rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              >
+                <option value={ALL_KEY}>
+                  Todas ({nivel.toLowerCase()} — Consolidado)
+                </option>
+                {listaNivel.map((item) => (
+                  <option key={item.clave} value={item.clave}>
+                    {item.titulo}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (listaNivel.length > 0) {
+                    setSeleccionadaClave(listaNivel[0].clave);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-slate-700 font-medium cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Primer registro
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSimulacionDraft({});
+                  setAjustePctSlider(0);
+                  setSeleccionadaClave(ALL_KEY);
+                  pushToast(
+                    "exito",
+                    "Simulación restablecida",
+                    "Se han recuperado los importes base."
+                  );
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-slate-700 font-medium cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Restablecer
+              </button>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setUsarRangoFecha((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl cursor-pointer transition-all ${
                   usarRangoFecha
                     ? "bg-indigo-600 text-white font-medium"
-                    : "bg-white/90 hover:bg-white text-slate-700 border border-slate-200/75"
+                    : "bg-white text-slate-700 border border-slate-200/80"
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
@@ -1200,487 +1482,575 @@ export default function ViabilidadPage() {
                     type="date"
                     value={fechaDesde}
                     onChange={(e) => setFechaDesde(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-200/80 text-slate-800"
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800"
                   />
-                  <span className="text-slate-400">a</span>
                   <input
                     type="date"
                     value={fechaHasta}
                     onChange={(e) => setFechaHasta(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-200/80 text-slate-800"
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800"
                   />
                 </>
               )}
             </div>
+          </div>
+        </section>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1 rounded-xl border border-slate-200/75">
-                <span className="text-slate-500">Margen obj. (%):</span>
-                <input
-                  type="number"
-                  value={margenObjetivo}
-                  onChange={(e) => setMargenObjetivo(e.target.value)}
-                  className="w-14 bg-transparent text-slate-900 font-medium focus:outline-none"
-                />
+        {/* Semáforo de viabilidad + umbrales */}
+        <section
+          className={`rounded-3xl border bg-gradient-to-r p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 text-xs ${semaforo.cardClass}`}
+        >
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className={`w-4 h-4 rounded-full shrink-0 ${semaforo.dotClass}`} />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Semáforo de viabilidad
+                </span>
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${semaforo.badgeClass}`}
+                >
+                  {semaforo.estado}
+                </span>
+                <span className="text-slate-700 font-medium">
+                  · {registroActivo.titulo}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-1">{semaforo.desc}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 bg-white/90 border border-slate-200/75 rounded-2xl px-3.5 py-2">
+            <span className="font-medium text-slate-600">Viable ≥</span>
+            <input
+              type="number"
+              step="0.5"
+              value={umbralViable}
+              onChange={(e) => setUmbralViable(Number(e.target.value) || 0)}
+              className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-right font-semibold text-slate-900"
+            />
+            <span className="text-slate-400">%</span>
+            <span className="text-slate-300">|</span>
+            <span className="font-medium text-slate-600">Ajustado ≥</span>
+            <input
+              type="number"
+              step="0.5"
+              value={umbralAjustado}
+              onChange={(e) => setUmbralAjustado(Number(e.target.value) || 0)}
+              className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-right font-semibold text-slate-900"
+            />
+            <span className="text-slate-400">%</span>
+          </div>
+        </section>
+
+        {/* 4 KPIs principales */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                Beneficio real
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                Base − Coste
+              </span>
+            </div>
+            <div
+              className={`mt-2 text-xl sm:text-2xl font-semibold ${
+                registroActivo.beneficio >= 0
+                  ? "text-slate-900"
+                  : "text-rose-700"
+              }`}
+            >
+              {formatearMoneda(registroActivo.beneficio)}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Coste total: {formatearMoneda(registroActivo.costeTotal)}
+            </p>
+          </div>
+
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                Margen real
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                Beneficio / Base
+              </span>
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-semibold text-slate-900">
+              {formatearPorcentaje(registroActivo.margenReal)}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Ingreso base: {formatearMoneda(registroActivo.facturacionBase)}
+            </p>
+          </div>
+
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-blue-600">
+                Beneficio simulado
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700">
+                Sim. − Coste
+              </span>
+            </div>
+            <div
+              className={`mt-2 text-xl sm:text-2xl font-semibold ${
+                registroActivo.beneficioSimulado >= 0
+                  ? "text-blue-700"
+                  : "text-rose-700"
+              }`}
+            >
+              {formatearMoneda(registroActivo.beneficioSimulado)}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Fact. simulada:{" "}
+              {formatearMoneda(registroActivo.facturacionSimulada)}
+            </p>
+          </div>
+
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-indigo-600">
+                Margen simulado
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
+                Simulación
+              </span>
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-semibold text-indigo-700">
+              {formatearPorcentaje(registroActivo.margenSimulado)}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Horas: {formatearHoras(registroActivo.horas)} · Gasoil:{" "}
+              {formatearMoneda(registroActivo.gasoilTotal)}
+            </p>
+          </div>
+        </section>
+
+        {/* Esquema visual en 3 pasos + Panel interactivo de simulación */}
+        <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 text-xs">
+          {/* Izquierda (7 cols): Esquema visual claro para enseñar a dirección */}
+          <div className="xl:col-span-7 rounded-3xl bg-gradient-to-br from-amber-50/55 via-white to-indigo-50/40 border border-slate-200/80 p-5 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)] space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-900 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Esquema de Rentabilidad en 3 Pasos
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Lectura directa de entradas, consumos de horas/gasoil y
+                    resultado final.
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500">
+                {registroActivo.subtitulo}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl bg-sky-50/85 border border-sky-200/70 p-3.5 space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-800 block">
+                  1 · Entradas (Base)
+                </span>
+                <strong className="text-sm font-semibold text-slate-900 block">
+                  {formatearMoneda(registroActivo.facturacionBase)}
+                </strong>
+                <p className="text-[11px] text-slate-600">
+                  Facturas: {formatearMoneda(registroActivo.facturacionEmitida)}{" "}
+                  · Partes: {formatearMoneda(registroActivo.produccionPartes)}
+                </p>
               </div>
 
-              <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1 rounded-xl border border-slate-200/75">
-                <span className="text-slate-500">Prueba dto. (%):</span>
+              <div className="rounded-2xl bg-amber-50/85 border border-amber-200/70 p-3.5 space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 block">
+                  2 · Consumos reales
+                </span>
+                <strong className="text-sm font-semibold text-slate-900 block">
+                  {formatearMoneda(registroActivo.costeTotal)}
+                </strong>
+                <p className="text-[11px] text-slate-600">
+                  Horas: {formatearMoneda(registroActivo.costeHoras)} · Gasoil
+                  A: {formatearMoneda(registroActivo.gasoilA)} · Gasoil B:{" "}
+                  {formatearMoneda(registroActivo.gasoilB)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-indigo-50/85 border border-indigo-200/70 p-3.5 space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 block">
+                  3 · Balance y margen
+                </span>
+                <strong
+                  className={`text-sm font-semibold flex items-center gap-1 ${
+                    registroActivo.beneficio < 0
+                      ? "text-rose-700"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  {registroActivo.beneficio < 0 ? (
+                    <TrendingDown className="w-4 h-4" />
+                  ) : (
+                    <TrendingUp className="w-4 h-4" />
+                  )}
+                  {formatearMoneda(registroActivo.beneficio)}
+                </strong>
+                <p className="text-[11px] text-slate-600">
+                  Margen real: {formatearPorcentaje(registroActivo.margenReal)}{" "}
+                  · Simulado:{" "}
+                  {formatearPorcentaje(registroActivo.margenSimulado)}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="rounded-2xl bg-white/95 border border-slate-200/75 p-3">
+                <span className="text-[10px] text-slate-400 block">
+                  Horas imputadas
+                </span>
+                <strong className="text-slate-900">
+                  {formatearHoras(registroActivo.horas)}
+                </strong>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-slate-200/75 p-3">
+                <span className="text-[10px] text-slate-400 block">
+                  Gasoil A
+                </span>
+                <strong className="text-slate-900">
+                  {formatearMoneda(registroActivo.gasoilA)}
+                </strong>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-slate-200/75 p-3">
+                <span className="text-[10px] text-slate-400 block">
+                  Gasoil B
+                </span>
+                <strong className="text-slate-900">
+                  {formatearMoneda(registroActivo.gasoilB)}
+                </strong>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-slate-200/75 p-3">
+                <span className="text-[10px] text-slate-400 block">
+                  Gasoil total
+                </span>
+                <strong className="text-slate-900">
+                  {formatearMoneda(registroActivo.gasoilTotal)}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Derecha (5 cols): Simulador interactivo de facturación */}
+          <div className="xl:col-span-5 rounded-3xl bg-white border border-slate-200/80 p-5 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)] space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Simulador de Facturación y Margen
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Ajusta el importe simulado o el porcentaje para comprobar el
+                impacto en margen.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-amber-50/75 border border-amber-200/70 p-3">
+                <span className="text-[10px] font-semibold text-amber-900 block">
+                  GASOIL TOTAL
+                </span>
+                <strong className="text-sm font-semibold text-amber-950 mt-0.5 block">
+                  {formatearMoneda(registroActivo.gasoilTotal)}
+                </strong>
+              </div>
+              <div className="rounded-2xl bg-rose-50/75 border border-rose-200/70 p-3">
+                <span className="text-[10px] font-semibold text-rose-900 block">
+                  COSTE TOTAL
+                </span>
+                <strong className="text-sm font-semibold text-rose-950 mt-0.5 block">
+                  {formatearMoneda(registroActivo.costeTotal)}
+                </strong>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-blue-50/70 border border-blue-200/80 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="inputFactSimulada"
+                  className="text-xs font-semibold text-blue-950"
+                >
+                  Facturación simulada (€)
+                </label>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-900">
+                  {ajustePctSlider >= 0
+                    ? `+${ajustePctSlider}%`
+                    : `${ajustePctSlider}%`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
                 <input
+                  id="inputFactSimulada"
                   type="number"
-                  value={descuentoPrueba}
-                  onChange={(e) => setDescuentoPrueba(e.target.value)}
-                  className="w-14 bg-transparent text-slate-900 font-medium focus:outline-none"
+                  step="50"
+                  min="0"
+                  value={registroActivo.facturacionSimulada}
+                  onChange={(e) =>
+                    actualizarSimulacionActiva(Number(e.target.value) || 0)
+                  }
+                  className="flex-1 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
+                {nivel === "OBRAS" && registroActivo.clave !== ALL_KEY && (
+                  <button
+                    type="button"
+                    disabled={guardandoSim}
+                    onClick={() => void guardarSimulacionEnSupabase()}
+                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer"
+                  >
+                    {guardandoSim ? "Guardando..." : "Guardar"}
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[11px] text-blue-900 mb-1">
+                  <span>Ajuste % vs. Facturación base</span>
+                  <span>
+                    Base: {formatearMoneda(registroActivo.facturacionBase)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={ajustePctSlider}
+                  onChange={(e) =>
+                    aplicarAjustePorcentual(Number(e.target.value) || 0)
+                  }
+                  className="w-full accent-blue-600 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-blue-800/80 mt-0.5">
+                  <span>-50%</span>
+                  <button
+                    type="button"
+                    onClick={() => aplicarAjustePorcentual(0)}
+                    className="underline font-medium cursor-pointer"
+                  >
+                    Igualar a base
+                  </button>
+                  <span>+50%</span>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* KPIs globales */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
-          <div className="bg-gradient-to-r from-sky-50/75 to-white border border-sky-200/60 rounded-2xl px-4 py-3.5 shadow-2xs">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 block">
-              Ingresos / producción
-            </span>
-            <strong className="text-sm font-medium text-slate-900 mt-1 block">
-              {formatearMoneda(kpisGlobales.ingresos)}
-            </strong>
+        {/* Gráficos interactivos (Costes/Facturación/Beneficio y Producción/Costes) */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-5 shadow-2xs space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Coste vs. Facturación y Beneficio
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Comparativa económica en euros para el elemento seleccionado.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              {barrasEcon.map((b) => {
+                const anchoPct = Math.min(
+                  100,
+                  Math.round((Math.abs(b.valor) / maxAbsEcon) * 100)
+                );
+                return (
+                  <div key={b.etiqueta} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-600 font-medium">
+                        {b.etiqueta}
+                      </span>
+                      <strong className="text-slate-900">
+                        {formatearMoneda(b.valor)}
+                      </strong>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        style={{ width: `${anchoPct}%` }}
+                        className={`h-full rounded-full transition-all ${b.color}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <div className="bg-gradient-to-r from-amber-50/75 to-white border border-amber-200/60 rounded-2xl px-4 py-3.5 shadow-2xs">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 block">
-              Costes totales (horas + gasóleo)
-            </span>
-            <strong className="text-sm font-medium text-slate-900 mt-1 block">
-              {formatearMoneda(kpisGlobales.costes)}
-            </strong>
-          </div>
-          <div
-            className={`rounded-2xl px-4 py-3.5 border shadow-2xs ${
-              kpisGlobales.beneficio < 0
-                ? "bg-rose-50/85 border-rose-200"
-                : "bg-gradient-to-r from-emerald-50/75 to-white border-emerald-200/60"
-            }`}
-          >
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 block">
-              Beneficio neto
-            </span>
-            <strong
-              className={`text-sm font-medium mt-1 block ${
-                kpisGlobales.beneficio < 0
-                  ? "text-rose-700"
-                  : "text-emerald-700"
-              }`}
-            >
-              {formatearMoneda(kpisGlobales.beneficio)}
-            </strong>
-          </div>
-          <div className="bg-gradient-to-r from-indigo-50/75 to-white border border-indigo-200/60 rounded-2xl px-4 py-3.5 shadow-2xs">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 block">
-              Margen real / gasóleo
-            </span>
-            <strong className="text-sm font-medium text-indigo-900 mt-1 block">
-              {formatearPorcentaje(kpisGlobales.margen)} ·{" "}
-              {formatearMoneda(kpisGlobales.gasoil)}
-            </strong>
+
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-5 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {modoGrafico === "PRODUCCION"
+                    ? "Actividad y Facturación"
+                    : "Desglose de Costes"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {modoGrafico === "PRODUCCION"
+                    ? "Horas registradas, producción en partes y facturación."
+                    : "Peso de coste de horas, Gasoil A y Gasoil B."}
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setModoGrafico("PRODUCCION")}
+                  className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
+                    modoGrafico === "PRODUCCION"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Actividad
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoGrafico("COSTES")}
+                  className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
+                    modoGrafico === "COSTES"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Costes
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {barrasDerecha.map((b) => {
+                const anchoPct = Math.min(
+                  100,
+                  Math.round((b.valor / maxDerecha) * 100)
+                );
+                return (
+                  <div key={b.etiqueta} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-600 font-medium">
+                        {b.etiqueta}
+                      </span>
+                      <strong className="text-slate-900">{b.texto}</strong>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        style={{ width: `${anchoPct}%` }}
+                        className={`h-full rounded-full transition-all ${b.color}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </section>
 
-        {cargando ? (
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center text-xs text-slate-400">
-            Calculando viabilidad...
+        {/* Tabla resumen interactiva */}
+        <section className="rounded-3xl bg-white border border-slate-200/80 p-5 shadow-2xs space-y-4 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Resumen de {nivel.toLowerCase()}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Haz clic en cualquier fila para cargarla en el simulador y
+                descargar su PDF.
+              </p>
+            </div>
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por código, obra, cliente, operario o matrícula..."
+              className="w-full sm:w-72 rounded-xl border border-slate-200/90 bg-slate-50 focus:bg-white px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
           </div>
-        ) : filasActivas.length === 0 ? (
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center text-xs text-slate-500">
-            No hay datos de viabilidad para los filtros seleccionados.
-          </div>
-        ) : vista === "TARJETAS" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            {filasActivas.map((fila) => {
-              const pestana = pestanaPorClave[fila.clave] || "RESUMEN";
-              const objNum = Math.min(
-                95,
-                Math.max(0, Number(margenObjetivo) || 0)
-              );
-              const dtoNum = Math.min(
-                90,
-                Math.max(0, Number(descuentoPrueba) || 0)
-              );
-              const factNecesaria =
-                100 - objNum > 0
-                  ? fila.costeTotal / (1 - objNum / 100)
-                  : fila.costeTotal;
-              const factConDto = fila.facturacionBase * (1 - dtoNum / 100);
-              const margenConDto =
-                factConDto > 0
-                  ? ((factConDto - fila.costeTotal) / factConDto) * 100
-                  : 0;
 
-              const baseBarra = Math.max(
-                fila.facturacionBase,
-                fila.costeTotal,
-                1
-              );
-              const pctHoras = Math.min(
-                100,
-                Math.max(0, (fila.costeHoras / baseBarra) * 100)
-              );
-              const pctGasA = Math.min(
-                100,
-                Math.max(0, (fila.gasoilA / baseBarra) * 100)
-              );
-              const pctGasB = Math.min(
-                100,
-                Math.max(0, (fila.gasoilB / baseBarra) * 100)
-              );
-
-              return (
-                <article
-                  key={fila.clave}
-                  className="bg-gradient-to-br from-sky-50/45 via-white to-indigo-50/35 border border-slate-200/80 rounded-3xl p-5 space-y-4 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.10)]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-900 flex items-center justify-center shrink-0 mt-0.5">
-                        <Sparkles className="w-4 h-4" />
-                      </span>
-                      <div>
-                        <h3 className="text-sm font-medium text-slate-900">
-                          {fila.titulo}
-                        </h3>
-                        <p className="text-[11px] text-slate-500">
-                          {fila.subtitulo} · {formatearHoras(fila.horas)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium ${
-                          fila.beneficio < 0
-                            ? "bg-rose-100/90 text-rose-900"
-                            : "bg-emerald-100/85 text-emerald-900"
-                        }`}
-                      >
-                        {fila.beneficio < 0 ? (
-                          <TrendingDown className="w-3 h-3" />
-                        ) : (
-                          <TrendingUp className="w-3 h-3" />
-                        )}
-                        {formatearMoneda(fila.beneficio)} (
-                        {formatearPorcentaje(fila.margenReal)})
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => exportarPdf(fila)}
-                        className="p-1.5 rounded-xl bg-white/90 hover:bg-indigo-50 text-indigo-900 border border-slate-200/75 cursor-pointer"
-                        title="Exportar PDF de esta ficha"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Barra visual de costes vs ingresos */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-slate-500">
-                      <span>
-                        Costes: horas ({formatearMoneda(fila.costeHoras)}) +
-                        gasóleo ({formatearMoneda(fila.gasoilTotal)})
-                      </span>
-                      <span>Ingreso: {formatearMoneda(fila.facturacionBase)}</span>
-                    </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
-                      <div
-                        style={{ width: `${pctHoras}%` }}
-                        className="h-full bg-indigo-500"
-                        title="Coste horas"
-                      />
-                      <div
-                        style={{ width: `${pctGasA}%` }}
-                        className="h-full bg-sky-500"
-                        title="Gasoil A"
-                      />
-                      <div
-                        style={{ width: `${pctGasB}%` }}
-                        className="h-full bg-amber-500"
-                        title="Gasoil B"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Pestañas internas sin bordes duros */}
-                  <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-[11px]">
-                    {(
-                      [
-                        { id: "RESUMEN", label: "Resumen" },
-                        { id: "ESQUEMA", label: "Esquema" },
-                        { id: "SIMULAR", label: "Defender precio" },
-                        { id: "DESGLOSE", label: "Desglose" },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() =>
-                          setPestanaPorClave((prev) => ({
-                            ...prev,
-                            [fila.clave]: tab.id,
-                          }))
-                        }
-                        className={`px-3 py-1 rounded-xl cursor-pointer transition-all ${
-                          pestana === tab.id
-                            ? "bg-indigo-100 text-indigo-950 font-medium"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {pestana === "RESUMEN" && (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      <div className="bg-white/95 rounded-2xl p-3 border border-slate-200/75 shadow-2xs">
-                        <span className="text-[10px] text-slate-400 block">
-                          Ingresos / prod.
-                        </span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.facturacionBase)}
-                        </strong>
-                      </div>
-                      <div className="bg-white/95 rounded-2xl p-3 border border-slate-200/75 shadow-2xs">
-                        <span className="text-[10px] text-slate-400 block">
-                          Coste total
-                        </span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.costeTotal)}
-                        </strong>
-                      </div>
-                      <div className="bg-white/95 rounded-2xl p-3 border border-slate-200/75 shadow-2xs">
-                        <span className="text-[10px] text-slate-400 block">
-                          Gasóleo total
-                        </span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.gasoilTotal)}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {pestana === "ESQUEMA" && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <div className="rounded-2xl bg-sky-50/85 border border-sky-200/65 p-3">
-                        <span className="text-[10px] text-sky-800 block">
-                          1 · Origen
-                        </span>
-                        <strong className="text-slate-900">
-                          Partes {formatearMoneda(fila.produccionPartes)} · Fact.{" "}
-                          {formatearMoneda(fila.facturacionEmitida)}
-                        </strong>
-                      </div>
-                      <div className="rounded-2xl bg-amber-50/85 border border-amber-200/65 p-3">
-                        <span className="text-[10px] text-amber-800 block">
-                          2 · Consumos
-                        </span>
-                        <strong className="text-slate-900">
-                          Horas {formatearMoneda(fila.costeHoras)} · Gasoil{" "}
-                          {formatearMoneda(fila.gasoilTotal)}
-                        </strong>
-                      </div>
-                      <div className="rounded-2xl bg-indigo-50/85 border border-indigo-200/65 p-3">
-                        <span className="text-[10px] text-indigo-800 block">
-                          3 · Balance
-                        </span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.beneficio)} (
-                          {formatearPorcentaje(fila.margenReal)})
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {pestana === "SIMULAR" && (
-                    <div className="space-y-3 bg-white/95 rounded-2xl p-3.5 border border-slate-200/75">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-amber-50/70 border border-amber-200/60 rounded-xl px-3 py-2">
-                        <span className="inline-flex items-center gap-1 text-amber-950">
-                          <Scale className="w-3.5 h-3.5 text-amber-700" />
-                          Si bajas un <strong>{dtoNum}%</strong> (
-                          {formatearMoneda(factConDto)}):
-                        </span>
-                        <strong
-                          className={
-                            factConDto - fila.costeTotal < 0
-                              ? "text-rose-700"
-                              : "text-slate-900"
-                          }
-                        >
-                          Margen {formatearPorcentaje(margenConDto)} (
-                          {formatearMoneda(factConDto - fila.costeTotal)})
-                        </strong>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-slate-700 flex items-center gap-1.5">
-                          <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
-                          Facturación simulada (€):
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            value={
-                              simulacionDraft[fila.clave] ??
-                              String(fila.facturacionSimulada)
-                            }
-                            onChange={(e) =>
-                              setSimulacionDraft((prev) => ({
-                                ...prev,
-                                [fila.clave]: e.target.value,
-                              }))
-                            }
-                            className="w-28 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-900"
-                          />
-                          {nivel === "OBRAS" && (
-                            <button
-                              type="button"
-                              disabled={guardandoSimId === fila.clave}
-                              onClick={() =>
-                                void guardarSimulacionObra(
-                                  fila.clave,
-                                  Number(
-                                    simulacionDraft[fila.clave] ??
-                                      fila.facturacionSimulada
-                                  ) || 0
-                                )
-                              }
-                              className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                            >
-                              Guardar
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-                        <span>
-                          Margen simulado:{" "}
-                          <strong className="text-slate-900">
-                            {formatearPorcentaje(fila.margenSimulado)}
-                          </strong>
-                        </span>
-                        <span>
-                          Suelo para {objNum}% margen:{" "}
-                          <strong className="text-indigo-900">
-                            {formatearMoneda(factNecesaria)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {pestana === "DESGLOSE" && (
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div className="bg-white/95 border border-slate-200/75 rounded-xl p-2.5 flex justify-between">
-                        <span className="text-slate-500">Coste horas:</span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.costeHoras)}
-                        </strong>
-                      </div>
-                      <div className="bg-white/95 border border-slate-200/75 rounded-xl p-2.5 flex justify-between">
-                        <span className="text-slate-500">Gasoil A:</span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.gasoilA)}
-                        </strong>
-                      </div>
-                      <div className="bg-white/95 border border-slate-200/75 rounded-xl p-2.5 flex justify-between">
-                        <span className="text-slate-500">Gasoil B:</span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.gasoilB)}
-                        </strong>
-                      </div>
-                      <div className="bg-white/95 border border-slate-200/75 rounded-xl p-2.5 flex justify-between">
-                        <span className="text-slate-500">Facturas emitidas:</span>
-                        <strong className="text-slate-900">
-                          {formatearMoneda(fila.facturacionEmitida)}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="overflow-x-auto bg-white border border-slate-200/80 rounded-3xl p-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.09)]">
-            <table className="w-full text-xs text-left">
-              <thead>
-                <tr className="text-[10px] uppercase text-slate-400 border-b border-slate-100">
-                  <th className="py-2.5 px-3 font-medium">Elemento</th>
-                  <th className="py-2.5 px-2 text-right font-medium">Horas</th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Ingresos
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Coste horas
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Gasoil A
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Gasoil B
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Coste total
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Beneficio
-                  </th>
-                  <th className="py-2.5 px-2 text-right font-medium">
-                    Margen
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filasActivas.map((f) => (
-                  <tr key={f.clave} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
-                      {f.titulo}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-600">
-                      {formatearHoras(f.horas)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-900">
-                      {formatearMoneda(f.facturacionBase)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-600">
-                      {formatearMoneda(f.costeHoras)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-600">
-                      {formatearMoneda(f.gasoilA)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-600">
-                      {formatearMoneda(f.gasoilB)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-900">
-                      {formatearMoneda(f.costeTotal)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-2 text-right font-medium ${
-                        f.beneficio < 0 ? "text-rose-700" : "text-emerald-700"
-                      }`}
-                    >
-                      {formatearMoneda(f.beneficio)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-indigo-900 font-medium">
-                      {formatearPorcentaje(f.margenReal)}
-                    </td>
+          {cargando ? (
+            <div className="py-8 text-center text-slate-400">
+              Calculando viabilidad...
+            </div>
+          ) : filasTabla.length === 0 ? (
+            <div className="py-8 text-center text-slate-500">
+              No hay registros disponibles para mostrar.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
+              <table className="min-w-full divide-y divide-slate-200 text-left">
+                <thead className="bg-slate-50/90 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-3.5 py-3">Elemento</th>
+                    <th className="px-3 py-3 text-right">Horas</th>
+                    <th className="px-3 py-3 text-right">Base</th>
+                    <th className="px-3 py-3 text-right">Coste horas</th>
+                    <th className="px-3 py-3 text-right">Gasoil A/B</th>
+                    <th className="px-3 py-3 text-right">Coste total</th>
+                    <th className="px-3 py-3 text-right">Beneficio</th>
+                    <th className="px-3 py-3 text-right">Margen</th>
+                    <th className="px-3 py-3 text-right">Margen sim.</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {filasTabla.map((f) => {
+                    const activa = f.clave === seleccionadaClave;
+                    return (
+                      <tr
+                        key={f.clave}
+                        onClick={() => setSeleccionadaClave(f.clave)}
+                        className={`cursor-pointer transition-colors ${
+                          activa ? "bg-indigo-50/70" : "hover:bg-slate-50/80"
+                        }`}
+                      >
+                        <td className="px-3.5 py-2.5 font-medium text-slate-900 whitespace-nowrap">
+                          {f.titulo}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-slate-600">
+                          {formatearHoras(f.horas)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-medium text-slate-900">
+                          {formatearMoneda(f.facturacionBase)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-slate-600">
+                          {formatearMoneda(f.costeHoras)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+                          {formatearMoneda(f.gasoilA)} /{" "}
+                          {formatearMoneda(f.gasoilB)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-medium text-rose-700">
+                          {formatearMoneda(f.costeTotal)}
+                        </td>
+                        <td
+                          className={`px-3 py-2.5 text-right font-semibold ${
+                            f.beneficio >= 0
+                              ? "text-emerald-700"
+                              : "text-rose-700"
+                          }`}
+                        >
+                          {formatearMoneda(f.beneficio)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-medium text-slate-800">
+                          {formatearPorcentaje(f.margenReal)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-semibold text-indigo-700">
+                          {formatearPorcentaje(f.margenSimulado)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         {toasts.length > 0 && (
           <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
