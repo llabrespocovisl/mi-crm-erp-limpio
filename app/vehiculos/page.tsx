@@ -21,6 +21,7 @@ import {
   LayoutList,
   Copy,
   FileText,
+  Fuel,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -31,10 +32,15 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 const ESTADOS_LOCAL_KEY = "vehiculos_estados_fallback_v1";
 
+type TipoGasoleo = "GASOIL_A" | "GASOIL_B";
+type FiltroGasoleoFicha = "TODOS" | "GASOIL_A" | "GASOIL_B";
+
 interface Vehiculo {
   id: string;
+  origen?: "vehiculos" | "equipos";
   nombre?: string | null;
   denominacion?: string | null;
+  codigo_o_matricula?: string | null;
   modelo?: string | null;
   marca?: string | null;
   vehiculo?: string | null;
@@ -42,20 +48,53 @@ interface Vehiculo {
   alias?: string | null;
   matricula?: string | null;
   tipo?: string | null;
+  categoria?: string | null;
+  tipo_gasoleo?: string | null;
   estado?: string | null;
   situacion?: string | null;
   disponibilidad?: string | null;
+  activo?: boolean | null;
   itv?: string | null;
   proxima_itv?: string | null;
   notas?: string | null;
 }
 
+interface DepositoGasoil {
+  id: string;
+  codigo?: string | null;
+  nombre?: string | null;
+  tipo_gasoleo?: string | null;
+}
+
+interface RepostajeVehiculo {
+  id: string;
+  deposito_id?: string | null;
+  fecha?: string | null;
+  matricula_o_equipo?: string | null;
+  operario_nombre?: string | null;
+  obra_nombre?: string | null;
+  litros?: number | null;
+  precio_litro?: number | null;
+  importe_total?: number | null;
+  notas?: string | null;
+}
+
 const ESTADOS_VEHICULO = ["OPERATIVO", "TALLER", "BAJA"];
 
+function obtenerMatriculaClave(v: Vehiculo): string {
+  return String(v.matricula || v.codigo_o_matricula || "")
+    .trim()
+    .toUpperCase();
+}
+
 function obtenerEstadoVehiculo(v: Vehiculo): string {
-  return String(
-    v.estado ?? v.situacion ?? v.disponibilidad ?? "OPERATIVO"
-  ).toUpperCase();
+  if (v.estado || v.situacion || v.disponibilidad) {
+    return String(
+      v.estado ?? v.situacion ?? v.disponibilidad
+    ).toUpperCase();
+  }
+  if (v.activo === false) return "BAJA";
+  return "OPERATIVO";
 }
 
 function obtenerNombreVehiculo(v: Vehiculo): string {
@@ -71,10 +110,90 @@ function obtenerNombreVehiculo(v: Vehiculo): string {
   ).trim();
 
   if (directo) return directo;
-  if ((v.matricula || "").trim()) {
-    return (v.matricula || "").trim().toUpperCase();
-  }
+  const mat = obtenerMatriculaClave(v);
+  if (mat) return mat;
   return `Vehículo #${v.id.slice(0, 8)}`;
+}
+
+function obtenerTipoVisibleVehiculo(v: Vehiculo): string {
+  return String(v.tipo || v.categoria || "").trim().toUpperCase();
+}
+
+function resolverTipoGasoleo(
+  tipoCampo?: string | null,
+  dep?: DepositoGasoil,
+  matricula?: string
+): TipoGasoleo {
+  const candidato = String(tipoCampo || dep?.tipo_gasoleo || "")
+    .trim()
+    .toUpperCase();
+  if (
+    candidato === "B" ||
+    candidato === "GASOIL_B" ||
+    candidato === "GASOIL B"
+  ) {
+    return "GASOIL_B";
+  }
+  if (
+    candidato === "A" ||
+    candidato === "GASOIL_A" ||
+    candidato === "GASOIL A"
+  ) {
+    return "GASOIL_A";
+  }
+
+  const textoDep = `${dep?.codigo || ""} ${dep?.nombre || ""}`
+    .trim()
+    .toUpperCase();
+  if (
+    textoDep.includes("GASOIL_B") ||
+    textoDep.includes("GASOIL B") ||
+    textoDep.endsWith("_B") ||
+    textoDep.endsWith(" B")
+  ) {
+    return "GASOIL_B";
+  }
+
+  const mat = String(matricula || "").toUpperCase();
+  if (
+    mat.includes("BOBCAT") ||
+    mat.includes("TAKEUCHI") ||
+    mat.includes("TRACTOR")
+  ) {
+    return "GASOIL_B";
+  }
+  return "GASOIL_A";
+}
+
+function etiquetaGasoleo(tipo: TipoGasoleo): string {
+  return tipo === "GASOIL_B" ? "Gasoil B" : "Gasoil A";
+}
+
+function formatearFechaCorta(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString("es-ES");
+  }
+  return String(raw);
+}
+
+function formatearLitros(valor: number | null | undefined): string {
+  const num = Number(valor ?? 0);
+  if (!Number.isFinite(num)) return "0 L";
+  return `${num.toLocaleString("es-ES", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })} L`;
+}
+
+function formatearCoste(valor: number | null | undefined): string {
+  const num = Number(valor ?? 0);
+  if (!Number.isFinite(num)) return "0,00 €";
+  return `${num.toLocaleString("es-ES", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
 }
 
 function estiloEstadoVehiculo(estado: string | null | undefined) {
@@ -220,6 +339,9 @@ function guardarEstadosFallback(mapa: Record<string, string>) {
 
 export default function VehiculosPage() {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
+  const [repostajes, setRepostajes] = useState<RepostajeVehiculo[]>([]);
+  const [depositos, setDepositos] = useState<DepositoGasoil[]>([]);
+
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -229,8 +351,14 @@ export default function VehiculosPage() {
   const [vista, setVista] = useState<"tarjetas" | "lista">("tarjetas");
 
   const [fichaVehiculo, setFichaVehiculo] = useState<Vehiculo | null>(null);
+  const [filtroGasoleoFicha, setFiltroGasoleoFicha] =
+    useState<FiltroGasoleoFicha>("TODOS");
+
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [editandoOrigen, setEditandoOrigen] = useState<
+    "vehiculos" | "equipos"
+  >("vehiculos");
   const [nombreForm, setNombreForm] = useState("");
   const [matriculaForm, setMatriculaForm] = useState("");
   const [tipoForm, setTipoForm] = useState("");
@@ -255,30 +383,78 @@ export default function VehiculosPage() {
     if (mostrarCargando) setCargando(true);
     setErrorCarga(null);
 
-    const { data, error } = await supabase.from("vehiculos").select("*");
+    const [
+      { data: vehData, error: vehError },
+      { data: eqData },
+      { data: repData },
+      { data: depData },
+    ] = await Promise.all([
+      supabase.from("vehiculos").select("*"),
+      supabase.from("equipos").select("*"),
+      supabase
+        .from("repostajes_gasoil")
+        .select("*")
+        .order("fecha", { ascending: false })
+        .limit(500),
+      supabase.from("depositos_gasoil").select("*"),
+    ]);
 
-    if (error) {
-      setErrorCarga(error.message);
+    if (vehError) {
+      setErrorCarga(vehError.message);
       setVehiculos([]);
     } else {
       const estadosLocal = leerEstadosFallback();
-      const lista = ((data ?? []) as Vehiculo[])
-        .map((item) => {
+
+      const desdeVehiculos = ((vehData ?? []) as Vehiculo[]).map(
+        (item): Vehiculo => {
           const estadoBd = item.estado ?? item.situacion ?? item.disponibilidad;
           const estadoFinal = (
             estadoBd ||
             estadosLocal[String(item.id)] ||
             "OPERATIVO"
           ).toUpperCase();
-          return { ...item, estado: estadoFinal };
+          return {
+            ...item,
+            origen: "vehiculos",
+            estado: estadoFinal,
+          };
+        }
+      );
+
+      const matriculasExistentes = new Set(
+        desdeVehiculos.map((v) => obtenerMatriculaClave(v)).filter(Boolean)
+      );
+
+      const desdeEquipos = ((eqData ?? []) as Vehiculo[])
+        .filter((eq) => {
+          const clave = obtenerMatriculaClave(eq);
+          return !clave || !matriculasExistentes.has(clave);
         })
-        .sort((a, b) =>
-          obtenerNombreVehiculo(a).localeCompare(obtenerNombreVehiculo(b), "es", {
-            sensitivity: "base",
-          })
-        );
+        .map((eq): Vehiculo => {
+          const estadoBd = eq.estado ?? eq.situacion ?? eq.disponibilidad;
+          const estadoFinal = (
+            estadoBd ||
+            estadosLocal[String(eq.id)] ||
+            (eq.activo === false ? "BAJA" : "OPERATIVO")
+          ).toUpperCase();
+          return {
+            ...eq,
+            origen: "equipos",
+            estado: estadoFinal,
+          };
+        });
+
+      const lista = [...desdeVehiculos, ...desdeEquipos].sort((a, b) =>
+        obtenerNombreVehiculo(a).localeCompare(obtenerNombreVehiculo(b), "es", {
+          sensitivity: "base",
+        })
+      );
+
       setVehiculos(lista);
     }
+
+    setRepostajes((repData ?? []) as RepostajeVehiculo[]);
+    setDepositos((depData ?? []) as DepositoGasoil[]);
 
     if (mostrarCargando) setCargando(false);
   }, []);
@@ -286,6 +462,76 @@ export default function VehiculosPage() {
   useEffect(() => {
     void cargarVehiculos(true);
   }, [cargarVehiculos]);
+
+  const mapaDepositos = useMemo(() => {
+    const map = new Map<string, DepositoGasoil>();
+    depositos.forEach((d) => map.set(d.id, d));
+    return map;
+  }, [depositos]);
+
+  const resumenGasoleoPorMatricula = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        litros: number;
+        importe: number;
+        count: number;
+        movimientos: Array<{
+          id: string;
+          fecha: string;
+          litros: number;
+          precioLitro: number;
+          importe: number;
+          conductor: string;
+          obra: string;
+          tipoGas: TipoGasoleo;
+          notas: string;
+        }>;
+      }
+    >();
+
+    for (const r of repostajes) {
+      const clave = String(r.matricula_o_equipo || "")
+        .trim()
+        .toUpperCase();
+      if (!clave) continue;
+
+      const dep = r.deposito_id ? mapaDepositos.get(r.deposito_id) : undefined;
+      const tipoGas = resolverTipoGasoleo(undefined, dep, clave);
+      const litros = Number(r.litros || 0);
+      const precio = Number(r.precio_litro || 0);
+      const importe =
+        r.importe_total !== undefined && r.importe_total !== null
+          ? Number(r.importe_total)
+          : litros * precio;
+
+      const actual = map.get(clave) || {
+        litros: 0,
+        importe: 0,
+        count: 0,
+        movimientos: [],
+      };
+
+      actual.litros += Number.isFinite(litros) ? litros : 0;
+      actual.importe += Number.isFinite(importe) ? importe : 0;
+      actual.count += 1;
+      actual.movimientos.push({
+        id: r.id,
+        fecha: formatearFechaCorta(r.fecha),
+        litros: Number.isFinite(litros) ? litros : 0,
+        precioLitro: Number.isFinite(precio) ? precio : 0,
+        importe: Number.isFinite(importe) ? importe : 0,
+        conductor: String(r.operario_nombre || "").trim() || "—",
+        obra: String(r.obra_nombre || "").trim() || "Reparto horas",
+        tipoGas,
+        notas: String(r.notas || "").trim(),
+      });
+
+      map.set(clave, actual);
+    }
+
+    return map;
+  }, [repostajes, mapaDepositos]);
 
   function construirPayload(
     datos: {
@@ -296,9 +542,23 @@ export default function VehiculosPage() {
       itv: string;
       notas: string;
     },
+    origen: "vehiculos" | "equipos",
     referencia?: Vehiculo
   ) {
-    const muestra = referencia || vehiculos[0];
+    if (origen === "equipos") {
+      const payloadEq: Record<string, string | boolean | null> = {
+        nombre: datos.nombre,
+        codigo_o_matricula: datos.matricula || null,
+        categoria: datos.tipo || null,
+        activo: datos.estado !== "BAJA",
+      };
+      if (referencia && "estado" in referencia) {
+        payloadEq.estado = datos.estado;
+      }
+      return payloadEq;
+    }
+
+    const muestra = referencia || vehiculos.find((v) => v.origen !== "equipos");
     const payload: Record<string, string | null> = {};
 
     if (!muestra || "nombre" in muestra) payload.nombre = datos.nombre;
@@ -326,6 +586,7 @@ export default function VehiculosPage() {
   function abrirNuevoVehiculo() {
     setFichaVehiculo(null);
     setEditandoId(null);
+    setEditandoOrigen("vehiculos");
     setNombreForm("");
     setMatriculaForm("");
     setTipoForm("");
@@ -339,6 +600,7 @@ export default function VehiculosPage() {
   function abrirEditarVehiculo(v: Vehiculo) {
     setFichaVehiculo(null);
     setEditandoId(v.id);
+    setEditandoOrigen(v.origen || "vehiculos");
     setNombreForm(
       (
         v.nombre ||
@@ -349,8 +611,8 @@ export default function VehiculosPage() {
         ""
       ).trim()
     );
-    setMatriculaForm((v.matricula || "").trim());
-    setTipoForm((v.tipo || "").trim());
+    setMatriculaForm(obtenerMatriculaClave(v));
+    setTipoForm(obtenerTipoVisibleVehiculo(v));
     setEstadoForm(obtenerEstadoVehiculo(v));
     const rawItv = (v.itv ?? v.proxima_itv ?? "").trim();
     const fechaItv = parsearFechaItv(rawItv);
@@ -396,12 +658,14 @@ export default function VehiculosPage() {
         itv: itvForm.trim(),
         notas: notasForm.trim(),
       },
+      editandoOrigen,
       existente
     );
 
     if (editandoId) {
+      const tablaDestino = editandoOrigen === "equipos" ? "equipos" : "vehiculos";
       const { error } = await supabase
-        .from("vehiculos")
+        .from(tablaDestino)
         .update(payload)
         .eq("id", editandoId);
 
@@ -412,7 +676,7 @@ export default function VehiculosPage() {
         delete sinEstado.disponibilidad;
 
         const retry = await supabase
-          .from("vehiculos")
+          .from(tablaDestino)
           .update(sinEstado)
           .eq("id", editandoId);
 
@@ -500,15 +764,18 @@ export default function VehiculosPage() {
     setOcupadoId(v.id);
     setAviso(null);
 
+    const tablaDestino = v.origen === "equipos" ? "equipos" : "vehiculos";
     const campoEstado =
-      "situacion" in v
+      v.origen === "equipos"
+        ? { activo: estadoNorm !== "BAJA" }
+        : "situacion" in v
         ? { situacion: estadoNorm }
         : "disponibilidad" in v
         ? { disponibilidad: estadoNorm }
         : { estado: estadoNorm };
 
     const { error } = await supabase
-      .from("vehiculos")
+      .from(tablaDestino)
       .update(campoEstado)
       .eq("id", v.id);
 
@@ -531,7 +798,9 @@ export default function VehiculosPage() {
       )
     );
     if (fichaVehiculo?.id === v.id) {
-      setFichaVehiculo((prev) => (prev ? { ...prev, estado: estadoNorm } : null));
+      setFichaVehiculo((prev) =>
+        prev ? { ...prev, estado: estadoNorm } : null
+      );
     }
     setAviso({
       tipo: "exito",
@@ -548,7 +817,11 @@ export default function VehiculosPage() {
     setOcupadoId(v.id);
     setAviso(null);
 
-    const { error } = await supabase.from("vehiculos").delete().eq("id", v.id);
+    const tablaDestino = v.origen === "equipos" ? "equipos" : "vehiculos";
+    const { error } = await supabase
+      .from(tablaDestino)
+      .delete()
+      .eq("id", v.id);
 
     if (error) {
       setAviso({
@@ -580,7 +853,7 @@ export default function VehiculosPage() {
   const tiposDisponibles = useMemo(() => {
     const setTipos = new Set<string>();
     for (const v of vehiculos) {
-      const t = (v.tipo || "").trim().toUpperCase();
+      const t = obtenerTipoVisibleVehiculo(v);
       if (t) setTipos.add(t);
     }
     return Array.from(setTipos).sort((a, b) =>
@@ -624,7 +897,7 @@ export default function VehiculosPage() {
 
     return vehiculos.filter((v) => {
       const estadoUpper = obtenerEstadoVehiculo(v);
-      const tipoUpper = (v.tipo || "").trim().toUpperCase();
+      const tipoUpper = obtenerTipoVisibleVehiculo(v);
 
       if (filtroEstado !== "TODOS" && estadoUpper !== filtroEstado) return false;
       if (filtroTipo !== "TODOS" && tipoUpper !== filtroTipo) return false;
@@ -642,7 +915,7 @@ export default function VehiculosPage() {
       if (!texto) return true;
 
       const nombre = obtenerNombreVehiculo(v).toLowerCase();
-      const matricula = (v.matricula || "").toLowerCase();
+      const matricula = obtenerMatriculaClave(v).toLowerCase();
       const tipo = tipoUpper.toLowerCase();
       const estado = estadoUpper.toLowerCase();
       const notas = (v.notas || "").toLowerCase();
@@ -657,18 +930,75 @@ export default function VehiculosPage() {
     });
   }, [vehiculos, busqueda, filtroEstado, filtroTipo, soloAlertasItv]);
 
+  const detalleGasoleoFicha = useMemo(() => {
+    if (!fichaVehiculo) {
+      return {
+        litros: 0,
+        importe: 0,
+        count: 0,
+        movimientos: [] as Array<{
+          id: string;
+          fecha: string;
+          litros: number;
+          precioLitro: number;
+          importe: number;
+          conductor: string;
+          obra: string;
+          tipoGas: TipoGasoleo;
+          notas: string;
+        }>,
+      };
+    }
+
+    const clave = obtenerMatriculaClave(fichaVehiculo);
+    const datos = clave ? resumenGasoleoPorMatricula.get(clave) : undefined;
+    if (!datos) {
+      return { litros: 0, importe: 0, count: 0, movimientos: [] };
+    }
+
+    const filtrados =
+      filtroGasoleoFicha === "TODOS"
+        ? datos.movimientos
+        : datos.movimientos.filter((m) => m.tipoGas === filtroGasoleoFicha);
+
+    const litros = filtrados.reduce((acc, m) => acc + m.litros, 0);
+    const importe = filtrados.reduce((acc, m) => acc + m.importe, 0);
+
+    return {
+      litros,
+      importe,
+      count: filtrados.length,
+      movimientos: filtrados,
+    };
+  }, [fichaVehiculo, resumenGasoleoPorMatricula, filtroGasoleoFicha]);
+
   function descargarCsvFlota() {
     const hoy = new Date().toISOString().slice(0, 10);
     exportarCsvFlota(`vehiculos-${hoy}.csv`, [
-      ["Denominación", "Matrícula", "Tipo", "Estado", "ITV", "Notas"],
-      ...vehiculosFiltrados.map((v) => [
-        obtenerNombreVehiculo(v),
-        v.matricula || "",
-        v.tipo || "",
-        obtenerEstadoVehiculo(v),
-        formatearItv(v.itv ?? v.proxima_itv) || "",
-        v.notas || "",
-      ]),
+      [
+        "Denominación",
+        "Matrícula",
+        "Tipo",
+        "Estado",
+        "ITV",
+        "Litros gasóleo",
+        "Importe gasóleo",
+        "Notas",
+      ],
+      ...vehiculosFiltrados.map((v) => {
+        const clave = obtenerMatriculaClave(v);
+        const gas = clave ? resumenGasoleoPorMatricula.get(clave) : undefined;
+        return [
+          obtenerNombreVehiculo(v),
+          clave,
+          obtenerTipoVisibleVehiculo(v),
+          obtenerEstadoVehiculo(v),
+          formatearItv(v.itv ?? v.proxima_itv) || "",
+          String(gas?.litros ?? 0),
+          String(gas?.importe ?? 0),
+          v.notas || "",
+        ];
+      }),
     ]);
   }
 
@@ -688,7 +1018,7 @@ export default function VehiculosPage() {
   return (
     <ModuloShell
       titulo="Vehículos y maquinaria"
-      descripcion="Control de flota de camiones, excavadoras, maquinaria, revisiones e ITV."
+      descripcion="Control de flota de camiones, excavadoras, maquinaria, revisiones, ITV y consumos de gasóleo."
       soloOperarioPermitido={false}
     >
       <div
@@ -950,8 +1280,8 @@ export default function VehiculosPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {vehiculosFiltrados.map((v) => {
               const nombreVisible = obtenerNombreVehiculo(v);
-              const matriculaVisible = (v.matricula || "").trim().toUpperCase();
-              const tipoVisible = (v.tipo || "").trim().toUpperCase();
+              const matriculaVisible = obtenerMatriculaClave(v);
+              const tipoVisible = obtenerTipoVisibleVehiculo(v);
               const mostrarMatricula =
                 matriculaVisible &&
                 nombreVisible.toUpperCase() !== matriculaVisible;
@@ -961,10 +1291,13 @@ export default function VehiculosPage() {
               const alertaItv = estadoAlertaItv(rawItv);
               const estadoActual = obtenerEstadoVehiculo(v);
               const ocupado = ocupadoId === v.id;
+              const resumenGas = matriculaVisible
+                ? resumenGasoleoPorMatricula.get(matriculaVisible)
+                : undefined;
 
               return (
                 <article
-                  key={v.id}
+                  key={`${v.origen || "veh"}-${v.id}`}
                   className="bg-white/95 border border-stone-200/75 rounded-[28px] p-5 flex flex-col justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
                 >
                   <div className="space-y-3">
@@ -972,7 +1305,10 @@ export default function VehiculosPage() {
                       <div className="min-w-0">
                         <button
                           type="button"
-                          onClick={() => setFichaVehiculo(v)}
+                          onClick={() => {
+                            setFiltroGasoleoFicha("TODOS");
+                            setFichaVehiculo(v);
+                          }}
                           className="font-semibold text-stone-900 hover:text-indigo-700 text-sm text-left truncate block max-w-full cursor-pointer"
                         >
                           {nombreVisible}
@@ -1017,15 +1353,22 @@ export default function VehiculosPage() {
                       </select>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
                       <span className="inline-flex items-center gap-1">
                         <CalendarCheck2 className="w-3.5 h-3.5 text-indigo-600" />
                         ITV: {itvTexto || "Sin registrar"}
                       </span>
 
-                      {alertaItv &&
-                        (alertaItv.tipo === "vencida" ||
-                          alertaItv.tipo === "proxima") && (
+                      <span className="inline-flex items-center gap-1 text-stone-700 font-medium">
+                        <Fuel className="w-3.5 h-3.5 text-amber-600" />
+                        {formatearLitros(resumenGas?.litros ?? 0)}
+                      </span>
+                    </div>
+
+                    {alertaItv &&
+                      (alertaItv.tipo === "vencida" ||
+                        alertaItv.tipo === "proxima") && (
+                        <div>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${
                               alertaItv.tipo === "vencida"
@@ -1035,8 +1378,8 @@ export default function VehiculosPage() {
                           >
                             {alertaItv.etiqueta}
                           </span>
-                        )}
-                    </div>
+                        </div>
+                      )}
 
                     {v.notas && (
                       <p className="text-[11px] text-stone-600 bg-[#FAF9F6] border border-stone-200/60 rounded-2xl px-3 py-2 line-clamp-2">
@@ -1048,10 +1391,13 @@ export default function VehiculosPage() {
                   <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setFichaVehiculo(v)}
+                      onClick={() => {
+                        setFiltroGasoleoFicha("TODOS");
+                        setFichaVehiculo(v);
+                      }}
                       className="px-3 py-1 rounded-full bg-[#FAF9F6] hover:bg-stone-100 border border-stone-200/80 text-stone-700 font-medium cursor-pointer"
                     >
-                      Ficha
+                      Ficha y gasóleo
                     </button>
 
                     <div className="flex items-center gap-1.5">
@@ -1085,22 +1431,28 @@ export default function VehiculosPage() {
             <div className="divide-y divide-stone-100">
               {vehiculosFiltrados.map((v) => {
                 const nombreVisible = obtenerNombreVehiculo(v);
-                const matriculaVisible = (v.matricula || "").trim().toUpperCase();
-                const tipoVisible = (v.tipo || "").trim().toUpperCase();
+                const matriculaVisible = obtenerMatriculaClave(v);
+                const tipoVisible = obtenerTipoVisibleVehiculo(v);
                 const rawItv = v.itv ?? v.proxima_itv;
                 const itvTexto = formatearItv(rawItv);
                 const estadoActual = obtenerEstadoVehiculo(v);
                 const ocupado = ocupadoId === v.id;
+                const resumenGas = matriculaVisible
+                  ? resumenGasoleoPorMatricula.get(matriculaVisible)
+                  : undefined;
 
                 return (
                   <div
-                    key={v.id}
+                    key={`${v.origen || "veh"}-${v.id}`}
                     className="px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs hover:bg-[#FAF9F6] transition-colors"
                   >
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <button
                         type="button"
-                        onClick={() => setFichaVehiculo(v)}
+                        onClick={() => {
+                          setFiltroGasoleoFicha("TODOS");
+                          setFichaVehiculo(v);
+                        }}
                         className="font-semibold text-stone-900 hover:text-indigo-700 truncate cursor-pointer"
                       >
                         {nombreVisible}
@@ -1125,6 +1477,9 @@ export default function VehiculosPage() {
                           ITV: {itvTexto}
                         </span>
                       )}
+                      <span className="text-[11px] text-stone-700 font-medium">
+                        Gasóleo: {formatearLitros(resumenGas?.litros ?? 0)}
+                      </span>
                     </div>
 
                     <div className="flex items-center justify-end gap-1.5 shrink-0">
@@ -1177,14 +1532,14 @@ export default function VehiculosPage() {
         )}
       </div>
 
-      {/* Modal de ficha rápida del vehículo */}
+      {/* Modal de ficha rápida del vehículo + historial de gasóleo */}
       {fichaVehiculo && (
         <div className="fixed inset-0 z-50 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] w-full max-w-md p-6 sm:p-7 space-y-4 text-xs">
+          <div className="bg-[#F7F5F0] border border-stone-200/80 rounded-[34px] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 sm:p-7 space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
               <div>
                 <span className="text-[11px] text-indigo-600 font-medium block">
-                  Ficha del vehículo
+                  Ficha del vehículo y gasóleo
                 </span>
                 <h3 className="text-base font-semibold text-stone-900">
                   {obtenerNombreVehiculo(fichaVehiculo)}
@@ -1214,22 +1569,23 @@ export default function VehiculosPage() {
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Tipo</span>
                 <strong className="text-stone-900 font-medium">
-                  {(fichaVehiculo.tipo || "").trim() || "No especificado"}
+                  {obtenerTipoVisibleVehiculo(fichaVehiculo) ||
+                    "No especificado"}
                 </strong>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-stone-400">Matrícula</span>
-                {fichaVehiculo.matricula ? (
+                <span className="text-stone-400">Matrícula / código</span>
+                {obtenerMatriculaClave(fichaVehiculo) ? (
                   <div className="flex items-center gap-1.5">
                     <strong className="text-stone-900 font-semibold">
-                      {fichaVehiculo.matricula.toUpperCase()}
+                      {obtenerMatriculaClave(fichaVehiculo)}
                     </strong>
                     <button
                       type="button"
                       onClick={() =>
                         void copiarDato(
-                          fichaVehiculo.matricula!.toUpperCase(),
+                          obtenerMatriculaClave(fichaVehiculo),
                           "Matrícula"
                         )
                       }
@@ -1247,8 +1603,9 @@ export default function VehiculosPage() {
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Próxima ITV</span>
                 <strong className="text-stone-900 font-medium">
-                  {formatearItv(fichaVehiculo.itv ?? fichaVehiculo.proxima_itv) ||
-                    "Sin registrar"}
+                  {formatearItv(
+                    fichaVehiculo.itv ?? fichaVehiculo.proxima_itv
+                  ) || "Sin registrar"}
                 </strong>
               </div>
 
@@ -1261,6 +1618,122 @@ export default function VehiculosPage() {
                   <p className="text-stone-700 bg-[#FAF9F6] rounded-2xl p-3">
                     {fichaVehiculo.notas}
                   </p>
+                </div>
+              )}
+            </div>
+
+            {/* Historial y resumen de gasóleo del vehículo */}
+            <div className="bg-white rounded-[26px] border border-stone-200/75 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-stone-900 inline-flex items-center gap-1.5">
+                  <Fuel className="w-4 h-4 text-amber-600" />
+                  Historial de gasóleo
+                </span>
+
+                <div className="inline-flex rounded-full border border-stone-200/80 bg-[#FAF9F6] p-0.5 text-[11px]">
+                  {(["TODOS", "GASOIL_A", "GASOIL_B"] as const).map((tp) => (
+                    <button
+                      key={tp}
+                      type="button"
+                      onClick={() => setFiltroGasoleoFicha(tp)}
+                      className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                        filtroGasoleoFicha === tp
+                          ? "bg-white text-stone-900 font-medium border border-stone-200/70"
+                          : "text-stone-600 hover:text-stone-900"
+                      }`}
+                    >
+                      {tp === "TODOS"
+                        ? "Todos"
+                        : tp === "GASOIL_A"
+                        ? "Gasoil A"
+                        : "Gasoil B"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5 text-xs">
+                <div className="bg-[#FAF9F6] rounded-2xl px-3 py-2.5 border border-stone-200/60">
+                  <span className="text-[10px] text-stone-400 block">
+                    Repostajes
+                  </span>
+                  <strong className="text-sm font-semibold text-stone-900">
+                    {detalleGasoleoFicha.count}
+                  </strong>
+                </div>
+                <div className="bg-[#FAF9F6] rounded-2xl px-3 py-2.5 border border-stone-200/60">
+                  <span className="text-[10px] text-stone-400 block">
+                    Litros consumidos
+                  </span>
+                  <strong className="text-sm font-semibold text-stone-900">
+                    {formatearLitros(detalleGasoleoFicha.litros)}
+                  </strong>
+                </div>
+                <div className="bg-[#FAF9F6] rounded-2xl px-3 py-2.5 border border-stone-200/60">
+                  <span className="text-[10px] text-stone-400 block">
+                    Coste acumulado
+                  </span>
+                  <strong className="text-sm font-semibold text-stone-900">
+                    {formatearCoste(detalleGasoleoFicha.importe)}
+                  </strong>
+                </div>
+              </div>
+
+              {detalleGasoleoFicha.movimientos.length === 0 ? (
+                <p className="text-xs text-stone-400 py-2">
+                  No hay repostajes registrados para este vehículo con el filtro
+                  actual.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px] text-left">
+                    <thead>
+                      <tr className="text-stone-400 border-b border-stone-100">
+                        <th className="py-1.5 pr-2 font-medium">Fecha</th>
+                        <th className="py-1.5 px-2 font-medium">Gasoil</th>
+                        <th className="py-1.5 px-2 font-medium">Conductor</th>
+                        <th className="py-1.5 px-2 font-medium">Obra</th>
+                        <th className="py-1.5 px-2 text-right font-medium">
+                          Litros
+                        </th>
+                        <th className="py-1.5 pl-2 text-right font-medium">
+                          Total
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {detalleGasoleoFicha.movimientos.map((m) => (
+                        <tr key={m.id}>
+                          <td className="py-1.5 pr-2 text-stone-600 whitespace-nowrap">
+                            {m.fecha}
+                          </td>
+                          <td className="py-1.5 px-2 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                m.tipoGas === "GASOIL_B"
+                                  ? "bg-indigo-50 text-indigo-800"
+                                  : "bg-sky-50 text-sky-800"
+                              }`}
+                            >
+                              {etiquetaGasoleo(m.tipoGas)}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-stone-800 whitespace-nowrap">
+                            {m.conductor}
+                          </td>
+                          <td className="py-1.5 px-2 text-stone-600 whitespace-nowrap">
+                            {m.obra}
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-medium text-stone-900 whitespace-nowrap">
+                            {formatearLitros(m.litros)}
+                          </td>
+                          <td className="py-1.5 pl-2 text-right font-medium text-stone-900 whitespace-nowrap">
+                            {formatearCoste(m.importe)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
