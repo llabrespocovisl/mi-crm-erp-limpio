@@ -42,10 +42,18 @@ interface Deposito {
 
 interface Equipo {
   id: string;
-  codigo_o_matricula: string;
-  nombre: string;
+  codigo_o_matricula?: string | null;
+  matricula?: string | null;
+  codigo?: string | null;
+  nombre?: string | null;
   categoria?: string | null;
   tipo_gasoleo?: string | null;
+}
+
+interface Operario {
+  id: string;
+  nombre?: string | null;
+  nombre_completo?: string | null;
 }
 
 interface CargaGasoil {
@@ -110,6 +118,29 @@ function normalizarRol(valorRol: string | null | undefined): RolInterno {
   if (limpio === "jefe") return "jefe";
   if (limpio === "operario" || limpio === "empleado") return "operario";
   return "admin";
+}
+
+function obtenerEtiquetaEquipo(eq: Equipo): string {
+  const mat = String(
+    eq.codigo_o_matricula || eq.matricula || eq.codigo || ""
+  ).trim();
+  const nom = String(eq.nombre || "").trim();
+  if (mat && nom && mat.toUpperCase() !== nom.toUpperCase()) {
+    return `${mat} · ${nom}`;
+  }
+  return mat || nom;
+}
+
+function obtenerValorMatriculaEquipo(eq: Equipo): string {
+  return String(
+    eq.codigo_o_matricula || eq.matricula || eq.codigo || eq.nombre || ""
+  )
+    .trim()
+    .toUpperCase();
+}
+
+function obtenerNombreOperario(op: Operario): string {
+  return String(op.nombre || op.nombre_completo || "").trim();
 }
 
 function resolverTipoGasoleo(
@@ -220,6 +251,7 @@ export default function GasoleoPage() {
     useState<TipoGasoleo>("GASOIL_A");
 
   const [equipos, setEquipos] = useState<Equipo[]>([]);
+  const [operarios, setOperarios] = useState<Operario[]>([]);
   const [cargas, setCargas] = useState<CargaGasoil[]>([]);
   const [repostajes, setRepostajes] = useState<Repostaje[]>([]);
 
@@ -241,7 +273,7 @@ export default function GasoleoPage() {
     "ninguno" | "repostaje" | "compra"
   >("ninguno");
 
-  // Estado de edición inline para admin
+  // Edición inline para admin
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [editFecha, setEditFecha] = useState("");
   const [editConductor, setEditConductor] = useState("");
@@ -255,6 +287,7 @@ export default function GasoleoPage() {
   const [repDepositoId, setRepDepositoId] = useState("");
   const [repFecha, setRepFecha] = useState("");
   const [repMatricula, setRepMatricula] = useState("");
+  const [matriculaManual, setMatriculaManual] = useState(false);
   const [repOperario, setRepOperario] = useState("");
   const [repObra, setRepObra] = useState("");
   const [repLitros, setRepLitros] = useState("");
@@ -268,7 +301,6 @@ export default function GasoleoPage() {
   const [cargaPrecioLitro, setCargaPrecioLitro] = useState("1.53");
   const [cargaNotas, setCargaNotas] = useState("");
 
-  // Admin siempre tiene acceso completo a modificar y borrar todo
   const esAdmin = rolUsuario === "admin";
   const esGestion = rolUsuario === "admin" || rolUsuario === "jefe";
 
@@ -319,11 +351,15 @@ export default function GasoleoPage() {
         const [
           { data: deps, error: errDeps },
           { data: eqs },
+          { data: vehs },
+          { data: ops },
           { data: reps, error: errReps },
           { data: crgs, error: errCrgs },
         ] = await Promise.all([
           supabase.from("depositos_gasoil").select("*").order("codigo"),
           supabase.from("equipos").select("*"),
+          supabase.from("vehiculos").select("*"),
+          supabase.from("operarios").select("*"),
           supabase
             .from("repostajes_gasoil")
             .select("*")
@@ -342,7 +378,22 @@ export default function GasoleoPage() {
 
         const listaDeps = (deps ?? []) as Deposito[];
         setDepositos(listaDeps);
-        setEquipos((eqs ?? []) as Equipo[]);
+
+        const combinadosVehiculos = [
+          ...((eqs ?? []) as Equipo[]),
+          ...((vehs ?? []) as Equipo[]),
+        ];
+        const vistosMat = new Set<string>();
+        const unicosVehiculos: Equipo[] = [];
+        combinadosVehiculos.forEach((item) => {
+          const clave = obtenerValorMatriculaEquipo(item);
+          if (clave && !vistosMat.has(clave)) {
+            vistosMat.add(clave);
+            unicosVehiculos.push(item);
+          }
+        });
+        setEquipos(unicosVehiculos);
+        setOperarios((ops ?? []) as Operario[]);
         setRepostajes((reps ?? []) as Repostaje[]);
         setCargas((crgs ?? []) as CargaGasoil[]);
 
@@ -473,9 +524,7 @@ export default function GasoleoPage() {
     }
 
     const eqMatch = equipos.find(
-      (eq) =>
-        String(eq.codigo_o_matricula || "").toUpperCase() ===
-        repMatricula.trim().toUpperCase()
+      (eq) => obtenerValorMatriculaEquipo(eq) === repMatricula.trim().toUpperCase()
     );
 
     setGuardando(true);
@@ -915,6 +964,77 @@ export default function GasoleoPage() {
     });
   }, [movimientosApartado, busqueda, filtroTipo, soloConObra, soloSinObra]);
 
+  const selectorMatriculaRepostaje = (
+    <div className="space-y-1.5">
+      <select
+        value={
+          matriculaManual
+            ? "__MANUAL__"
+            : equipos.some(
+                (eq) =>
+                  obtenerValorMatriculaEquipo(eq) ===
+                  repMatricula.trim().toUpperCase()
+              )
+            ? repMatricula.trim().toUpperCase()
+            : "__MANUAL__"
+        }
+        onChange={(e) => {
+          const val = e.target.value;
+          if (val === "__MANUAL__") {
+            setMatriculaManual(true);
+            setRepMatricula("");
+          } else {
+            setMatriculaManual(false);
+            setRepMatricula(val);
+          }
+        }}
+        className={`${INPUT_EQUILIBRADO} cursor-pointer`}
+      >
+        <option value="">Selecciona vehículo o matrícula...</option>
+        {equipos.map((eq) => {
+          const valor = obtenerValorMatriculaEquipo(eq);
+          return (
+            <option key={eq.id} value={valor}>
+              {obtenerEtiquetaEquipo(eq)}
+            </option>
+          );
+        })}
+        <option value="__MANUAL__">Escribir otra matrícula / equipo...</option>
+      </select>
+
+      {(matriculaManual || equipos.length === 0) && (
+        <input
+          type="text"
+          value={repMatricula}
+          onChange={(e) => setRepMatricula(e.target.value)}
+          placeholder="3955MVC / 8205LVX"
+          className={`${INPUT_EQUILIBRADO} uppercase`}
+          required
+        />
+      )}
+    </div>
+  );
+
+  const selectorConductorRepostaje = (
+    <div>
+      <input
+        type="text"
+        list="lista-conductores-gasoleo"
+        value={repOperario}
+        onChange={(e) => setRepOperario(e.target.value)}
+        placeholder="Selecciona o escribe conductor"
+        className={INPUT_EQUILIBRADO}
+      />
+      <datalist id="lista-conductores-gasoleo">
+        {operarios.map((op) => {
+          const nom = obtenerNombreOperario(op);
+          if (!nom) return null;
+          return <option key={op.id} value={nom} />;
+        })}
+      </datalist>
+    </div>
+  );
+
   return (
     <ModuloShell
       titulo="Gasóleo y consumos"
@@ -1321,7 +1441,7 @@ export default function GasoleoPage() {
               }}
               className="border-t border-slate-200/80 pt-4 space-y-3 text-xs"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-start">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1 pl-2">
                     Depósito
@@ -1358,26 +1478,13 @@ export default function GasoleoPage() {
                   <label className="block font-medium text-slate-700 mb-1 pl-2">
                     Conductor
                   </label>
-                  <input
-                    type="text"
-                    value={repOperario}
-                    onChange={(e) => setRepOperario(e.target.value)}
-                    placeholder="Nombre conductor"
-                    className={INPUT_EQUILIBRADO}
-                  />
+                  {selectorConductorRepostaje}
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1 pl-2">
                     Vehículo / Matrícula
                   </label>
-                  <input
-                    type="text"
-                    value={repMatricula}
-                    onChange={(e) => setRepMatricula(e.target.value)}
-                    placeholder="3955MVC / 8205LVX"
-                    className={`${INPUT_EQUILIBRADO} uppercase`}
-                    required
-                  />
+                  {selectorMatriculaRepostaje}
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1 pl-2">
