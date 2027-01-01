@@ -1,5 +1,4 @@
-"use client";
-
+﻿"use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
@@ -92,7 +91,7 @@ function numSeg(v: unknown): number {
   if (typeof v === "number") return Number.isFinite(v) ? v : 0;
   const n = Number(
     String(v)
-      .replace("�", "")
+      .replace("\u20ac", "")
       .replace("%", "")
       .replace(/\s+/g, "")
       .replace(",", ".")
@@ -118,7 +117,7 @@ function normCodObra(raw: unknown): string {
   if (!s || s === "SIN OBRA") return "";
   const m = s.match(/\bCOD\.?\s*\d+\b/);
   if (m) return m[0].replace(/\s+/g, "").replace(/^COD(\d+)$/, "COD.$1");
-  return s.split("�")[0]?.trim() || s;
+  return s.split("\u00b7")[0]?.trim() || s;
 }
 
 function normVehiculo(raw: unknown): string {
@@ -147,7 +146,7 @@ function detectarTipoGasoil(
     .join(" ");
   if (
     txt.includes("GASOIL B") ||
-    txt.includes("GAS�LEO B") ||
+    txt.includes("GAS\u00d3LEO B") ||
     txt.includes("B ") ||
     txt.endsWith(" B")
   ) {
@@ -158,7 +157,7 @@ function detectarTipoGasoil(
 
 function fmtEur(n: number): string {
   const val = Number.isFinite(n) ? n : 0;
-  return `${val.toFixed(2)} �`;
+  return `${val.toFixed(2)} \u20ac`;
 }
 
 function fmtPct(n: number): string {
@@ -224,7 +223,9 @@ export default function ViabilidadPage() {
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const ultimo = new Date(y, d.getMonth() + 1, 0).getDate();
     setFechaDesde((prev) => prev || `${y}-${m}-01`);
-    setFechaHasta((prev) => prev || `${y}-${m}-${String(ultimo).padStart(2, "0")}`);
+    setFechaHasta(
+      (prev) => prev || `${y}-${m}-${String(ultimo).padStart(2, "0")}`
+    );
   }, []);
 
   const mostrarToast = useCallback(
@@ -623,7 +624,7 @@ export default function ViabilidadPage() {
     }));
     mostrarToast(
       "info",
-      `${fila.codObra}: facturaci�n simulada ajustada a ${fmtEur(
+      `${fila.codObra}: facturaci\u00f3n simulada ajustada a ${fmtEur(
         factNecesaria
       )} para un ${margenObjetivoPct}% de margen.`
     );
@@ -681,21 +682,21 @@ export default function ViabilidadPage() {
   const handleExportarCsv = () => {
     descargarCsv("viabilidad-obras.csv", [
       [
-        "C�d. Obra",
+        "C\u00f3d. Obra",
         "Obra",
         "Cliente",
         "Horas",
-        "Prod. Partes (�)",
-        "Fact. Emitida (�)",
-        "Coste Horas (�)",
-        "Gasoil A (�)",
-        "Gasoil B (�)",
-        "Gasoil Total (�)",
-        "Coste Total (�)",
-        "Fact. Final (�)",
-        "Beneficio (�)",
+        "Prod. Partes (\u20ac)",
+        "Fact. Emitida (\u20ac)",
+        "Coste Horas (\u20ac)",
+        "Gasoil A (\u20ac)",
+        "Gasoil B (\u20ac)",
+        "Gasoil Total (\u20ac)",
+        "Coste Total (\u20ac)",
+        "Fact. Final (\u20ac)",
+        "Beneficio (\u20ac)",
         "Margen Real (%)",
-        "Fact. Simulada (�)",
+        "Fact. Simulada (\u20ac)",
         "Margen Simulado (%)",
       ],
       ...filasFiltradas.map((f) => [
@@ -730,19 +731,18 @@ export default function ViabilidadPage() {
   return (
     <ModuloShell
       titulo="Viabilidad por obra"
-      descripcion="Cruce de informes diarios, gas�leo A/B y facturas emitidas con vista en tarjeta y simulaci�n."
+      descripcion="Cruce de informes diarios, gas\u00f3leo A/B y facturas emitidas con vista en tarjeta y simulaci\u00f3n."
     >
       <div
         className={`${plusJakarta.className} font-normal tabular-nums text-slate-800 space-y-5`}
       >
-        {/* Barra superior de filtros y vista */}
         <section className="bg-gradient-to-r from-indigo-50/55 via-white to-sky-50/45 rounded-[28px] border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_10px_28px_-14px_rgba(79,70,229,0.12)]">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <div className="relative min-w-[210px]">
               <Search className="w-3.5 h-3.5 text-indigo-600/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar c�digo, obra o cliente..."
+                placeholder="Buscar c\u00f3digo, obra o cliente..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="w-full pl-9 pr-3.5 py-2 bg-white border border-slate-200/80 rounded-full text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
@@ -900,7 +900,6 @@ export default function ViabilidadPage() {
           </section>
         )}
 
-        {/* KPIs globales */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
           <div className="bg-gradient-to-b from-indigo-50/70 to-white rounded-2xl p-4 border border-slate-200/80">
             <p className="text-[11px] text-slate-500">Total horas</p>
@@ -944,7 +943,6 @@ export default function ViabilidadPage() {
           </div>
         </section>
 
-        {/* Contenido: Vista en Tarjeta (con pesta�a interactiva Resumen / Esquema / Simular) o Tabla */}
         {cargando ? (
           <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-10 text-center text-xs text-slate-500">
             Calculando viabilidad...
@@ -1018,7 +1016,7 @@ export default function ViabilidadPage() {
                         {f.obra}
                       </h3>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {f.cliente} � {f.totalHoras.toFixed(1)} h
+                        {f.cliente} \u00b7 {f.totalHoras.toFixed(1)} h
                       </p>
                     </div>
 
@@ -1038,7 +1036,6 @@ export default function ViabilidadPage() {
                     </div>
                   </div>
 
-                  {/* Pesta�as interactivas dentro de la tarjeta */}
                   <div className="inline-flex items-center bg-slate-100/90 p-1 rounded-full border border-slate-200/80 w-full justify-between">
                     {(
                       [
@@ -1113,7 +1110,7 @@ export default function ViabilidadPage() {
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-[11px]">
                           <span className="text-sky-900 font-medium">
-                            Facturaci�n final
+                            Facturaci\u00f3n final
                           </span>
                           <span className="font-semibold">
                             {fmtEur(f.facturacionFinal)}
@@ -1157,7 +1154,7 @@ export default function ViabilidadPage() {
                     <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-200/75 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <label className="text-[11px] font-medium text-slate-600">
-                          Fact. simulada (�)
+                          Fact. simulada (\u20ac)
                         </label>
                         <input
                           type="number"
@@ -1209,7 +1206,7 @@ export default function ViabilidadPage() {
                 <thead>
                   <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase text-slate-500">
                     <th className="py-3 px-4 sticky left-0 bg-slate-50/95">
-                      C�d. Obra
+                      C\u00f3d. Obra
                     </th>
                     <th className="py-3 px-4">Obra</th>
                     {columnasVisibles.cliente && (
@@ -1357,7 +1354,7 @@ export default function ViabilidadPage() {
                         <button
                           type="button"
                           onClick={() => void handleGuardarSimulacion(f)}
-                          title="Guardar simulaci�n"
+                          title="Guardar simulaci\u00f3n"
                           className="inline-flex items-center justify-center p-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 cursor-pointer"
                         >
                           <Save className="w-3.5 h-3.5" />
