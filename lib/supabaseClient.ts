@@ -1,20 +1,12 @@
 ﻿import { createBrowserClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "";
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-function crearClienteNavegador(): SupabaseClient | null {
-  if (!supabaseUrl || !supabaseAnonKey) {
-    if (typeof window !== "undefined") {
-      console.warn(
-        "Faltan NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY en las variables de entorno."
-      );
-    }
-    return null;
-  }
-
-  return createBrowserClient(supabaseUrl, supabaseAnonKey);
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    "Faltan NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY en las variables de entorno."
+  );
 }
 
-export const supabase: SupabaseClient | null = crearClienteNavegador();
+export const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
