@@ -197,11 +197,11 @@ function formatearNumeroPlano(valor: number | null | undefined): string {
 
 function formatearCoste(valor: number | null | undefined): string {
   const num = Number(valor ?? 0);
-  if (!Number.isFinite(num)) return "0,00 \u20ac";
+  if (!Number.isFinite(num)) return "0,00 €";
   return `${num.toLocaleString("es-ES", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} \u20ac`;
+  })} €`;
 }
 
 function FilaMovimientoEquilibrada({ mov }: { mov: MovimientoBase }) {
@@ -227,7 +227,7 @@ function FilaMovimientoEquilibrada({ mov }: { mov: MovimientoBase }) {
       }`}
     >
       <td className="py-3 pl-4 pr-3 rounded-l-2xl text-slate-600 whitespace-nowrap border-y border-l border-slate-200/75">
-        {mov.fechaTexto || "\u2014"}
+        {mov.fechaTexto || "—"}
       </td>
       <td className="py-3 px-3 whitespace-nowrap border-y border-slate-200/75">
         <div className="flex items-center gap-1.5">
@@ -252,11 +252,11 @@ function FilaMovimientoEquilibrada({ mov }: { mov: MovimientoBase }) {
         </div>
       </td>
       <td className="py-3 px-3 font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
-        {mov.conductor || "\u2014"}
+        {mov.conductor || "—"}
       </td>
       <td className="py-3 px-3 text-slate-700 whitespace-nowrap border-y border-slate-200/75">
         <div className="flex items-center gap-1.5">
-          <span>{mov.matricula || "\u2014"}</span>
+          <span>{mov.matricula || "—"}</span>
           {mov.esTractor && (
             <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900">
               TRACTOR
@@ -285,7 +285,7 @@ function FilaMovimientoEquilibrada({ mov }: { mov: MovimientoBase }) {
         {formatearCoste(mov.total)}
       </td>
       <td className="py-3 pl-3 pr-4 rounded-r-2xl text-slate-500 max-w-[220px] truncate border-y border-r border-slate-200/75">
-        {mov.observaciones || "\u2014"}
+        {mov.observaciones || "—"}
       </td>
     </tr>
   );
@@ -459,10 +459,10 @@ export default function GasoleoPage() {
             if (saldo <= UMBRAL_ALERTA_DEPOSITO) {
               pushToast(
                 "alerta",
-                `Dep\u00f3sito bajo (\u2264 ${UMBRAL_ALERTA_DEPOSITO} L)`,
+                `Depósito bajo (≤ ${UMBRAL_ALERTA_DEPOSITO} L)`,
                 `${dep.nombre} (${etiquetaGasoleo(
                   resolverTipoGasoleo(dep)
-                )}) est\u00e1 en ${formatearLitros(saldo)}.`
+                )}) está en ${formatearLitros(saldo)}.`
               );
             }
           });
@@ -471,7 +471,7 @@ export default function GasoleoPage() {
             pushToast(
               "exito",
               "Datos actualizados",
-              `${listaDeps.length} dep\u00f3sitos sincronizados con Supabase.`
+              `${listaDeps.length} depósitos sincronizados con Supabase.`
             );
           }
         }
@@ -479,7 +479,7 @@ export default function GasoleoPage() {
         const msg =
           err instanceof Error
             ? err.message
-            : "Error cargando datos de gas\u00f3leo";
+            : "Error cargando datos de gasóleo";
         setErrorCarga(msg);
         if (rolUsuario !== "operario") {
           pushToast("error", "Error de carga", msg);
@@ -551,14 +551,14 @@ export default function GasoleoPage() {
 
     if (!depIdEfectivo) {
       const msg =
-        "No hay ning\u00fan dep\u00f3sito disponible. Crea o revisa public.depositos_gasoil.";
+        "No hay ningún depósito disponible. Revisa public.depositos_gasoil.";
       setErrorCarga(msg);
-      pushToast("error", "Sin dep\u00f3sito", msg);
+      pushToast("error", "Sin depósito", msg);
       return;
     }
 
     if (!repMatricula.trim() || !Number.isFinite(litrosNum) || litrosNum <= 0) {
-      const msg = "Indica un veh\u00edculo/matr\u00edcula y litros mayor que 0.";
+      const msg = "Indica un vehículo/matrícula y litros mayor que 0.";
       setErrorCarga(msg);
       pushToast("error", "Datos incompletos", msg);
       return;
@@ -661,7 +661,7 @@ export default function GasoleoPage() {
       pushToast(
         "exito",
         "Compra registrada",
-        `${formatearLitros(litrosNum)} a\u00f1adidos a ${etiquetaGasoleo(
+        `${formatearLitros(litrosNum)} añadidos a ${etiquetaGasoleo(
           tipoGas
         )}.`
       );
@@ -867,28 +867,26 @@ export default function GasoleoPage() {
     });
   }, [movimientosApartado, busqueda, filtroTipo, soloConObra, soloSinObra]);
 
-  const opcionesDepositoSelect = depositos.length > 0 ? depositos : [];
-
   const formularioRepostajeCampos = (
     <div className="space-y-4 text-xs">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div>
           <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Dep\u00f3sito
+            Depósito
           </label>
           <select
             value={repDepositoId}
             onChange={(e) => onCambiarDepositoRep(e.target.value)}
             className={`${INPUT_EQUILIBRADO} cursor-pointer`}
           >
-            {opcionesDepositoSelect.length === 0 ? (
-              <option value="">Sin dep\u00f3sitos</option>
+            {depositos.length === 0 ? (
+              <option value="">Sin depósitos</option>
             ) : (
-              opcionesDepositoSelect.map((d) => {
+              depositos.map((d) => {
                 const tg = resolverTipoGasoleo(d);
                 return (
                   <option key={d.id} value={d.id}>
-                    {d.nombre} \u00b7 {etiquetaGasoleo(tg)}
+                    {d.nombre} · {etiquetaGasoleo(tg)}
                     {esGestion ? ` (${formatearLitros(d.saldo_litros)})` : ""}
                   </option>
                 );
@@ -912,7 +910,7 @@ export default function GasoleoPage() {
 
         <div>
           <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Veh\u00edculo / Matr\u00edcula *
+            Vehículo / Matrícula *
           </label>
           <input
             type="text"
@@ -957,7 +955,7 @@ export default function GasoleoPage() {
 
         <div>
           <label className="block font-medium text-slate-700 mb-1 pl-2">
-            C\u00f3d. Obra
+            Cód. Obra
           </label>
           <input
             type="text"
@@ -986,11 +984,11 @@ export default function GasoleoPage() {
 
   return (
     <ModuloShell
-      titulo="Gas\u00f3leo y consumos"
+      titulo="Gasóleo y consumos"
       descripcion={
         esGestion
-          ? "Control de Gasoil A y Gasoil B, dep\u00f3sitos, compras y repostajes."
-          : "Registro de repostajes en veh\u00edculos o maquinaria."
+          ? "Control de Gasoil A y Gasoil B, depósitos, compras y repostajes."
+          : "Registro de repostajes en vehículos o maquinaria."
       }
       soloOperarioPermitido={true}
     >
@@ -1023,8 +1021,8 @@ export default function GasoleoPage() {
                     Registrar repostaje
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Indica el dep\u00f3sito, el veh\u00edculo o m\u00e1quina y los
-                    litros repostados.
+                    Indica el depósito, el vehículo o máquina y los litros
+                    repostados.
                   </p>
                 </div>
               </div>
@@ -1046,7 +1044,7 @@ export default function GasoleoPage() {
 
             {cargando ? (
               <div className="py-8 text-center text-xs text-slate-400">
-                Cargando dep\u00f3sitos y equipos...
+                Cargando depósitos y equipos...
               </div>
             ) : (
               <form
@@ -1159,7 +1157,7 @@ export default function GasoleoPage() {
                     <Gauge className="w-4 h-4" />
                   </span>
                   <h3 className="text-sm font-medium text-slate-900 tracking-[-0.01em]">
-                    Control dep\u00f3sito \u00b7 {etiquetaGasoleo(apartadoGasoleo)}
+                    Control depósito · {etiquetaGasoleo(apartadoGasoleo)}
                   </h3>
                 </div>
 
@@ -1204,7 +1202,7 @@ export default function GasoleoPage() {
               {controlDeposito.capacidadMaxima > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
-                    <span>Nivel de ocupaci\u00f3n</span>
+                    <span>Nivel de ocupación</span>
                     <span>
                       {controlDeposito.porcentajeOcupacion.toFixed(1)}% (
                       {formatearLitros(controlDeposito.nivelActual)} /{" "}
@@ -1231,7 +1229,7 @@ export default function GasoleoPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs tabular-nums">
                 <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Capacidad m\u00e1xima
+                    Capacidad máxima
                   </span>
                   <span className="text-sm font-medium text-slate-900">
                     {formatearLitros(controlDeposito.capacidadMaxima)}
@@ -1240,7 +1238,7 @@ export default function GasoleoPage() {
 
                 <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    \u00daltimo precio (\u20ac/L)
+                    Último precio (€/L)
                   </span>
                   <span className="text-sm font-medium text-slate-900">
                     {formatearCoste(controlDeposito.ultimoPrecio)}
@@ -1273,7 +1271,7 @@ export default function GasoleoPage() {
                   }`}
                 >
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Nivel actual dep\u00f3sito
+                    Nivel actual depósito
                   </span>
                   <span
                     className={`text-sm font-medium ${
@@ -1288,7 +1286,7 @@ export default function GasoleoPage() {
 
                 <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
                   <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Valor stock actual (\u20ac)
+                    Valor stock actual (€)
                   </span>
                   <span className="text-sm font-medium text-slate-900">
                     {formatearCoste(controlDeposito.valorStockActual)}
@@ -1304,7 +1302,7 @@ export default function GasoleoPage() {
                     <Fuel className="w-4 h-4" />
                   </span>
                   <span>
-                    Movimientos \u00b7{" "}
+                    Movimientos ·{" "}
                     <strong className="font-medium text-slate-900">
                       {etiquetaGasoleo(apartadoGasoleo)}
                     </strong>
@@ -1373,7 +1371,7 @@ export default function GasoleoPage() {
                 >
                   <div>
                     <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Dep\u00f3sito ({etiquetaGasoleo(apartadoGasoleo)})
+                      Depósito ({etiquetaGasoleo(apartadoGasoleo)})
                     </label>
                     <select
                       value={cargaDepositoId}
@@ -1417,7 +1415,7 @@ export default function GasoleoPage() {
                   </div>
                   <div>
                     <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Precio / Litro (\u20ac)
+                      Precio / Litro (€)
                     </label>
                     <input
                       type="number"
@@ -1460,19 +1458,19 @@ export default function GasoleoPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                     <div>
                       <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Dep\u00f3sito
+                        Depósito
                       </label>
                       <select
                         value={repDepositoId}
                         onChange={(e) => onCambiarDepositoRep(e.target.value)}
                         className={`${INPUT_EQUILIBRADO} cursor-pointer`}
                       >
-                        {opcionesDepositoSelect.length === 0 ? (
-                          <option value="">Sin dep\u00f3sitos</option>
+                        {depositos.length === 0 ? (
+                          <option value="">Sin depósitos</option>
                         ) : (
-                          opcionesDepositoSelect.map((d) => (
+                          depositos.map((d) => (
                             <option key={d.id} value={d.id}>
-                              {d.nombre} \u00b7{" "}
+                              {d.nombre} ·{" "}
                               {etiquetaGasoleo(resolverTipoGasoleo(d))}
                             </option>
                           ))
@@ -1505,7 +1503,7 @@ export default function GasoleoPage() {
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Veh\u00edculo / Matr\u00edcula
+                        Vehículo / Matrícula
                       </label>
                       <input
                         type="text"
@@ -1518,7 +1516,7 @@ export default function GasoleoPage() {
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        C\u00f3d. Obra
+                        Cód. Obra
                       </label>
                       <input
                         type="text"
@@ -1577,7 +1575,7 @@ export default function GasoleoPage() {
                   <Search className="w-4 h-4 text-indigo-500/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="Buscar fecha, conductor, matr\u00edcula u obra..."
+                    placeholder="Buscar fecha, conductor, matrícula u obra..."
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
                     className="w-full text-xs pl-10 pr-4 py-2.5 rounded-2xl bg-white text-slate-800 placeholder:text-slate-400 border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
@@ -1643,9 +1641,9 @@ export default function GasoleoPage() {
                     <th className="py-2 px-3 font-medium">Tipo / Gasoil</th>
                     <th className="py-2 px-3 font-medium">Conductor</th>
                     <th className="py-2 px-3 font-medium">
-                      Veh\u00edculo/Matr\u00edcula
+                      Vehículo/Matrícula
                     </th>
-                    <th className="py-2 px-3 font-medium">C\u00f3d. Obra</th>
+                    <th className="py-2 px-3 font-medium">Cód. Obra</th>
                     <th className="py-2 px-3 text-right font-medium">Litros</th>
                     <th className="py-2 px-3 text-right font-medium">
                       Precio/Litro
@@ -1727,7 +1725,7 @@ export default function GasoleoPage() {
                       )
                     }
                     className="w-5 h-5 rounded-full hover:bg-black/5 flex items-center justify-center shrink-0 cursor-pointer"
-                    aria-label="Cerrar notificaci\u00f3n"
+                    aria-label="Cerrar notificación"
                   >
                     <X className="w-3 h-3" />
                   </button>
