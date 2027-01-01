@@ -574,10 +574,6 @@ export default function GasoleoPage() {
     setErrorCarga(null);
     try {
       const operarioFinal = repOperario.trim() || nombreSesion || "Operario";
-      const importeFinal =
-        esGestion && Number.isFinite(precioNum)
-          ? Number((litrosNum * precioNum).toFixed(2))
-          : 0;
       const tipoGas = resolverTipoGasoleo(depActual, repMatricula);
 
       const { error } = await supabase.from("repostajes_gasoil").insert({
@@ -589,7 +585,6 @@ export default function GasoleoPage() {
         obra_nombre: repObra.trim().toUpperCase() || null,
         litros: litrosNum,
         precio_litro: esGestion && Number.isFinite(precioNum) ? precioNum : 0,
-        importe_total: importeFinal,
         notas: repNotas.trim() || null,
       });
       if (error) throw error;
