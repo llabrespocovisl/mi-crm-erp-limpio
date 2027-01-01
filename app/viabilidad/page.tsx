@@ -1,800 +1,1009 @@
 ﻿"use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import ModuloShell from "../components/ModuloShell";
 import { supabase } from "../../lib/supabaseClient";
 import {
+  Building2,
+  Users,
+  Truck,
   LayoutGrid,
   Table as TableIcon,
-  Search,
+  RefreshCw,
   Download,
-  SlidersHorizontal,
-  AlertTriangle,
   CheckCircle2,
-  Save,
-  RotateCcw,
-  CalendarRange,
-  Calculator,
+  AlertTriangle,
   X,
+  Calendar,
+  SlidersHorizontal,
+  TrendingUp,
+  TrendingDown,
+  ShieldAlert,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
-type ModoVista = "tarjetas" | "tabla";
-type PestanaTarjeta = "resumen" | "esquema" | "simular";
+type RolInterno = "admin" | "jefe" | "operario";
+type NivelAnalisis = "OBRAS" | "OPERARIOS" | "VEHICULOS";
+type VistaModulo = "TARJETAS" | "TABLA";
+type PestanaTarjeta = "RESUMEN" | "ESQUEMA" | "SIMULAR" | "DESGLOSE";
+type FiltroRentabilidad = "TODOS" | "GANANCIA" | "PERDIDA" | "SIN_FACTURAR";
 
-interface FilaViabilidad {
-  id?: string;
-  codObra: string;
-  obra: string;
-  cliente: string;
-  totalHoras: number;
+interface FilaViabilidadBd {
+  id: string;
+  cod_obra: string;
+  obra?: string | null;
+  cliente?: string | null;
+  facturacion_simulada?: number | null;
+  notas?: string | null;
+}
+
+interface ObraFila {
+  id: string;
+  codigo?: string | null;
+  nombre?: string | null;
+  cliente?: string | null;
+  presupuesto?: number | null;
+}
+
+interface InformeDiarioFila {
+  id: string;
+  fecha?: string | null;
+  obra?: string | null;
+  cod_obra?: string | null;
+  cliente?: string | null;
+  operario?: string | null;
+  vehiculo?: string | null;
+  horas?: number | null;
+  con_martillo?: boolean | null;
+  precio_hora?: number | null;
+  importe?: number | null;
+  total?: number | null;
+  estado?: string | null;
+}
+
+interface FacturaFila {
+  id: string;
+  numero?: string | null;
+  fecha?: string | null;
+  obra?: string | null;
+  cod_obra?: string | null;
+  cliente?: string | null;
+  total?: number | null;
+  importe_total?: number | null;
+  base_imponible?: number | null;
+  estado?: string | null;
+}
+
+interface DepositoGasoil {
+  id: string;
+  codigo?: string | null;
+  nombre?: string | null;
+  tipo_gasoleo?: string | null;
+}
+
+interface RepostajeFila {
+  id: string;
+  deposito_id?: string | null;
+  fecha?: string | null;
+  matricula_o_equipo?: string | null;
+  operario_nombre?: string | null;
+  obra_nombre?: string | null;
+  litros?: number | null;
+  precio_litro?: number | null;
+  importe_total?: number | null;
+}
+
+interface OperarioFila {
+  id: string;
+  nombre?: string | null;
+  apellidos?: string | null;
+  precio_hora?: number | null;
+  extra_martillo?: number | null;
+}
+
+interface VehiculoFila {
+  id: string;
+  matricula?: string | null;
+  codigo_o_matricula?: string | null;
+  nombre?: string | null;
+  coste_hora?: number | null;
+}
+
+interface FilaAnalisis {
+  clave: string;
+  titulo: string;
+  subtitulo: string;
+  horas: number;
   produccionPartes: number;
   facturacionEmitida: number;
-  facturacionFinal: number;
+  facturacionBase: number;
   costeHoras: number;
-  gastoGasoilA: number;
-  gastoGasoilB: number;
-  gastoGasoilTotal: number;
+  gasoilA: number;
+  gasoilB: number;
+  gasoilTotal: number;
   costeTotal: number;
   beneficio: number;
-  margenRealPct: number;
+  margenReal: number;
   facturacionSimulada: number;
-  margenSimuladoPct: number;
+  margenSimulado: number;
+  sinFacturar: boolean;
+  enPerdida: boolean;
 }
 
-interface ToastMsg {
-  tipo: "ok" | "error" | "info";
-  texto: string;
+interface ToastItem {
+  id: string;
+  variante: "exito" | "alerta" | "error";
+  titulo: string;
+  mensaje: string;
 }
 
-type ColumnaKey =
-  | "cliente"
-  | "totalHoras"
-  | "produccionPartes"
-  | "facturacionEmitida"
-  | "costeHoras"
-  | "gastoGasoilA"
-  | "gastoGasoilB"
-  | "gastoGasoilTotal"
-  | "costeTotal"
-  | "facturacionFinal"
-  | "beneficio"
-  | "margenRealPct"
-  | "facturacionSimulada"
-  | "margenSimuladoPct";
+const INPUT_ESTILO =
+  "w-full text-xs px-3 py-2 rounded-2xl bg-slate-50/90 focus:bg-white text-slate-800 placeholder:text-slate-400 border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all";
 
-const COLUMNAS_INFO: { key: ColumnaKey; label: string }[] = [
-  { key: "cliente", label: "Cliente" },
-  { key: "totalHoras", label: "Total horas" },
-  { key: "produccionPartes", label: "Prod. partes" },
-  { key: "facturacionEmitida", label: "Fact. emitida" },
-  { key: "costeHoras", label: "Coste horas" },
-  { key: "gastoGasoilA", label: "Gasoil A" },
-  { key: "gastoGasoilB", label: "Gasoil B" },
-  { key: "gastoGasoilTotal", label: "Gasoil total" },
-  { key: "costeTotal", label: "Coste total" },
-  { key: "facturacionFinal", label: "Fact. final" },
-  { key: "beneficio", label: "Beneficio" },
-  { key: "margenRealPct", label: "Margen real" },
-  { key: "facturacionSimulada", label: "Fact. simulada" },
-  { key: "margenSimuladoPct", label: "Margen simulado" },
-];
-
-function numSeg(v: unknown): number {
-  if (v === null || v === undefined || v === "") return 0;
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  const n = Number(
-    String(v)
-      .replace("\u20ac", "")
-      .replace("%", "")
-      .replace(/\s+/g, "")
-      .replace(",", ".")
-      .trim()
-  );
-  return Number.isFinite(n) ? n : 0;
+function normalizarRol(valorRol: string | null | undefined): RolInterno {
+  const limpio = (valorRol || "").trim().toLowerCase();
+  if (limpio === "jefe") return "jefe";
+  if (limpio === "operario" || limpio === "empleado") return "operario";
+  return "admin";
 }
 
-function divSeg(numerador: number, denominador: number): number {
+function normalizarCodigoObra(raw: string | null | undefined): string {
+  const limpio = String(raw ?? "").trim().toUpperCase();
+  if (!limpio || limpio === "SIN OBRA" || limpio === "REPARTO HORAS") {
+    return "";
+  }
+  const matchCod = limpio.match(/COD\.?\s*\d+/i);
+  if (matchCod) {
+    return matchCod[0].replace(/\s+/g, "").toUpperCase();
+  }
+  return limpio.split("·")[0].trim();
+}
+
+function resolverTipoGasoleo(
+  dep?: DepositoGasoil,
+  matricula?: string | null
+): "GASOIL_A" | "GASOIL_B" {
+  const candidato = String(dep?.tipo_gasoleo ?? "").trim().toUpperCase();
   if (
-    !Number.isFinite(numerador) ||
-    !Number.isFinite(denominador) ||
-    denominador === 0
+    candidato === "B" ||
+    candidato === "GASOIL_B" ||
+    candidato === "GASOIL B"
   ) {
-    return 0;
+    return "GASOIL_B";
   }
-  const r = numerador / denominador;
-  return Number.isFinite(r) ? r : 0;
-}
-
-function normCodObra(raw: unknown): string {
-  const s = String(raw ?? "").trim().toUpperCase();
-  if (!s || s === "SIN OBRA") return "";
-  const m = s.match(/\bCOD\.?\s*\d+\b/);
-  if (m) return m[0].replace(/\s+/g, "").replace(/^COD(\d+)$/, "COD.$1");
-  return s.split("\u00b7")[0]?.trim() || s;
-}
-
-function normVehiculo(raw: unknown): string {
-  return String(raw ?? "").trim().toUpperCase();
-}
-
-function detectarTipoGasoil(
-  row: Record<string, unknown>,
-  depositosMap: Map<string, "A" | "B">
-): "A" | "B" {
-  const depId = String(row.deposito_id ?? "").trim();
-  if (depId && depositosMap.has(depId)) {
-    const t = depositosMap.get(depId);
-    if (t === "B" || t === "A") return t;
-  }
-  const txt = [
-    row.tipo_gasoleo,
-    row.tipo_combustible,
-    row.gasoleo,
-    row.deposito_nombre,
-    row.observaciones,
-    row.vehiculo,
-    row.matricula,
-  ]
-    .map((x) => String(x ?? "").toUpperCase())
-    .join(" ");
+  const textoDep = `${dep?.codigo ?? ""} ${dep?.nombre ?? ""}`
+    .trim()
+    .toUpperCase();
   if (
-    txt.includes("GASOIL B") ||
-    txt.includes("GAS\u00d3LEO B") ||
-    txt.includes("B ") ||
-    txt.endsWith(" B")
+    textoDep.includes("GASOIL_B") ||
+    textoDep.includes("GASOIL B") ||
+    textoDep.endsWith("_B") ||
+    textoDep.endsWith(" B")
   ) {
-    return "B";
+    return "GASOIL_B";
   }
-  return "A";
+  const mat = String(matricula ?? "").toUpperCase();
+  if (
+    mat.includes("BOBCAT") ||
+    mat.includes("TAKEUCHI") ||
+    mat.includes("TRACTOR")
+  ) {
+    return "GASOIL_B";
+  }
+  return "GASOIL_A";
 }
 
-function fmtEur(n: number): string {
-  const val = Number.isFinite(n) ? n : 0;
-  return `${val.toFixed(2)} \u20ac`;
+function dentroDeRango(
+  fechaRaw: string | null | undefined,
+  activo: boolean,
+  desde: string,
+  hasta: string
+): boolean {
+  if (!activo) return true;
+  if (!fechaRaw) return true;
+  const f = String(fechaRaw).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return true;
+  if (desde && f < desde) return false;
+  if (hasta && f > hasta) return false;
+  return true;
 }
 
-function fmtPct(n: number): string {
-  const val = Number.isFinite(n) ? n : 0;
-  return `${val.toFixed(1)}%`;
+function formatearMoneda(valor: number | null | undefined): string {
+  const num = Number(valor ?? 0);
+  if (!Number.isFinite(num)) return "0,00 €";
+  return `${num.toLocaleString("es-ES", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
 }
 
-function descargarCsv(nombre: string, filas: string[][]) {
-  const csv = filas
-    .map((r) =>
-      r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
-    )
-    .join("\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nombre;
-  a.click();
-  URL.revokeObjectURL(url);
+function formatearHoras(valor: number | null | undefined): string {
+  const num = Number(valor ?? 0);
+  if (!Number.isFinite(num)) return "0 h";
+  return `${num.toLocaleString("es-ES", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  })} h`;
+}
+
+function formatearPorcentaje(valor: number | null | undefined): string {
+  const num = Number(valor ?? 0);
+  if (!Number.isFinite(num)) return "0,0%";
+  return `${num.toLocaleString("es-ES", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}%`;
 }
 
 export default function ViabilidadPage() {
-  const [modoVista, setModoVista] = useState<ModoVista>("tarjetas");
-  const [filtrarPorFecha, setFiltrarPorFecha] = useState<boolean>(false);
-  const [fechaDesde, setFechaDesde] = useState<string>("");
-  const [fechaHasta, setFechaHasta] = useState<string>("");
-  const [busqueda, setBusqueda] = useState<string>("");
-  const [simulacionesLocales, setSimulacionesLocales] = useState<
-    Record<string, number>
-  >({});
-  const [pestanaPorObra, setPestanaPorObra] = useState<
+  const [rolUsuario, setRolUsuario] = useState<RolInterno>("admin");
+  const [cargando, setCargando] = useState(true);
+  const [guardandoSimId, setGuardandoSimId] = useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [nivel, setNivel] = useState<NivelAnalisis>("OBRAS");
+  const [vista, setVista] = useState<VistaModulo>("TARJETAS");
+  const [filtroRentabilidad, setFiltroRentabilidad] =
+    useState<FiltroRentabilidad>("TODOS");
+  const [busqueda, setBusqueda] = useState("");
+
+  const [usarRangoFecha, setUsarRangoFecha] = useState(false);
+  const [fechaDesde, setFechaDesde] = useState("2026-11-01");
+  const [fechaHasta, setFechaHasta] = useState("2026-11-30");
+
+  const [pestanaPorClave, setPestanaPorClave] = useState<
     Record<string, PestanaTarjeta>
   >({});
-  const [margenObjetivoPct, setMargenObjetivoPct] = useState<number>(20);
-  const [columnasVisibles, setColumnasVisibles] = useState<
-    Record<ColumnaKey, boolean>
-  >({
-    cliente: true,
-    totalHoras: true,
-    produccionPartes: true,
-    facturacionEmitida: true,
-    costeHoras: true,
-    gastoGasoilA: true,
-    gastoGasoilB: true,
-    gastoGasoilTotal: true,
-    costeTotal: true,
-    facturacionFinal: true,
-    beneficio: true,
-    margenRealPct: true,
-    facturacionSimulada: true,
-    margenSimuladoPct: true,
-  });
-  const [mostrarSelectorCols, setMostrarSelectorCols] =
-    useState<boolean>(false);
-  const [toast, setToast] = useState<ToastMsg | null>(null);
-  const [cargando, setCargando] = useState<boolean>(false);
-  const [filasBase, setFilasBase] = useState<FilaViabilidad[]>([]);
+  const [simulacionDraft, setSimulacionDraft] = useState<Record<string, string>>(
+    {}
+  );
+  const [margenObjetivo, setMargenObjetivo] = useState("20");
 
-  useEffect(() => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const ultimo = new Date(y, d.getMonth() + 1, 0).getDate();
-    setFechaDesde((prev) => prev || `${y}-${m}-01`);
-    setFechaHasta(
-      (prev) => prev || `${y}-${m}-${String(ultimo).padStart(2, "0")}`
-    );
-  }, []);
+  const [viabilidadBd, setViabilidadBd] = useState<FilaViabilidadBd[]>([]);
+  const [obras, setObras] = useState<ObraFila[]>([]);
+  const [informes, setInformes] = useState<InformeDiarioFila[]>([]);
+  const [facturas, setFacturas] = useState<FacturaFila[]>([]);
+  const [depositos, setDepositos] = useState<DepositoGasoil[]>([]);
+  const [repostajes, setRepostajes] = useState<RepostajeFila[]>([]);
+  const [operarios, setOperarios] = useState<OperarioFila[]>([]);
+  const [vehiculos, setVehiculos] = useState<VehiculoFila[]>([]);
 
-  const mostrarToast = useCallback(
-    (tipo: ToastMsg["tipo"], texto: string) => {
-      setToast({ tipo, texto });
-      setTimeout(() => {
-        setToast((prev) => (prev?.texto === texto ? null : prev));
-      }, 4500);
+  const esOperario = rolUsuario === "operario";
+
+  const pushToast = useCallback(
+    (variante: ToastItem["variante"], titulo: string, mensaje: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, variante, titulo, mensaje }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 5500);
     },
     []
   );
 
-  const cargarDatosViabilidad = useCallback(async () => {
-    if (!supabase) return;
-    setCargando(true);
+  const cargarDatos = useCallback(
+    async (mostrarToast = false) => {
+      setCargando(true);
+      setErrorCarga(null);
 
-    try {
-      const [obrasRes, partesRes, repRes, depRes, factRes, viabRes] =
-        await Promise.allSettled([
-          supabase.from("obras").select("codigo, nombre, cliente"),
-          supabase.from("informes_diarios").select("*"),
-          supabase.from("repostajes_gasoil").select("*"),
-          supabase.from("depositos_gasoil").select("*"),
-          supabase.from("facturas").select("*"),
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+        let rolDetectado: RolInterno = "admin";
+
+        if (user) {
+          const meta = (user.user_metadata || {}) as Record<string, unknown>;
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", user.id)
+            .single();
+          const p = (profile || {}) as Record<string, unknown>;
+          rolDetectado = normalizarRol(String(p.rol || meta.rol || "admin"));
+        }
+        setRolUsuario(rolDetectado);
+
+        if (rolDetectado === "operario") {
+          setCargando(false);
+          return;
+        }
+
+        const [
+          { data: viabData },
+          { data: obrasData },
+          { data: infData },
+          { data: facData },
+          { data: depData },
+          { data: repData },
+          { data: opData },
+          { data: vehData },
+        ] = await Promise.all([
           supabase.from("viabilidad").select("*"),
+          supabase.from("obras").select("*"),
+          supabase.from("informes_diarios").select("*"),
+          supabase.from("facturas").select("*"),
+          supabase.from("depositos_gasoil").select("*"),
+          supabase.from("repostajes_gasoil").select("*"),
+          supabase.from("operarios").select("*"),
+          supabase.from("vehiculos").select("*"),
         ]);
 
-      const mapaObras = new Map<string, { nombre: string; cliente: string }>();
-      if (obrasRes.status === "fulfilled" && !obrasRes.value.error) {
-        for (const r of (obrasRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          const cod = normCodObra(r.codigo ?? r.nombre);
-          const nom = String(r.nombre ?? r.codigo ?? cod).trim();
-          const cli = String(r.cliente ?? "Sin cliente asignado").trim();
-          if (cod) {
-            mapaObras.set(cod, {
-              nombre: nom || cod,
-              cliente: cli || "Sin cliente asignado",
-            });
+        const listaViab = (viabData ?? []) as FilaViabilidadBd[];
+        setViabilidadBd(listaViab);
+        setObras((obrasData ?? []) as ObraFila[]);
+        setInformes((infData ?? []) as InformeDiarioFila[]);
+        setFacturas((facData ?? []) as FacturaFila[]);
+        setDepositos((depData ?? []) as DepositoGasoil[]);
+        setRepostajes((repData ?? []) as RepostajeFila[]);
+        setOperarios((opData ?? []) as OperarioFila[]);
+        setVehiculos((vehData ?? []) as VehiculoFila[]);
+
+        const inicialSim: Record<string, string> = {};
+        listaViab.forEach((row) => {
+          const cod = normalizarCodigoObra(row.cod_obra);
+          if (
+            cod &&
+            row.facturacion_simulada !== undefined &&
+            row.facturacion_simulada !== null
+          ) {
+            inicialSim[cod] = String(row.facturacion_simulada);
           }
-        }
-      }
+        });
+        setSimulacionDraft((prev) => ({ ...inicialSim, ...prev }));
 
-      const viabGuardada = new Map<
-        string,
-        {
-          id?: string;
-          facturacionSimulada: number;
-          obra?: string;
-          cliente?: string;
-        }
-      >();
-      if (viabRes.status === "fulfilled" && !viabRes.value.error) {
-        for (const r of (viabRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          const cod = normCodObra(r.cod_obra ?? r.obra);
-          if (cod) {
-            viabGuardada.set(cod, {
-              id: r.id ? String(r.id) : undefined,
-              facturacionSimulada: numSeg(r.facturacion_simulada),
-              obra: String(r.obra ?? "").trim(),
-              cliente: String(r.cliente ?? "").trim(),
-            });
-          }
-        }
-      }
-
-      const enRango = (fechaRaw: unknown): boolean => {
-        if (!filtrarPorFecha) return true;
-        const f = String(fechaRaw ?? "").slice(0, 10);
-        if (!f) return true;
-        if (fechaDesde && f < fechaDesde) return false;
-        if (fechaHasta && f > fechaHasta) return false;
-        return true;
-      };
-
-      const horasPorObra = new Map<string, number>();
-      const prodPorObra = new Map<string, number>();
-      const costeHorasPorObra = new Map<string, number>();
-      const clientePorObra = new Map<string, string>();
-      const nombreObraMap = new Map<string, string>();
-      const horasObraVehiculo = new Map<string, number>();
-      const horasTotalesVehiculo = new Map<string, number>();
-
-      if (partesRes.status === "fulfilled" && !partesRes.value.error) {
-        for (const r of (partesRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          if (!enRango(r.fecha ?? r.created_at)) continue;
-          const cod = normCodObra(r.cod_obra ?? r.obra);
-          const h = numSeg(r.horas ?? r.horas_totales);
-          const imp = numSeg(r.importe_total ?? r.importe ?? r.total);
-          const prod = imp > 0 ? imp : h * numSeg(r.precio_hora);
-          const cHoras =
-            numSeg(r.coste_mano_obra) > 0
-              ? numSeg(r.coste_mano_obra)
-              : h * 30;
-          const veh = normVehiculo(r.vehiculo ?? r.matricula);
-
-          if (veh && h > 0) {
-            horasTotalesVehiculo.set(
-              veh,
-              (horasTotalesVehiculo.get(veh) ?? 0) + h
-            );
-          }
-
-          if (cod) {
-            horasPorObra.set(cod, (horasPorObra.get(cod) ?? 0) + h);
-            prodPorObra.set(cod, (prodPorObra.get(cod) ?? 0) + prod);
-            costeHorasPorObra.set(
-              cod,
-              (costeHorasPorObra.get(cod) ?? 0) + cHoras
-            );
-            if (!nombreObraMap.has(cod)) {
-              nombreObraMap.set(
-                cod,
-                mapaObras.get(cod)?.nombre ||
-                  String(r.obra ?? cod).trim() ||
-                  cod
-              );
-            }
-            if (!clientePorObra.has(cod)) {
-              const cli =
-                String(r.cliente ?? "").trim() ||
-                mapaObras.get(cod)?.cliente ||
-                "Sin cliente asignado";
-              clientePorObra.set(cod, cli);
-            }
-            if (veh && h > 0) {
-              const clave = `${cod}__${veh}`;
-              horasObraVehiculo.set(
-                clave,
-                (horasObraVehiculo.get(clave) ?? 0) + h
-              );
-            }
-          }
-        }
-      }
-
-      const depositosTipo = new Map<string, "A" | "B">();
-      if (depRes.status === "fulfilled" && !depRes.value.error) {
-        for (const d of (depRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          const id = String(d.id ?? "").trim();
-          const txt =
-            `${d.tipo_gasoleo ?? ""} ${d.codigo ?? ""} ${d.nombre ?? ""}`.toUpperCase();
-          if (id) {
-            depositosTipo.set(
-              id,
-              txt.includes("B") && !txt.includes("A") ? "B" : "A"
-            );
-          }
-        }
-      }
-
-      const gasoilADirecto = new Map<string, number>();
-      const gasoilBDirecto = new Map<string, number>();
-      const gasoilASinObraVeh = new Map<string, number>();
-      const gasoilBSinObraVeh = new Map<string, number>();
-
-      if (repRes.status === "fulfilled" && !repRes.value.error) {
-        for (const r of (repRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          if (!enRango(r.fecha ?? r.created_at)) continue;
-          const litros = numSeg(r.litros);
-          const precio = numSeg(r.precio_litro ?? r.precio);
-          const importe =
-            numSeg(r.total ?? r.importe) > 0
-              ? numSeg(r.total ?? r.importe)
-              : litros * precio;
-          if (importe <= 0) continue;
-
-          const tipo = detectarTipoGasoil(r, depositosTipo);
-          const cod = normCodObra(r.cod_obra ?? r.obra_nombre ?? r.obra);
-          const veh = normVehiculo(r.vehiculo ?? r.matricula);
-
-          if (cod) {
-            if (tipo === "B") {
-              gasoilBDirecto.set(cod, (gasoilBDirecto.get(cod) ?? 0) + importe);
-            } else {
-              gasoilADirecto.set(cod, (gasoilADirecto.get(cod) ?? 0) + importe);
-            }
-          } else if (veh) {
-            if (tipo === "B") {
-              gasoilBSinObraVeh.set(
-                veh,
-                (gasoilBSinObraVeh.get(veh) ?? 0) + importe
-              );
-            } else {
-              gasoilASinObraVeh.set(
-                veh,
-                (gasoilASinObraVeh.get(veh) ?? 0) + importe
-              );
-            }
-          }
-        }
-      }
-
-      const gasoilAProp = new Map<string, number>();
-      const gasoilBProp = new Map<string, number>();
-
-      for (const [clave, hObraVeh] of horasObraVehiculo.entries()) {
-        const [cod, veh] = clave.split("__");
-        const hTotVeh = horasTotalesVehiculo.get(veh) ?? 0;
-        const prop = divSeg(hObraVeh, hTotVeh);
-        const sinA = gasoilASinObraVeh.get(veh) ?? 0;
-        const sinB = gasoilBSinObraVeh.get(veh) ?? 0;
-        if (sinA > 0) {
-          gasoilAProp.set(cod, (gasoilAProp.get(cod) ?? 0) + sinA * prop);
-        }
-        if (sinB > 0) {
-          gasoilBProp.set(cod, (gasoilBProp.get(cod) ?? 0) + sinB * prop);
-        }
-      }
-
-      const factPorObra = new Map<string, number>();
-      if (factRes.status === "fulfilled" && !factRes.value.error) {
-        for (const f of (factRes.value.data ?? []) as Record<
-          string,
-          unknown
-        >[]) {
-          const estado = String(f.estado ?? "").trim().toUpperCase();
-          if (estado === "ANULADA" || estado === "CANCELADA") continue;
-          if (!enRango(f.fecha ?? f.fecha_emision ?? f.created_at)) continue;
-          const cod = normCodObra(f.cod_obra ?? f.obra);
-          if (!cod) continue;
-          const imp =
-            numSeg(f.base_imponible) > 0
-              ? numSeg(f.base_imponible)
-              : numSeg(f.importe_base) > 0
-              ? numSeg(f.importe_base)
-              : numSeg(f.total) > 0
-              ? numSeg(f.total)
-              : numSeg(f.importe_total);
-          factPorObra.set(cod, (factPorObra.get(cod) ?? 0) + imp);
-        }
-      }
-
-      const codigosTodos = new Set<string>([
-        ...mapaObras.keys(),
-        ...viabGuardada.keys(),
-        ...horasPorObra.keys(),
-        ...factPorObra.keys(),
-        ...gasoilADirecto.keys(),
-        ...gasoilBDirecto.keys(),
-      ]);
-
-      const calculadas: FilaViabilidad[] = Array.from(codigosTodos)
-        .filter(Boolean)
-        .map((cod) => {
-          const totalHoras = numSeg(horasPorObra.get(cod));
-          const produccionPartes = numSeg(prodPorObra.get(cod));
-          const facturacionEmitida = numSeg(factPorObra.get(cod));
-          const facturacionFinal =
-            facturacionEmitida > 0 ? facturacionEmitida : produccionPartes;
-          const costeHoras = numSeg(costeHorasPorObra.get(cod));
-          const gastoGasoilA = numSeg(
-            (gasoilADirecto.get(cod) ?? 0) + (gasoilAProp.get(cod) ?? 0)
+        if (mostrarToast) {
+          pushToast(
+            "exito",
+            "Viabilidad actualizada",
+            "Datos cruzados con informes diarios, gasóleo y facturas."
           );
-          const gastoGasoilB = numSeg(
-            (gasoilBDirecto.get(cod) ?? 0) + (gasoilBProp.get(cod) ?? 0)
-          );
-          const gastoGasoilTotal = Number(
-            (gastoGasoilA + gastoGasoilB).toFixed(2)
-          );
-          const costeTotal = Number((costeHoras + gastoGasoilTotal).toFixed(2));
-          const beneficio = Number(
-            (facturacionFinal - costeTotal).toFixed(2)
-          );
-          const margenRealPct =
-            facturacionFinal !== 0
-              ? Number((divSeg(beneficio, facturacionFinal) * 100).toFixed(1))
-              : 0;
-
-          const guardada = viabGuardada.get(cod);
-          const factSim =
-            simulacionesLocales[cod] !== undefined
-              ? simulacionesLocales[cod]
-              : guardada?.facturacionSimulada ?? facturacionFinal;
-          const benSim = factSim - costeTotal;
-          const margenSimuladoPct =
-            factSim !== 0
-              ? Number((divSeg(benSim, factSim) * 100).toFixed(1))
-              : 0;
-
-          return {
-            id: guardada?.id,
-            codObra: cod,
-            obra:
-              guardada?.obra ||
-              nombreObraMap.get(cod) ||
-              mapaObras.get(cod)?.nombre ||
-              cod,
-            cliente:
-              guardada?.cliente ||
-              clientePorObra.get(cod) ||
-              mapaObras.get(cod)?.cliente ||
-              "Sin cliente asignado",
-            totalHoras: Number(totalHoras.toFixed(2)),
-            produccionPartes: Number(produccionPartes.toFixed(2)),
-            facturacionEmitida: Number(facturacionEmitida.toFixed(2)),
-            facturacionFinal: Number(facturacionFinal.toFixed(2)),
-            costeHoras: Number(costeHoras.toFixed(2)),
-            gastoGasoilA: Number(gastoGasoilA.toFixed(2)),
-            gastoGasoilB: Number(gastoGasoilB.toFixed(2)),
-            gastoGasoilTotal,
-            costeTotal,
-            beneficio,
-            margenRealPct,
-            facturacionSimulada: Number(factSim.toFixed(2)),
-            margenSimuladoPct,
-          };
-        })
-        .sort((a, b) => a.codObra.localeCompare(b.codObra, "es"));
-
-      setFilasBase(calculadas);
-    } finally {
-      setCargando(false);
-    }
-  }, [filtrarPorFecha, fechaDesde, fechaHasta, simulacionesLocales]);
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Error cargando datos de viabilidad";
+        setErrorCarga(msg);
+        pushToast("error", "Error de carga", msg);
+      } finally {
+        setCargando(false);
+      }
+    },
+    [pushToast]
+  );
 
   useEffect(() => {
-    void cargarDatosViabilidad();
-  }, [cargarDatosViabilidad]);
+    void cargarDatos(false);
+  }, [cargarDatos]);
 
-  const filasFiltradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    if (!q) return filasBase;
-    return filasBase.filter(
-      (f) =>
-        f.codObra.toLowerCase().includes(q) ||
-        f.obra.toLowerCase().includes(q) ||
-        f.cliente.toLowerCase().includes(q)
-    );
-  }, [filasBase, busqueda]);
+  const mapaDepositos = useMemo(() => {
+    const map = new Map<string, DepositoGasoil>();
+    depositos.forEach((d) => map.set(d.id, d));
+    return map;
+  }, [depositos]);
 
-  const totales = useMemo(() => {
-    return filasFiltradas.reduce(
-      (acc, f) => {
-        acc.horas += f.totalHoras;
-        acc.prod += f.produccionPartes;
-        acc.fact += f.facturacionEmitida;
-        acc.cHoras += f.costeHoras;
-        acc.gasA += f.gastoGasoilA;
-        acc.gasB += f.gastoGasoilB;
-        acc.gasTot += f.gastoGasoilTotal;
-        acc.coste += f.costeTotal;
-        acc.factFin += f.facturacionFinal;
-        acc.ben += f.beneficio;
-        acc.sim += f.facturacionSimulada;
-        return acc;
-      },
-      {
-        horas: 0,
-        prod: 0,
-        fact: 0,
-        cHoras: 0,
-        gasA: 0,
-        gasB: 0,
-        gasTot: 0,
-        coste: 0,
-        factFin: 0,
-        ben: 0,
-        sim: 0,
+  const tarifasOperario = useMemo(() => {
+    const map = new Map<string, { precioHora: number; extraMartillo: number }>();
+    operarios.forEach((o) => {
+      const full = `${String(o.nombre ?? "").trim()} ${String(
+        o.apellidos ?? ""
+      ).trim()}`
+        .trim()
+        .toUpperCase();
+      if (full) {
+        map.set(full, {
+          precioHora: Number(o.precio_hora || 0),
+          extraMartillo: Number(o.extra_martillo || 0),
+        });
       }
+    });
+    return map;
+  }, [operarios]);
+
+  const tarifasVehiculo = useMemo(() => {
+    const map = new Map<string, number>();
+    vehiculos.forEach((v) => {
+      const clave = String(v.matricula ?? v.codigo_o_matricula ?? "")
+        .trim()
+        .toUpperCase();
+      if (clave) {
+        map.set(clave, Number(v.coste_hora || 0));
+      }
+    });
+    return map;
+  }, [vehiculos]);
+
+  const calculosCompletos = useMemo(() => {
+    const informesValidos = informes.filter((inf) =>
+      dentroDeRango(inf.fecha, usarRangoFecha, fechaDesde, fechaHasta)
     );
-  }, [filasFiltradas]);
 
-  const setPestanaTarjeta = (codObra: string, pestana: PestanaTarjeta) => {
-    setPestanaPorObra((prev) => ({ ...prev, [codObra]: pestana }));
-  };
+    const facturasValidas = facturas.filter((fac) => {
+      const st = String(fac.estado ?? "").trim().toUpperCase();
+      if (st === "ANULADA" || st === "CANCELADA") return false;
+      return dentroDeRango(fac.fecha, usarRangoFecha, fechaDesde, fechaHasta);
+    });
 
-  const handleCambioSimulacion = (codObra: string, valorStr: string) => {
-    const val = numSeg(valorStr);
-    setSimulacionesLocales((prev) => ({ ...prev, [codObra]: val }));
-  };
-
-  const handleAplicarMargenObjetivo = (fila: FilaViabilidad) => {
-    const ratio = Math.min(0.9, Math.max(0, margenObjetivoPct / 100));
-    const factNecesaria =
-      ratio < 1
-        ? Number((fila.costeTotal / (1 - ratio)).toFixed(2))
-        : fila.costeTotal;
-    setSimulacionesLocales((prev) => ({
-      ...prev,
-      [fila.codObra]: factNecesaria,
-    }));
-    mostrarToast(
-      "info",
-      `${fila.codObra}: facturaci\u00f3n simulada ajustada a ${fmtEur(
-        factNecesaria
-      )} para un ${margenObjetivoPct}% de margen.`
+    const repostajesValidos = repostajes.filter((rep) =>
+      dentroDeRango(rep.fecha, usarRangoFecha, fechaDesde, fechaHasta)
     );
-  };
 
-  const handleGuardarSimulacion = async (fila: FilaViabilidad) => {
-    const simVal =
-      simulacionesLocales[fila.codObra] ?? fila.facturacionSimulada;
-    const benSim = simVal - fila.costeTotal;
-    const mSim =
-      simVal !== 0 ? (divSeg(benSim, simVal) * 100).toFixed(1) : "0.0";
+    const mapaBdSim = new Map<string, number>();
+    viabilidadBd.forEach((row) => {
+      const cod = normalizarCodigoObra(row.cod_obra);
+      if (cod) {
+        mapaBdSim.set(cod, Number(row.facturacion_simulada || 0));
+      }
+    });
 
-    if (supabase) {
-      const payload = {
-        cod_obra: fila.codObra,
-        obra: fila.obra,
-        cliente: fila.cliente,
-        fecha_desde: filtrarPorFecha && fechaDesde ? fechaDesde : null,
-        fecha_hasta: filtrarPorFecha && fechaHasta ? fechaHasta : null,
-        facturacion_simulada: simVal,
-        updated_at: new Date().toISOString(),
-      };
+    const obrasMeta = new Map<string, { nombre: string; cliente: string }>();
+    obras.forEach((ob) => {
+      const cod = normalizarCodigoObra(ob.codigo ?? ob.nombre);
+      if (cod) {
+        obrasMeta.set(cod, {
+          nombre: String(ob.nombre ?? ob.codigo ?? cod).trim(),
+          cliente: String(ob.cliente ?? "—").trim() || "—",
+        });
+      }
+    });
 
-      const { error } = fila.id
-        ? await supabase
-            .from("viabilidad")
-            .update(payload)
-            .eq("id", fila.id)
-        : await supabase.from("viabilidad").insert(payload);
+    const horasPorObra = new Map<string, number>();
+    const produccionPorObra = new Map<string, number>();
+    const costeHorasPorObra = new Map<string, number>();
 
-      if (error) {
-        mostrarToast(
-          "error",
-          `No se pudo guardar en viabilidad: ${error.message}`
+    let totalHorasGlobal = 0;
+
+    for (const inf of informesValidos) {
+      const cod = normalizarCodigoObra(inf.cod_obra ?? inf.obra);
+      const horas = Math.max(0, Number(inf.horas || 0));
+      const prodRaw =
+        inf.total !== undefined && inf.total !== null
+          ? Number(inf.total)
+          : inf.importe !== undefined && inf.importe !== null
+          ? Number(inf.importe)
+          : horas * Number(inf.precio_hora || 0);
+      const prod = Number.isFinite(prodRaw) ? Math.max(0, prodRaw) : 0;
+
+      const opKey = String(inf.operario ?? "").trim().toUpperCase();
+      const vehKey = String(inf.vehiculo ?? "").trim().toUpperCase();
+      const opTarifa = tarifasOperario.get(opKey);
+      const vehTarifa = tarifasVehiculo.get(vehKey) ?? 0;
+      const tarifaBase =
+        Number(inf.precio_hora || 0) > 0
+          ? Number(inf.precio_hora)
+          : (opTarifa?.precioHora || 0) + vehTarifa;
+      const extraMart =
+        inf.con_martillo && opTarifa?.extraMartillo
+          ? Number(opTarifa.extraMartillo)
+          : 0;
+      const costeHoraCalc =
+        horas * tarifaBase + (inf.con_martillo ? extraMart : 0);
+
+      if (inf.cliente && cod && !obrasMeta.has(cod)) {
+        obrasMeta.set(cod, {
+          nombre: String(inf.obra ?? cod).trim(),
+          cliente: String(inf.cliente).trim(),
+        });
+      } else if (inf.cliente && cod && obrasMeta.get(cod)?.cliente === "—") {
+        const metaAct = obrasMeta.get(cod)!;
+        obrasMeta.set(cod, { ...metaAct, cliente: String(inf.cliente).trim() });
+      }
+
+      totalHorasGlobal += horas;
+
+      if (cod) {
+        horasPorObra.set(cod, (horasPorObra.get(cod) || 0) + horas);
+        produccionPorObra.set(cod, (produccionPorObra.get(cod) || 0) + prod);
+        costeHorasPorObra.set(
+          cod,
+          (costeHorasPorObra.get(cod) || 0) + costeHoraCalc
         );
-        return;
       }
     }
 
-    mostrarToast(
-      "ok",
-      `Guardado ${fila.codObra} (margen simulado ${mSim}%).`
-    );
-    void cargarDatosViabilidad();
-  };
+    const facturacionPorObra = new Map<string, number>();
+    for (const fac of facturasValidas) {
+      const cod = normalizarCodigoObra(fac.cod_obra ?? fac.obra);
+      if (!cod) continue;
+      const impRaw =
+        fac.total !== undefined && fac.total !== null
+          ? Number(fac.total)
+          : fac.importe_total !== undefined && fac.importe_total !== null
+          ? Number(fac.importe_total)
+          : Number(fac.base_imponible || 0);
+      const imp = Number.isFinite(impRaw) ? Math.max(0, impRaw) : 0;
+      facturacionPorObra.set(cod, (facturacionPorObra.get(cod) || 0) + imp);
+      if (!obrasMeta.has(cod)) {
+        obrasMeta.set(cod, {
+          nombre: String(fac.obra ?? cod).trim(),
+          cliente: String(fac.cliente ?? "—").trim() || "—",
+        });
+      }
+    }
 
-  const handleResetSimulaciones = () => {
-    setSimulacionesLocales({});
-    mostrarToast(
-      "info",
-      "Simulaciones restablecidas a valores reales/guardados."
-    );
-  };
+    const gasoilADirectoObra = new Map<string, number>();
+    const gasoilBDirectoObra = new Map<string, number>();
+    let gasoilASinObra = 0;
+    let gasoilBSinObra = 0;
 
-  const handleExportarCsv = () => {
-    descargarCsv("viabilidad-obras.csv", [
-      [
-        "C\u00f3d. Obra",
-        "Obra",
-        "Cliente",
-        "Horas",
-        "Prod. Partes (\u20ac)",
-        "Fact. Emitida (\u20ac)",
-        "Coste Horas (\u20ac)",
-        "Gasoil A (\u20ac)",
-        "Gasoil B (\u20ac)",
-        "Gasoil Total (\u20ac)",
-        "Coste Total (\u20ac)",
-        "Fact. Final (\u20ac)",
-        "Beneficio (\u20ac)",
-        "Margen Real (%)",
-        "Fact. Simulada (\u20ac)",
-        "Margen Simulado (%)",
-      ],
-      ...filasFiltradas.map((f) => [
-        f.codObra,
-        f.obra,
-        f.cliente,
-        String(f.totalHoras),
-        f.produccionPartes.toFixed(2),
-        f.facturacionEmitida.toFixed(2),
-        f.costeHoras.toFixed(2),
-        f.gastoGasoilA.toFixed(2),
-        f.gastoGasoilB.toFixed(2),
-        f.gastoGasoilTotal.toFixed(2),
-        f.costeTotal.toFixed(2),
-        f.facturacionFinal.toFixed(2),
-        f.beneficio.toFixed(2),
-        f.margenRealPct.toFixed(1),
-        f.facturacionSimulada.toFixed(2),
-        f.margenSimuladoPct.toFixed(1),
-      ]),
+    const gasoilAPorVehiculo = new Map<string, number>();
+    const gasoilBPorVehiculo = new Map<string, number>();
+
+    for (const rep of repostajesValidos) {
+      const dep = rep.deposito_id
+        ? mapaDepositos.get(rep.deposito_id)
+        : undefined;
+      const tipoGas = resolverTipoGasoleo(dep, rep.matricula_o_equipo);
+      const litros = Math.max(0, Number(rep.litros || 0));
+      const precio = Math.max(0, Number(rep.precio_litro || 0));
+      const importe =
+        rep.importe_total !== undefined && rep.importe_total !== null
+          ? Math.max(0, Number(rep.importe_total))
+          : litros * precio;
+
+      const codObra = normalizarCodigoObra(rep.obra_nombre);
+      const matVeh = String(rep.matricula_o_equipo ?? "")
+        .trim()
+        .toUpperCase();
+
+      if (matVeh) {
+        if (tipoGas === "GASOIL_B") {
+          gasoilBPorVehiculo.set(
+            matVeh,
+            (gasoilBPorVehiculo.get(matVeh) || 0) + importe
+          );
+        } else {
+          gasoilAPorVehiculo.set(
+            matVeh,
+            (gasoilAPorVehiculo.get(matVeh) || 0) + importe
+          );
+        }
+      }
+
+      if (codObra) {
+        if (!obrasMeta.has(codObra)) {
+          obrasMeta.set(codObra, { nombre: codObra, cliente: "—" });
+        }
+        if (tipoGas === "GASOIL_B") {
+          gasoilBDirectoObra.set(
+            codObra,
+            (gasoilBDirectoObra.get(codObra) || 0) + importe
+          );
+        } else {
+          gasoilADirectoObra.set(
+            codObra,
+            (gasoilADirectoObra.get(codObra) || 0) + importe
+          );
+        }
+      } else {
+        if (tipoGas === "GASOIL_B") {
+          gasoilBSinObra += importe;
+        } else {
+          gasoilASinObra += importe;
+        }
+      }
+    }
+
+    const todasLasObras = Array.from(obrasMeta.keys());
+
+    const filasObras: FilaAnalisis[] = todasLasObras.map((cod) => {
+      const meta = obrasMeta.get(cod)!;
+      const horas = horasPorObra.get(cod) || 0;
+      const prodPartes = produccionPorObra.get(cod) || 0;
+      const facEmitida = facturacionPorObra.get(cod) || 0;
+      const facBase = facEmitida > 0 ? facEmitida : prodPartes;
+      const costeHoras = costeHorasPorObra.get(cod) || 0;
+
+      const propHoras = totalHorasGlobal > 0 ? horas / totalHorasGlobal : 0;
+
+      const gasA =
+        (gasoilADirectoObra.get(cod) || 0) + gasoilASinObra * propHoras;
+      const gasB =
+        (gasoilBDirectoObra.get(cod) || 0) + gasoilBSinObra * propHoras;
+      const gasTotal = gasA + gasB;
+
+      const costeTotal = costeHoras + gasTotal;
+      const beneficio = facBase - costeTotal;
+      const margenReal = facBase > 0 ? (beneficio / facBase) * 100 : 0;
+
+      const simGuardada = mapaBdSim.get(cod);
+      const simDraft = simulacionDraft[cod];
+      const facSim =
+        simDraft !== undefined && simDraft !== ""
+          ? Math.max(0, Number(simDraft) || 0)
+          : simGuardada !== undefined && simGuardada > 0
+          ? simGuardada
+          : facBase;
+
+      const benSim = facSim - costeTotal;
+      const margenSim = facSim > 0 ? (benSim / facSim) * 100 : 0;
+
+      return {
+        clave: cod,
+        titulo: `${cod} · ${meta.nombre}`,
+        subtitulo: `Cliente: ${meta.cliente}`,
+        horas,
+        produccionPartes: prodPartes,
+        facturacionEmitida: facEmitida,
+        facturacionBase: facBase,
+        costeHoras,
+        gasoilA: gasA,
+        gasoilB: gasB,
+        gasoilTotal: gasTotal,
+        costeTotal,
+        beneficio,
+        margenReal,
+        facturacionSimulada: facSim,
+        margenSimulado: margenSim,
+        sinFacturar: facEmitida <= 0 && prodPartes <= 0,
+        enPerdida: beneficio < 0,
+      };
+    });
+
+    const mapaOperarios = new Map<
+      string,
+      { horas: number; prod: number; costeHoras: number; obras: Set<string> }
+    >();
+
+    for (const inf of informesValidos) {
+      const nombreOp = String(inf.operario ?? "").trim() || "Sin operario";
+      const key = nombreOp.toUpperCase();
+      const horas = Math.max(0, Number(inf.horas || 0));
+      const prodRaw =
+        inf.total !== undefined && inf.total !== null
+          ? Number(inf.total)
+          : inf.importe !== undefined && inf.importe !== null
+          ? Number(inf.importe)
+          : horas * Number(inf.precio_hora || 0);
+      const prod = Number.isFinite(prodRaw) ? Math.max(0, prodRaw) : 0;
+      const opTarifa = tarifasOperario.get(key);
+      const costeHoraCalc =
+        horas *
+        (Number(inf.precio_hora || 0) > 0
+          ? Number(inf.precio_hora)
+          : opTarifa?.precioHora || 0);
+
+      const act = mapaOperarios.get(key) || {
+        horas: 0,
+        prod: 0,
+        costeHoras: 0,
+        obras: new Set<string>(),
+      };
+      act.horas += horas;
+      act.prod += prod;
+      act.costeHoras += costeHoraCalc;
+      const cod = normalizarCodigoObra(inf.cod_obra ?? inf.obra);
+      if (cod) act.obras.add(cod);
+      mapaOperarios.set(key, act);
+    }
+
+    const filasOperarios: FilaAnalisis[] = Array.from(
+      mapaOperarios.entries()
+    ).map(([key, item]) => {
+      const beneficio = item.prod - item.costeHoras;
+      const margen = item.prod > 0 ? (beneficio / item.prod) * 100 : 0;
+      return {
+        clave: `OP-${key}`,
+        titulo: key,
+        subtitulo:
+          item.obras.size > 0
+            ? `Obras: ${Array.from(item.obras).join(", ")}`
+            : "Sin obra asignada",
+        horas: item.horas,
+        produccionPartes: item.prod,
+        facturacionEmitida: 0,
+        facturacionBase: item.prod,
+        costeHoras: item.costeHoras,
+        gasoilA: 0,
+        gasoilB: 0,
+        gasoilTotal: 0,
+        costeTotal: item.costeHoras,
+        beneficio,
+        margenReal: margen,
+        facturacionSimulada: item.prod,
+        margenSimulado: margen,
+        sinFacturar: item.prod <= 0,
+        enPerdida: beneficio < 0,
+      };
+    });
+
+    const mapaVehiculos = new Map<
+      string,
+      { horas: number; prod: number; costeHoras: number }
+    >();
+
+    for (const inf of informesValidos) {
+      const mat = String(inf.vehiculo ?? "").trim().toUpperCase();
+      if (!mat) continue;
+      const horas = Math.max(0, Number(inf.horas || 0));
+      const prodRaw =
+        inf.total !== undefined && inf.total !== null
+          ? Number(inf.total)
+          : inf.importe !== undefined && inf.importe !== null
+          ? Number(inf.importe)
+          : horas * Number(inf.precio_hora || 0);
+      const prod = Number.isFinite(prodRaw) ? Math.max(0, prodRaw) : 0;
+      const costeHoraVeh = horas * (tarifasVehiculo.get(mat) || 0);
+
+      const act = mapaVehiculos.get(mat) || {
+        horas: 0,
+        prod: 0,
+        costeHoras: 0,
+      };
+      act.horas += horas;
+      act.prod += prod;
+      act.costeHoras += costeHoraVeh;
+      mapaVehiculos.set(mat, act);
+    }
+
+    const clavesVehiculos = new Set<string>([
+      ...mapaVehiculos.keys(),
+      ...gasoilAPorVehiculo.keys(),
+      ...gasoilBPorVehiculo.keys(),
     ]);
-    mostrarToast("ok", "CSV de viabilidad descargado.");
-  };
 
-  const margenGlobalReal =
-    totales.factFin !== 0 ? divSeg(totales.ben, totales.factFin) * 100 : 0;
-  const margenGlobalSim =
-    totales.sim !== 0
-      ? divSeg(totales.sim - totales.coste, totales.sim) * 100
-      : 0;
+    const filasVehiculos: FilaAnalisis[] = Array.from(clavesVehiculos).map(
+      (mat) => {
+        const infoVeh = mapaVehiculos.get(mat) || {
+          horas: 0,
+          prod: 0,
+          costeHoras: 0,
+        };
+        const gA = gasoilAPorVehiculo.get(mat) || 0;
+        const gB = gasoilBPorVehiculo.get(mat) || 0;
+        const gTot = gA + gB;
+        const costeTot = infoVeh.costeHoras + gTot;
+        const beneficio = infoVeh.prod - costeTot;
+        const margen = infoVeh.prod > 0 ? (beneficio / infoVeh.prod) * 100 : 0;
+
+        return {
+          clave: `VEH-${mat}`,
+          titulo: mat,
+          subtitulo: "Vehículo / máquina",
+          horas: infoVeh.horas,
+          produccionPartes: infoVeh.prod,
+          facturacionEmitida: 0,
+          facturacionBase: infoVeh.prod,
+          costeHoras: infoVeh.costeHoras,
+          gasoilA: gA,
+          gasoilB: gB,
+          gasoilTotal: gTot,
+          costeTotal: costeTot,
+          beneficio,
+          margenReal: margen,
+          facturacionSimulada: infoVeh.prod,
+          margenSimulado: margen,
+          sinFacturar: infoVeh.prod <= 0,
+          enPerdida: beneficio < 0,
+        };
+      }
+    );
+
+    return {
+      OBRAS: filasObras.sort((a, b) => b.facturacionBase - a.facturacionBase),
+      OPERARIOS: filasOperarios.sort((a, b) => b.horas - a.horas),
+      VEHICULOS: filasVehiculos.sort((a, b) => b.gasoilTotal - a.gasoilTotal),
+    };
+  }, [
+    informes,
+    facturas,
+    repostajes,
+    obras,
+    viabilidadBd,
+    simulacionDraft,
+    mapaDepositos,
+    tarifasOperario,
+    tarifasVehiculo,
+    usarRangoFecha,
+    fechaDesde,
+    fechaHasta,
+  ]);
+
+  const filasActivas = useMemo(() => {
+    const base = calculosCompletos[nivel] || [];
+    const texto = busqueda.trim().toLowerCase();
+
+    return base.filter((f) => {
+      if (filtroRentabilidad === "GANANCIA" && f.beneficio <= 0) return false;
+      if (filtroRentabilidad === "PERDIDA" && !f.enPerdida) return false;
+      if (filtroRentabilidad === "SIN_FACTURAR" && !f.sinFacturar) return false;
+      if (!texto) return true;
+      return (
+        f.titulo.toLowerCase().includes(texto) ||
+        f.subtitulo.toLowerCase().includes(texto) ||
+        f.clave.toLowerCase().includes(texto)
+      );
+    });
+  }, [calculosCompletos, nivel, filtroRentabilidad, busqueda]);
+
+  const kpisGlobales = useMemo(() => {
+    const ingresos = filasActivas.reduce((acc, f) => acc + f.facturacionBase, 0);
+    const costes = filasActivas.reduce((acc, f) => acc + f.costeTotal, 0);
+    const beneficio = ingresos - costes;
+    const margen = ingresos > 0 ? (beneficio / ingresos) * 100 : 0;
+    const gasoil = filasActivas.reduce((acc, f) => acc + f.gasoilTotal, 0);
+    return { ingresos, costes, beneficio, margen, gasoil };
+  }, [filasActivas]);
+
+  async function guardarSimulacionObra(codObra: string, valorSimulado: number) {
+    setGuardandoSimId(codObra);
+    try {
+      const existente = viabilidadBd.find(
+        (r) => normalizarCodigoObra(r.cod_obra) === codObra
+      );
+      if (existente) {
+        const { error } = await supabase
+          .from("viabilidad")
+          .update({
+            facturacion_simulada: valorSimulado,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existente.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("viabilidad").insert({
+          cod_obra: codObra,
+          facturacion_simulada: valorSimulado,
+        });
+        if (error) throw error;
+      }
+      pushToast(
+        "exito",
+        "Simulación guardada",
+        `${codObra}: ${formatearMoneda(valorSimulado)}.`
+      );
+      await cargarDatos(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "No se pudo guardar simulación";
+      pushToast("error", "Error", msg);
+    } finally {
+      setGuardandoSimId(null);
+    }
+  }
+
+  function exportarCsv() {
+    const hoy = new Date().toISOString().slice(0, 10);
+    const csv = [
+      [
+        "Elemento",
+        "Horas",
+        "Ingresos / Producción",
+        "Coste horas",
+        "Gasoil A",
+        "Gasoil B",
+        "Gasoil total",
+        "Coste total",
+        "Beneficio",
+        "Margen real %",
+        "Facturación simulada",
+        "Margen simulado %",
+      ],
+      ...filasActivas.map((f) => [
+        f.titulo,
+        String(f.horas),
+        String(f.facturacionBase),
+        String(f.costeHoras),
+        String(f.gasoilA),
+        String(f.gasoilB),
+        String(f.gasoilTotal),
+        String(f.costeTotal),
+        String(f.beneficio),
+        String(f.margenReal.toFixed(1)),
+        String(f.facturacionSimulada),
+        String(f.margenSimulado.toFixed(1)),
+      ]),
+    ]
+      .map((r) =>
+        r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(";")
+      )
+      .join("\n");
+
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `viabilidad-${nivel.toLowerCase()}-${hoy}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (esOperario) {
+    return (
+      <ModuloShell
+        titulo="Viabilidad y rentabilidad"
+        descripcion="Análisis económico por obras, operarios y vehículos."
+        soloOperarioPermitido={false}
+      >
+        <div
+          className={`${plusJakarta.className} bg-white border border-amber-200 rounded-3xl p-6 text-xs text-amber-950 flex items-center gap-3`}
+        >
+          <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0" />
+          <div>
+            <p className="font-medium">Acceso restringido a dirección</p>
+            <p className="text-amber-800/85 mt-0.5">
+              El rol operario no tiene acceso a datos económicos, márgenes ni
+              balances de viabilidad.
+            </p>
+          </div>
+        </div>
+      </ModuloShell>
+    );
+  }
 
   return (
     <ModuloShell
-      titulo="Viabilidad por obra"
-      descripcion="Cruce de informes diarios, gas\u00f3leo A/B y facturas emitidas con vista en tarjeta y simulaci\u00f3n."
+      titulo="Viabilidad y rentabilidad"
+      descripcion="Cruce de informes diarios, Gasoil A/B (directo y proporcional por horas) y facturas emitidas."
+      soloOperarioPermitido={false}
     >
       <div
-        className={`${plusJakarta.className} font-normal tabular-nums text-slate-800 space-y-5`}
+        className={`${plusJakarta.className} font-normal space-y-4 tabular-nums text-slate-800`}
       >
-        <section className="bg-gradient-to-r from-indigo-50/55 via-white to-sky-50/45 rounded-[28px] border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_10px_28px_-14px_rgba(79,70,229,0.12)]">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <div className="relative min-w-[210px]">
-              <Search className="w-3.5 h-3.5 text-indigo-600/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar c\u00f3digo, obra o cliente..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-2 bg-white border border-slate-200/80 rounded-full text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-              />
-            </div>
+        {errorCarga && (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-900">
+            {errorCarga}
+          </div>
+        )}
 
+        <section className="bg-white/95 border border-slate-200/80 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="inline-flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl">
             <button
               type="button"
-              onClick={() => setFiltrarPorFecha((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border font-medium cursor-pointer transition-colors ${
-                filtrarPorFecha
-                  ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-700 border-slate-200/80 hover:bg-slate-50"
+              onClick={() => setNivel("OBRAS")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                nivel === "OBRAS"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <CalendarRange className="w-3.5 h-3.5" />
-              {filtrarPorFecha ? "Filtro fecha activo" : "Todas las fechas"}
+              <Building2 className="w-3.5 h-3.5" />
+              Obras
             </button>
-
-            {filtrarPorFecha && (
-              <>
-                <label className="inline-flex items-center gap-1 text-slate-600 font-medium">
-                  <span>Desde</span>
-                  <input
-                    type="date"
-                    value={fechaDesde}
-                    onChange={(e) => setFechaDesde(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-slate-200/80 rounded-full text-slate-900"
-                  />
-                </label>
-                <label className="inline-flex items-center gap-1 text-slate-600 font-medium">
-                  <span>Hasta</span>
-                  <input
-                    type="date"
-                    value={fechaHasta}
-                    onChange={(e) => setFechaHasta(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-slate-200/80 rounded-full text-slate-900"
-                  />
-                </label>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => setNivel("OPERARIOS")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                nivel === "OPERARIOS"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Operarios
+            </button>
+            <button
+              type="button"
+              onClick={() => setNivel("VEHICULOS")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl cursor-pointer font-medium transition-all ${
+                nivel === "VEHICULOS"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5" />
+              Vehículos
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex items-center bg-white/95 p-1 rounded-full border border-slate-200/80">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl">
               <button
                 type="button"
-                onClick={() => setModoVista("tarjetas")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium cursor-pointer ${
-                  modoVista === "tarjetas"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-600 hover:text-slate-900"
+                onClick={() => setVista("TARJETAS")}
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl cursor-pointer ${
+                  vista === "TARJETAS"
+                    ? "bg-white text-slate-900 font-medium shadow-2xs"
+                    : "text-slate-600"
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -802,11 +1011,11 @@ export default function ViabilidadPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setModoVista("tabla")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium cursor-pointer ${
-                  modoVista === "tabla"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-600 hover:text-slate-900"
+                onClick={() => setVista("TABLA")}
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl cursor-pointer ${
+                  vista === "TABLA"
+                    ? "bg-white text-slate-900 font-medium shadow-2xs"
+                    : "text-slate-600"
                 }`}
               >
                 <TableIcon className="w-3.5 h-3.5" />
@@ -814,244 +1023,223 @@ export default function ViabilidadPage() {
               </button>
             </div>
 
-            {modoVista === "tabla" && (
-              <button
-                type="button"
-                onClick={() => setMostrarSelectorCols((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-sky-50 text-slate-800 border border-slate-200/80 font-medium cursor-pointer"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-sky-700" />
-                Columnas
-              </button>
-            )}
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200/80">
-              <Calculator className="w-3.5 h-3.5 text-indigo-600" />
-              <span className="text-slate-600">Objetivo</span>
-              <input
-                type="number"
-                min={0}
-                max={90}
-                value={margenObjetivoPct}
-                onChange={(e) => setMargenObjetivoPct(numSeg(e.target.value))}
-                className="w-12 text-right font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-md px-1 py-0.5"
-              />
-              <span className="text-slate-500">%</span>
-            </div>
-
             <button
               type="button"
-              onClick={handleResetSimulaciones}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 font-medium cursor-pointer"
+              onClick={() => void cargarDatos(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 font-medium cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-800" />
-              Reset sim.
+              <RefreshCw className="w-3.5 h-3.5" />
+              Actualizar
             </button>
 
             <button
               type="button"
-              onClick={handleExportarCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 border border-sky-200/80 font-medium cursor-pointer"
+              onClick={exportarCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-sky-800" />
+              <Download className="w-3.5 h-3.5" />
               CSV
             </button>
           </div>
         </section>
 
-        {modoVista === "tabla" && mostrarSelectorCols && (
-          <section className="bg-white/95 rounded-[24px] border border-slate-200/80 p-4 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-800">
-                Mostrar / ocultar columnas
-              </span>
+        <section className="bg-white/95 border border-slate-200/80 rounded-3xl p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por código, obra, cliente, operario o matrícula..."
+              className={`${INPUT_ESTILO} max-w-sm`}
+            />
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "TODOS", label: "Todos" },
+                  { id: "GANANCIA", label: "Con ganancia" },
+                  { id: "PERDIDA", label: "En pérdida" },
+                  { id: "SIN_FACTURAR", label: "Sin facturar" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFiltroRentabilidad(item.id)}
+                  className={`px-3 py-1.5 rounded-xl border cursor-pointer transition-all ${
+                    filtroRentabilidad === item.id
+                      ? "bg-indigo-100 text-indigo-950 border-indigo-200 font-medium"
+                      : "bg-slate-50 text-slate-600 border-slate-200/75"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setMostrarSelectorCols(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                onClick={() => setUsarRangoFecha((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border cursor-pointer ${
+                  usarRangoFecha
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-slate-50 text-slate-700 border-slate-200"
+                }`}
               >
-                <X className="w-4 h-4" />
+                <Calendar className="w-3.5 h-3.5" />
+                {usarRangoFecha ? "Filtro fecha activo" : "Todas las fechas"}
               </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {COLUMNAS_INFO.map((col) => {
-                const activa = columnasVisibles[col.key];
-                return (
-                  <button
-                    key={col.key}
-                    type="button"
-                    onClick={() =>
-                      setColumnasVisibles((prev) => ({
-                        ...prev,
-                        [col.key]: !prev[col.key],
-                      }))
-                    }
-                    className={`px-3 py-1 rounded-full border font-medium cursor-pointer transition-colors ${
-                      activa
-                        ? "bg-indigo-600 text-white border-indigo-600"
-                        : "bg-slate-50 text-slate-500 border-slate-200"
-                    }`}
-                  >
-                    {col.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
-        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          <div className="bg-gradient-to-b from-indigo-50/70 to-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Total horas</p>
-            <p className="text-base font-semibold text-slate-900 mt-0.5">
-              {totales.horas.toFixed(1)} h
-            </p>
+              {usarRangoFecha && (
+                <>
+                  <input
+                    type="date"
+                    value={fechaDesde}
+                    onChange={(e) => setFechaDesde(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800"
+                  />
+                  <span className="text-slate-400">a</span>
+                  <input
+                    type="date"
+                    value={fechaHasta}
+                    onChange={(e) => setFechaHasta(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800"
+                  />
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500">Margen objetivo (%):</span>
+              <input
+                type="number"
+                value={margenObjetivo}
+                onChange={(e) => setMargenObjetivo(e.target.value)}
+                className="w-20 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-slate-900"
+              />
+            </div>
           </div>
-          <div className="bg-gradient-to-b from-sky-50/70 to-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Fact. final</p>
-            <p className="text-base font-semibold text-slate-900 mt-0.5">
-              {fmtEur(totales.factFin)}
-            </p>
+        </section>
+
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-4">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+              Ingresos / producción
+            </span>
+            <strong className="text-base font-medium text-slate-900 mt-1 block">
+              {formatearMoneda(kpisGlobales.ingresos)}
+            </strong>
           </div>
-          <div className="bg-gradient-to-b from-amber-50/70 to-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Coste total</p>
-            <p className="text-base font-semibold text-slate-900 mt-0.5">
-              {fmtEur(totales.coste)}
-            </p>
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-4">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+              Costes totales (horas + gasóleo)
+            </span>
+            <strong className="text-base font-medium text-slate-900 mt-1 block">
+              {formatearMoneda(kpisGlobales.costes)}
+            </strong>
           </div>
-          <div className="bg-gradient-to-b from-emerald-50/70 to-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Beneficio real</p>
-            <p
-              className={`text-base font-semibold mt-0.5 ${
-                totales.ben >= 0 ? "text-emerald-800" : "text-rose-700"
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-4">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+              Beneficio neto
+            </span>
+            <strong
+              className={`text-base font-medium mt-1 block ${
+                kpisGlobales.beneficio < 0
+                  ? "text-rose-700"
+                  : "text-emerald-700"
               }`}
             >
-              {fmtEur(totales.ben)}
-            </p>
+              {formatearMoneda(kpisGlobales.beneficio)}
+            </strong>
           </div>
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Margen real</p>
-            <p className="text-base font-semibold text-slate-900 mt-0.5">
-              {fmtPct(margenGlobalReal)}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80">
-            <p className="text-[11px] text-slate-500">Margen simulado</p>
-            <p className="text-base font-semibold text-indigo-800 mt-0.5">
-              {fmtPct(margenGlobalSim)}
-            </p>
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-4">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+              Margen real / gasóleo
+            </span>
+            <strong className="text-base font-medium text-indigo-900 mt-1 block">
+              {formatearPorcentaje(kpisGlobales.margen)} ·{" "}
+              {formatearMoneda(kpisGlobales.gasoil)}
+            </strong>
           </div>
         </section>
 
         {cargando ? (
-          <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-10 text-center text-xs text-slate-500">
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center text-xs text-slate-400">
             Calculando viabilidad...
           </div>
-        ) : filasFiltradas.length === 0 ? (
-          <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-10 text-center text-xs text-slate-500 space-y-2">
-            <p>No hay datos de viabilidad para los filtros seleccionados.</p>
-            {filtrarPorFecha && (
-              <button
-                type="button"
-                onClick={() => setFiltrarPorFecha(false)}
-                className="px-4 py-1.5 rounded-full bg-indigo-600 text-white font-medium cursor-pointer"
-              >
-                Mostrar todas las fechas
-              </button>
-            )}
+        ) : filasActivas.length === 0 ? (
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center text-xs text-slate-500">
+            No hay datos de viabilidad para los filtros seleccionados.
           </div>
-        ) : modoVista === "tarjetas" ? (
-          <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 text-xs">
-            {filasFiltradas.map((f) => {
-              const pestana: PestanaTarjeta =
-                pestanaPorObra[f.codObra] ?? "resumen";
-              const benSim = f.facturacionSimulada - f.costeTotal;
-              const pctIngresos =
-                f.facturacionFinal > 0
-                  ? Math.min(
-                      100,
-                      Math.max(
-                        0,
-                        (f.facturacionFinal /
-                          Math.max(f.facturacionFinal, f.costeTotal)) *
-                          100
-                      )
-                    )
-                  : 0;
-              const pctCostes =
-                Math.max(f.facturacionFinal, f.costeTotal) > 0
-                  ? Math.min(
-                      100,
-                      Math.max(
-                        0,
-                        (f.costeTotal /
-                          Math.max(f.facturacionFinal, f.costeTotal)) *
-                          100
-                      )
-                    )
-                  : 0;
+        ) : vista === "TARJETAS" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            {filasActivas.map((fila) => {
+              const pestana = pestanaPorClave[fila.clave] || "RESUMEN";
+              const objNum = Math.min(
+                95,
+                Math.max(0, Number(margenObjetivo) || 0)
+              );
+              const factNecesaria =
+                100 - objNum > 0
+                  ? fila.costeTotal / (1 - objNum / 100)
+                  : fila.costeTotal;
 
               return (
                 <article
-                  key={f.codObra}
-                  className="bg-gradient-to-br from-indigo-50/35 via-white to-sky-50/30 rounded-[28px] border border-slate-200/80 p-5 space-y-4 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]"
+                  key={fila.clave}
+                  className="bg-white border border-slate-200/80 rounded-3xl p-5 space-y-4 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.09)]"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] font-mono font-semibold bg-indigo-100/85 text-indigo-950 border border-indigo-200/80 px-2.5 py-0.5 rounded-full">
-                          {f.codObra}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                            f.beneficio >= 0
-                              ? "bg-emerald-100/80 text-emerald-900 border-emerald-200/80"
-                              : "bg-rose-100/85 text-rose-900 border-rose-200/80"
-                          }`}
-                        >
-                          Margen {fmtPct(f.margenRealPct)}
-                        </span>
-                      </div>
-                      <h3 className="text-sm font-semibold text-slate-900 mt-1.5 truncate">
-                        {f.obra}
+                    <div>
+                      <h3 className="text-sm font-medium text-slate-900">
+                        {fila.titulo}
                       </h3>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {f.cliente} \u00b7 {f.totalHoras.toFixed(1)} h
+                      <p className="text-[11px] text-slate-500">
+                        {fila.subtitulo} · {formatearHoras(fila.horas)}
                       </p>
                     </div>
-
-                    <div className="text-right shrink-0">
-                      <p className="text-[10px] text-slate-400 uppercase">
-                        Beneficio
-                      </p>
-                      <p
-                        className={`text-sm font-bold ${
-                          f.beneficio >= 0
-                            ? "text-emerald-800"
-                            : "text-rose-700"
-                        }`}
-                      >
-                        {fmtEur(f.beneficio)}
-                      </p>
-                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium ${
+                        fila.beneficio < 0
+                          ? "bg-rose-50 text-rose-800 border border-rose-200"
+                          : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      }`}
+                    >
+                      {fila.beneficio < 0 ? (
+                        <TrendingDown className="w-3 h-3" />
+                      ) : (
+                        <TrendingUp className="w-3 h-3" />
+                      )}
+                      {formatearMoneda(fila.beneficio)} (
+                      {formatearPorcentaje(fila.margenReal)})
+                    </span>
                   </div>
 
-                  <div className="inline-flex items-center bg-slate-100/90 p-1 rounded-full border border-slate-200/80 w-full justify-between">
+                  <div className="inline-flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl text-[11px]">
                     {(
                       [
-                        { id: "resumen", label: "Resumen" },
-                        { id: "esquema", label: "Esquema" },
-                        { id: "simular", label: "Simular" },
-                      ] as { id: PestanaTarjeta; label: string }[]
+                        { id: "RESUMEN", label: "Resumen" },
+                        { id: "ESQUEMA", label: "Esquema" },
+                        { id: "SIMULAR", label: "Simular" },
+                        { id: "DESGLOSE", label: "Desglose" },
+                      ] as const
                     ).map((tab) => (
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setPestanaTarjeta(f.codObra, tab.id)}
-                        className={`flex-1 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                        onClick={() =>
+                          setPestanaPorClave((prev) => ({
+                            ...prev,
+                            [fila.clave]: tab.id,
+                          }))
+                        }
+                        className={`px-3 py-1 rounded-xl cursor-pointer transition-all ${
                           pestana === tab.id
-                            ? "bg-white text-slate-950 shadow-2xs"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "bg-white text-slate-900 font-medium shadow-2xs"
+                            : "text-slate-600"
                         }`}
                       >
                         {tab.label}
@@ -1059,339 +1247,264 @@ export default function ViabilidadPage() {
                     ))}
                   </div>
 
-                  {pestana === "resumen" && (
-                    <div className="grid grid-cols-2 gap-2.5 bg-white/90 rounded-2xl p-3.5 border border-slate-200/75">
-                      <div>
+                  {pestana === "RESUMEN" && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      <div className="bg-slate-50/80 rounded-2xl p-3 border border-slate-200/60">
                         <span className="text-[10px] text-slate-400 block">
-                          Fact. final (emitida / partes)
+                          Ingresos / prod.
                         </span>
-                        <span className="font-semibold text-slate-900">
-                          {fmtEur(f.facturacionFinal)}
-                        </span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.facturacionBase)}
+                        </strong>
                       </div>
-                      <div>
+                      <div className="bg-slate-50/80 rounded-2xl p-3 border border-slate-200/60">
                         <span className="text-[10px] text-slate-400 block">
                           Coste total
                         </span>
-                        <span className="font-semibold text-slate-900">
-                          {fmtEur(f.costeTotal)}
-                        </span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.costeTotal)}
+                        </strong>
                       </div>
-                      <div>
+                      <div className="bg-slate-50/80 rounded-2xl p-3 border border-slate-200/60">
                         <span className="text-[10px] text-slate-400 block">
-                          Coste horas
-                        </span>
-                        <span className="font-medium text-slate-700">
-                          {fmtEur(f.costeHoras)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">
-                          Gasoil A / B
-                        </span>
-                        <span className="font-medium text-amber-950">
-                          {fmtEur(f.gastoGasoilA)} / {fmtEur(f.gastoGasoilB)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {pestana === "esquema" && (
-                    <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-200/75 space-y-3">
-                      <div className="flex items-center justify-between text-[11px] font-medium text-slate-700">
-                        <span>
-                          Partes ({f.totalHoras.toFixed(1)}h) + Facturas
-                        </span>
-                        <span className="font-semibold text-sky-900">
-                          {fmtEur(f.facturacionEmitida)} emit.
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-sky-900 font-medium">
-                            Facturaci\u00f3n final
-                          </span>
-                          <span className="font-semibold">
-                            {fmtEur(f.facturacionFinal)}
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-sky-500 rounded-full"
-                            style={{ width: `${pctIngresos}%` }}
-                          />
-                        </div>
-
-                        <div className="flex justify-between text-[11px] pt-1">
-                          <span className="text-amber-950 font-medium">
-                            Costes (Horas + Gasoil A/B)
-                          </span>
-                          <span className="font-semibold">
-                            {fmtEur(f.costeTotal)}
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-amber-500 rounded-full"
-                            style={{ width: `${pctCostes}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">
-                          Gasoil repartido/directo:
+                          Gasóleo total
                         </span>
                         <strong className="text-slate-900">
-                          {fmtEur(f.gastoGasoilTotal)}
+                          {formatearMoneda(fila.gasoilTotal)}
                         </strong>
                       </div>
                     </div>
                   )}
 
-                  {pestana === "simular" && (
-                    <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-200/75 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-medium text-slate-600">
-                          Fact. simulada (\u20ac)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={f.facturacionSimulada}
-                          onChange={(e) =>
-                            handleCambioSimulacion(f.codObra, e.target.value)
-                          }
-                          className="w-28 px-2.5 py-1 text-right bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-900"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">
-                          Beneficio / Margen sim.:
+                  {pestana === "ESQUEMA" && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="rounded-2xl bg-sky-50/70 border border-sky-200/70 p-3">
+                        <span className="text-[10px] text-sky-800 block">
+                          Entradas
                         </span>
-                        <strong className="text-indigo-900">
-                          {fmtEur(benSim)} ({fmtPct(f.margenSimuladoPct)})
+                        <strong className="text-slate-900">
+                          Partes {formatearMoneda(fila.produccionPartes)} · Fact.{" "}
+                          {formatearMoneda(fila.facturacionEmitida)}
                         </strong>
                       </div>
+                      <div className="rounded-2xl bg-amber-50/70 border border-amber-200/70 p-3">
+                        <span className="text-[10px] text-amber-800 block">
+                          Costes
+                        </span>
+                        <strong className="text-slate-900">
+                          Horas {formatearMoneda(fila.costeHoras)} · Gasoil{" "}
+                          {formatearMoneda(fila.gasoilTotal)}
+                        </strong>
+                      </div>
+                      <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3">
+                        <span className="text-[10px] text-indigo-800 block">
+                          Resultado
+                        </span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.beneficio)} (
+                          {formatearPorcentaje(fila.margenReal)})
+                        </strong>
+                      </div>
+                    </div>
+                  )}
 
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleAplicarMargenObjetivo(f)}
-                          className="px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-950 border border-indigo-200/80 text-[11px] font-medium cursor-pointer"
-                        >
-                          Aplicar {margenObjetivoPct}% obj.
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleGuardarSimulacion(f)}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-medium cursor-pointer"
-                        >
-                          <Save className="w-3 h-3" />
-                          Guardar
-                        </button>
+                  {pestana === "SIMULAR" && (
+                    <div className="space-y-2.5 bg-slate-50/70 rounded-2xl p-3 border border-slate-200/70">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-slate-700 flex items-center gap-1.5">
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
+                          Facturación simulada (€):
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            value={
+                              simulacionDraft[fila.clave] ??
+                              String(fila.facturacionSimulada)
+                            }
+                            onChange={(e) =>
+                              setSimulacionDraft((prev) => ({
+                                ...prev,
+                                [fila.clave]: e.target.value,
+                              }))
+                            }
+                            className="w-28 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-900"
+                          />
+                          {nivel === "OBRAS" && (
+                            <button
+                              type="button"
+                              disabled={guardandoSimId === fila.clave}
+                              onClick={() =>
+                                void guardarSimulacionObra(
+                                  fila.clave,
+                                  Number(
+                                    simulacionDraft[fila.clave] ??
+                                      fila.facturacionSimulada
+                                  ) || 0
+                                )
+                              }
+                              className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                            >
+                              Guardar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                        <span>
+                          Margen simulado:{" "}
+                          <strong className="text-slate-900">
+                            {formatearPorcentaje(fila.margenSimulado)}
+                          </strong>
+                        </span>
+                        <span>
+                          Facturación para {objNum}% margen:{" "}
+                          <strong className="text-indigo-900">
+                            {formatearMoneda(factNecesaria)}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {pestana === "DESGLOSE" && (
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="bg-slate-50 rounded-xl p-2.5 flex justify-between">
+                        <span className="text-slate-500">Coste horas:</span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.costeHoras)}
+                        </strong>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 flex justify-between">
+                        <span className="text-slate-500">Gasoil A:</span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.gasoilA)}
+                        </strong>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 flex justify-between">
+                        <span className="text-slate-500">Gasoil B:</span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.gasoilB)}
+                        </strong>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 flex justify-between">
+                        <span className="text-slate-500">Facturas emitidas:</span>
+                        <strong className="text-slate-900">
+                          {formatearMoneda(fila.facturacionEmitida)}
+                        </strong>
                       </div>
                     </div>
                   )}
                 </article>
               );
             })}
-          </section>
+          </div>
         ) : (
-          <section className="bg-white/95 rounded-[28px] border border-slate-200/80 overflow-hidden shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase text-slate-500">
-                    <th className="py-3 px-4 sticky left-0 bg-slate-50/95">
-                      C\u00f3d. Obra
-                    </th>
-                    <th className="py-3 px-4">Obra</th>
-                    {columnasVisibles.cliente && (
-                      <th className="py-3 px-3">Cliente</th>
-                    )}
-                    {columnasVisibles.totalHoras && (
-                      <th className="py-3 px-3 text-right">Horas</th>
-                    )}
-                    {columnasVisibles.produccionPartes && (
-                      <th className="py-3 px-3 text-right">Prod. partes</th>
-                    )}
-                    {columnasVisibles.facturacionEmitida && (
-                      <th className="py-3 px-3 text-right">Fact. emitida</th>
-                    )}
-                    {columnasVisibles.costeHoras && (
-                      <th className="py-3 px-3 text-right">Coste horas</th>
-                    )}
-                    {columnasVisibles.gastoGasoilA && (
-                      <th className="py-3 px-3 text-right">Gasoil A</th>
-                    )}
-                    {columnasVisibles.gastoGasoilB && (
-                      <th className="py-3 px-3 text-right">Gasoil B</th>
-                    )}
-                    {columnasVisibles.gastoGasoilTotal && (
-                      <th className="py-3 px-3 text-right">Gasoil tot.</th>
-                    )}
-                    {columnasVisibles.costeTotal && (
-                      <th className="py-3 px-3 text-right">Coste tot.</th>
-                    )}
-                    {columnasVisibles.facturacionFinal && (
-                      <th className="py-3 px-3 text-right">Fact. final</th>
-                    )}
-                    {columnasVisibles.beneficio && (
-                      <th className="py-3 px-3 text-right">Beneficio</th>
-                    )}
-                    {columnasVisibles.margenRealPct && (
-                      <th className="py-3 px-3 text-right">Margen</th>
-                    )}
-                    {columnasVisibles.facturacionSimulada && (
-                      <th className="py-3 px-3 text-right">Fact. sim.</th>
-                    )}
-                    {columnasVisibles.margenSimuladoPct && (
-                      <th className="py-3 px-3 text-right">Margen sim.</th>
-                    )}
-                    <th className="py-3 px-4 text-center">Guardar</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filasFiltradas.map((f) => (
-                    <tr
-                      key={f.codObra}
-                      className="hover:bg-indigo-50/30 transition-colors"
+          <div className="overflow-x-auto bg-white border border-slate-200/80 rounded-3xl p-3">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="text-[10px] uppercase text-slate-400 border-b border-slate-100">
+                  <th className="py-2.5 px-3 font-medium">Elemento</th>
+                  <th className="py-2.5 px-2 text-right font-medium">Horas</th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Ingresos
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Coste horas
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Gasoil A
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Gasoil B
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Coste total
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Beneficio
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-medium">
+                    Margen
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filasActivas.map((f) => (
+                  <tr key={f.clave} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
+                      {f.titulo}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-600">
+                      {formatearHoras(f.horas)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-900">
+                      {formatearMoneda(f.facturacionBase)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-600">
+                      {formatearMoneda(f.costeHoras)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-600">
+                      {formatearMoneda(f.gasoilA)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-600">
+                      {formatearMoneda(f.gasoilB)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-slate-900">
+                      {formatearMoneda(f.costeTotal)}
+                    </td>
+                    <td
+                      className={`py-2.5 px-2 text-right font-medium ${
+                        f.beneficio < 0 ? "text-rose-700" : "text-emerald-700"
+                      }`}
                     >
-                      <td className="py-3 px-4 font-mono font-semibold text-indigo-950 sticky left-0 bg-white">
-                        {f.codObra}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
-                        {f.obra}
-                      </td>
-                      {columnasVisibles.cliente && (
-                        <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
-                          {f.cliente}
-                        </td>
-                      )}
-                      {columnasVisibles.totalHoras && (
-                        <td className="py-3 px-3 text-right font-medium text-slate-800">
-                          {f.totalHoras.toFixed(1)}
-                        </td>
-                      )}
-                      {columnasVisibles.produccionPartes && (
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {fmtEur(f.produccionPartes)}
-                        </td>
-                      )}
-                      {columnasVisibles.facturacionEmitida && (
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {fmtEur(f.facturacionEmitida)}
-                        </td>
-                      )}
-                      {columnasVisibles.costeHoras && (
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {fmtEur(f.costeHoras)}
-                        </td>
-                      )}
-                      {columnasVisibles.gastoGasoilA && (
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {fmtEur(f.gastoGasoilA)}
-                        </td>
-                      )}
-                      {columnasVisibles.gastoGasoilB && (
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {fmtEur(f.gastoGasoilB)}
-                        </td>
-                      )}
-                      {columnasVisibles.gastoGasoilTotal && (
-                        <td className="py-3 px-3 text-right font-medium text-amber-950">
-                          {fmtEur(f.gastoGasoilTotal)}
-                        </td>
-                      )}
-                      {columnasVisibles.costeTotal && (
-                        <td className="py-3 px-3 text-right font-semibold text-slate-900">
-                          {fmtEur(f.costeTotal)}
-                        </td>
-                      )}
-                      {columnasVisibles.facturacionFinal && (
-                        <td className="py-3 px-3 text-right font-semibold text-slate-900">
-                          {fmtEur(f.facturacionFinal)}
-                        </td>
-                      )}
-                      {columnasVisibles.beneficio && (
-                        <td
-                          className={`py-3 px-3 text-right font-semibold ${
-                            f.beneficio >= 0
-                              ? "text-emerald-800"
-                              : "text-rose-700"
-                          }`}
-                        >
-                          {fmtEur(f.beneficio)}
-                        </td>
-                      )}
-                      {columnasVisibles.margenRealPct && (
-                        <td className="py-3 px-3 text-right font-medium text-slate-800">
-                          {fmtPct(f.margenRealPct)}
-                        </td>
-                      )}
-                      {columnasVisibles.facturacionSimulada && (
-                        <td className="py-3 px-3 text-right">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={f.facturacionSimulada}
-                            onChange={(e) =>
-                              handleCambioSimulacion(f.codObra, e.target.value)
-                            }
-                            className="w-24 px-2 py-1 text-right bg-slate-50 border border-slate-200/80 rounded-lg font-semibold text-slate-900"
-                          />
-                        </td>
-                      )}
-                      {columnasVisibles.margenSimuladoPct && (
-                        <td className="py-3 px-3 text-right font-semibold text-indigo-800">
-                          {fmtPct(f.margenSimuladoPct)}
-                        </td>
-                      )}
-                      <td className="py-3 px-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => void handleGuardarSimulacion(f)}
-                          title="Guardar simulaci\u00f3n"
-                          className="inline-flex items-center justify-center p-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                      {formatearMoneda(f.beneficio)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-indigo-900 font-medium">
+                      {formatearPorcentaje(f.margenReal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
-        {toast && (
-          <div
-            className={`fixed bottom-4 right-4 z-50 rounded-2xl px-4 py-3 text-xs font-medium shadow-lg text-white flex items-center gap-2.5 ${
-              toast.tipo === "error"
-                ? "bg-rose-700"
-                : toast.tipo === "ok"
-                ? "bg-emerald-700"
-                : "bg-slate-900"
-            }`}
-          >
-            {toast.tipo === "ok" ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{toast.texto}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="p-0.5 rounded-full hover:bg-black/15 cursor-pointer"
-              aria-label="Cerrar aviso"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+        {toasts.length > 0 && (
+          <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`pointer-events-auto rounded-2xl px-4 py-3 text-xs flex items-start justify-between gap-3 shadow-lg border ${
+                  t.variante === "error"
+                    ? "bg-rose-50 text-rose-900 border-rose-200"
+                    : t.variante === "alerta"
+                    ? "bg-amber-50 text-amber-950 border-amber-300"
+                    : "bg-emerald-50 text-emerald-950 border-emerald-200"
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  {t.variante === "alerta" ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <p className="font-medium">{t.titulo}</p>
+                    <p className="text-[11px] opacity-85 mt-0.5">{t.mensaje}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                  }
+                  className="p-0.5 rounded-full hover:bg-black/5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </div>
