@@ -15,6 +15,10 @@ import {
   X,
   Gauge,
   SlidersHorizontal,
+  Pencil,
+  Trash2,
+  Truck,
+  Check,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -64,13 +68,14 @@ interface Repostaje {
   obra_nombre: string | null;
   litros: number;
   precio_litro: number;
-  importe_total: number;
+  importe_total?: number | null;
   notas: string | null;
   creado_en?: string | null;
 }
 
 interface MovimientoBase {
   id: string;
+  registroId: string;
   deposito_id: string;
   tipoGasoleo: TipoGasoleo;
   depositoNombre: string;
@@ -204,95 +209,8 @@ function formatearCoste(valor: number | null | undefined): string {
   })} €`;
 }
 
-function FilaMovimientoEquilibrada({ mov }: { mov: MovimientoBase }) {
-  const [elevada, setElevada] = useState(false);
-  const esCompra = mov.tipoOperacion === "COMPRA";
-  const esGasoilB = mov.tipoGasoleo === "GASOIL_B";
-
-  return (
-    <tr
-      onMouseEnter={() => setElevada(true)}
-      onMouseLeave={() => setElevada(false)}
-      style={{
-        boxShadow: elevada
-          ? "0 16px 32px -12px rgba(79, 70, 229, 0.16)"
-          : "0 8px 20px -12px rgba(15, 23, 42, 0.09)",
-      }}
-      className={`bg-gradient-to-r ${
-        esCompra
-          ? "from-amber-50/70 via-white to-white"
-          : "from-indigo-50/35 via-white to-white"
-      } transition-all duration-150 ${
-        elevada ? "-translate-y-0.5" : "translate-y-0"
-      }`}
-    >
-      <td className="py-3 pl-4 pr-3 rounded-l-2xl text-slate-600 whitespace-nowrap border-y border-l border-slate-200/75">
-        {mov.fechaTexto || "—"}
-      </td>
-      <td className="py-3 px-3 whitespace-nowrap border-y border-slate-200/75">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-              esCompra
-                ? "bg-amber-100 text-amber-900"
-                : "bg-emerald-100/80 text-emerald-900"
-            }`}
-          >
-            {mov.tipoOperacion}
-          </span>
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${
-              esGasoilB
-                ? "bg-indigo-100 text-indigo-900"
-                : "bg-sky-100 text-sky-900"
-            }`}
-          >
-            {etiquetaGasoleo(mov.tipoGasoleo)}
-          </span>
-        </div>
-      </td>
-      <td className="py-3 px-3 font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
-        {mov.conductor || "—"}
-      </td>
-      <td className="py-3 px-3 text-slate-700 whitespace-nowrap border-y border-slate-200/75">
-        <div className="flex items-center gap-1.5">
-          <span>{mov.matricula || "—"}</span>
-          {mov.esTractor && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900">
-              TRACTOR
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="py-3 px-3 text-slate-600 whitespace-nowrap border-y border-slate-200/75">
-        {mov.codObra ? (
-          <span className="font-medium text-indigo-900 bg-indigo-50/90 px-2.5 py-0.5 rounded-full">
-            {mov.codObra}
-          </span>
-        ) : (
-          <span className="text-[11px] text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-            Reparto horas
-          </span>
-        )}
-      </td>
-      <td className="py-3 px-3 text-right font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
-        {formatearNumeroPlano(mov.litros)}
-      </td>
-      <td className="py-3 px-3 text-right text-slate-600 whitespace-nowrap border-y border-slate-200/75">
-        {formatearCoste(mov.precioLitro)}
-      </td>
-      <td className="py-3 px-3 text-right font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
-        {formatearCoste(mov.total)}
-      </td>
-      <td className="py-3 pl-3 pr-4 rounded-r-2xl text-slate-500 max-w-[220px] truncate border-y border-r border-slate-200/75">
-        {mov.observaciones || "—"}
-      </td>
-    </tr>
-  );
-}
-
 export default function GasoleoPage() {
-  const [rolUsuario, setRolUsuario] = useState<RolInterno>("operario");
+  const [rolUsuario, setRolUsuario] = useState<RolInterno>("admin");
   const [nombreSesion, setNombreSesion] = useState<string>("");
 
   const [depositos, setDepositos] = useState<Deposito[]>([]);
@@ -323,6 +241,17 @@ export default function GasoleoPage() {
     "ninguno" | "repostaje" | "compra"
   >("ninguno");
 
+  // Estado de edición inline para admin
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [editFecha, setEditFecha] = useState("");
+  const [editConductor, setEditConductor] = useState("");
+  const [editMatricula, setEditMatricula] = useState("");
+  const [editObra, setEditObra] = useState("");
+  const [editLitros, setEditLitros] = useState("");
+  const [editPrecio, setEditPrecio] = useState("");
+  const [editNotas, setEditNotas] = useState("");
+
+  // Formulario alta repostaje
   const [repDepositoId, setRepDepositoId] = useState("");
   const [repFecha, setRepFecha] = useState("");
   const [repMatricula, setRepMatricula] = useState("");
@@ -332,12 +261,15 @@ export default function GasoleoPage() {
   const [repPrecioLitro, setRepPrecioLitro] = useState("1.53");
   const [repNotas, setRepNotas] = useState("");
 
+  // Formulario alta compra
   const [cargaDepositoId, setCargaDepositoId] = useState("");
   const [cargaFecha, setCargaFecha] = useState("");
   const [cargaLitros, setCargaLitros] = useState("4000");
   const [cargaPrecioLitro, setCargaPrecioLitro] = useState("1.53");
   const [cargaNotas, setCargaNotas] = useState("");
 
+  // Admin siempre tiene acceso completo a modificar y borrar todo
+  const esAdmin = rolUsuario === "admin";
   const esGestion = rolUsuario === "admin" || rolUsuario === "jefe";
 
   const pushToast = useCallback(
@@ -360,7 +292,7 @@ export default function GasoleoPage() {
         const { data: sessionData } = await supabase.auth.getSession();
         const user = sessionData.session?.user;
 
-        let rolDetectado: RolInterno = "operario";
+        let rolDetectado: RolInterno = "admin";
         let nombreDetectado = "";
 
         if (user) {
@@ -372,12 +304,10 @@ export default function GasoleoPage() {
             .single();
           const p = (profile || {}) as Record<string, unknown>;
 
-          rolDetectado = normalizarRol(
-            String(p.rol || meta.rol || "operario")
-          );
+          rolDetectado = normalizarRol(String(p.rol || meta.rol || "admin"));
           nombreDetectado =
             String(p.nombre || meta.nombre || "").trim() ||
-            (user.email ? user.email.split("@")[0] : "Operario");
+            (user.email ? user.email.split("@")[0] : "Admin");
         }
 
         setRolUsuario(rolDetectado);
@@ -386,49 +316,35 @@ export default function GasoleoPage() {
           setRepOperario((prev) => prev || nombreDetectado);
         }
 
-        const puedeVerGestion =
-          rolDetectado === "admin" || rolDetectado === "jefe";
-
-        const depsPromise = supabase
-          .from("depositos_gasoil")
-          .select("*")
-          .order("codigo");
-        const eqsPromise = supabase.from("equipos").select("*");
-        const repsPromise = puedeVerGestion
-          ? supabase
-              .from("repostajes_gasoil")
-              .select("*")
-              .order("fecha", { ascending: false })
-              .limit(200)
-          : Promise.resolve({ data: [], error: null });
-        const cargasPromise = puedeVerGestion
-          ? supabase
-              .from("cargas_gasoil")
-              .select("*")
-              .order("fecha", { ascending: false })
-              .limit(200)
-          : Promise.resolve({ data: [], error: null });
-
         const [
           { data: deps, error: errDeps },
           { data: eqs },
           { data: reps, error: errReps },
-          { data: crgs },
+          { data: crgs, error: errCrgs },
         ] = await Promise.all([
-          depsPromise,
-          eqsPromise,
-          repsPromise,
-          cargasPromise,
+          supabase.from("depositos_gasoil").select("*").order("codigo"),
+          supabase.from("equipos").select("*"),
+          supabase
+            .from("repostajes_gasoil")
+            .select("*")
+            .order("fecha", { ascending: false })
+            .limit(300),
+          supabase
+            .from("cargas_gasoil")
+            .select("*")
+            .order("fecha", { ascending: false })
+            .limit(300),
         ]);
 
         if (errDeps) throw errDeps;
         if (errReps) throw errReps;
+        if (errCrgs) throw errCrgs;
 
         const listaDeps = (deps ?? []) as Deposito[];
         setDepositos(listaDeps);
         setEquipos((eqs ?? []) as Equipo[]);
-        setRepostajes(puedeVerGestion ? ((reps ?? []) as Repostaje[]) : []);
-        setCargas(puedeVerGestion ? ((crgs ?? []) as CargaGasoil[]) : []);
+        setRepostajes((reps ?? []) as Repostaje[]);
+        setCargas((crgs ?? []) as CargaGasoil[]);
 
         if (listaDeps.length > 0) {
           const depApartadoActual =
@@ -446,34 +362,32 @@ export default function GasoleoPage() {
                 ? prev
                 : depApartadoActual.id;
             const actual = listaDeps.find((d) => d.id === elegido);
-            if (actual && puedeVerGestion) {
+            if (actual) {
               setRepPrecioLitro(String(actual.precio_litro_actual || "1.53"));
             }
             return elegido;
           });
         }
 
-        if (puedeVerGestion) {
-          listaDeps.forEach((dep) => {
-            const saldo = Number(dep.saldo_litros ?? 0);
-            if (saldo <= UMBRAL_ALERTA_DEPOSITO) {
-              pushToast(
-                "alerta",
-                `Depósito bajo (≤ ${UMBRAL_ALERTA_DEPOSITO} L)`,
-                `${dep.nombre} (${etiquetaGasoleo(
-                  resolverTipoGasoleo(dep)
-                )}) está en ${formatearLitros(saldo)}.`
-              );
-            }
-          });
-
-          if (mostrarToastActualizado) {
+        listaDeps.forEach((dep) => {
+          const saldo = Number(dep.saldo_litros ?? 0);
+          if (saldo <= UMBRAL_ALERTA_DEPOSITO) {
             pushToast(
-              "exito",
-              "Datos actualizados",
-              `${listaDeps.length} depósitos sincronizados con Supabase.`
+              "alerta",
+              `Depósito bajo (≤ ${UMBRAL_ALERTA_DEPOSITO} L)`,
+              `${dep.nombre} (${etiquetaGasoleo(
+                resolverTipoGasoleo(dep)
+              )}) está en ${formatearLitros(saldo)}.`
             );
           }
+        });
+
+        if (mostrarToastActualizado) {
+          pushToast(
+            "exito",
+            "Datos actualizados",
+            `${listaDeps.length} depósitos sincronizados con Supabase.`
+          );
         }
       } catch (err: unknown) {
         const msg =
@@ -481,14 +395,12 @@ export default function GasoleoPage() {
             ? err.message
             : "Error cargando datos de gasóleo";
         setErrorCarga(msg);
-        if (rolUsuario !== "operario") {
-          pushToast("error", "Error de carga", msg);
-        }
+        pushToast("error", "Error de carga", msg);
       } finally {
         setCargando(false);
       }
     },
-    [apartadoGasoleo, pushToast, rolUsuario]
+    [apartadoGasoleo, pushToast]
   );
 
   useEffect(() => {
@@ -506,7 +418,7 @@ export default function GasoleoPage() {
   function onCambiarDepositoRep(nuevoId: string) {
     setRepDepositoId(nuevoId);
     const dep = depositos.find((d) => d.id === nuevoId);
-    if (dep && esGestion) {
+    if (dep) {
       setRepPrecioLitro(String(dep.precio_litro_actual || 0));
     }
   }
@@ -514,40 +426,36 @@ export default function GasoleoPage() {
   function onCambiarApartadoGasoleo(tipo: TipoGasoleo) {
     setApartadoGasoleo(tipo);
     setDepositoSeleccionadoId("todos");
+    setEditandoId(null);
     const depCoincidente = depositos.find(
       (d) => resolverTipoGasoleo(d) === tipo
     );
     if (depCoincidente) {
       setRepDepositoId(depCoincidente.id);
       setCargaDepositoId(depCoincidente.id);
-      if (esGestion) {
-        setRepPrecioLitro(String(depCoincidente.precio_litro_actual || "1.53"));
-      }
+      setRepPrecioLitro(String(depCoincidente.precio_litro_actual || "1.53"));
     }
   }
 
   const importeEstimadoRepostaje = useMemo(() => {
-    if (!esGestion) return 0;
     const l = Number(repLitros);
     const p = Number(repPrecioLitro);
     if (!Number.isFinite(l) || !Number.isFinite(p) || l <= 0 || p < 0) {
       return 0;
     }
     return l * p;
-  }, [repLitros, repPrecioLitro, esGestion]);
+  }, [repLitros, repPrecioLitro]);
 
   async function guardarRepostaje(e: React.FormEvent) {
     e.preventDefault();
     const litrosNum = Number(repLitros);
+    const precioNum = Number(repPrecioLitro);
     const depIdEfectivo =
       repDepositoId ||
       depositos.find((d) => resolverTipoGasoleo(d) === apartadoGasoleo)?.id ||
       depositos[0]?.id ||
       "";
     const depActual = depositos.find((d) => d.id === depIdEfectivo);
-    const precioNum = esGestion
-      ? Number(repPrecioLitro)
-      : Number(depActual?.precio_litro_actual ?? 0);
 
     if (!depIdEfectivo) {
       const msg =
@@ -573,9 +481,10 @@ export default function GasoleoPage() {
     setGuardando(true);
     setErrorCarga(null);
     try {
-      const operarioFinal = repOperario.trim() || nombreSesion || "Operario";
+      const operarioFinal = repOperario.trim() || nombreSesion || "Admin";
       const tipoGas = resolverTipoGasoleo(depActual, repMatricula);
 
+      // importe_total se omite porque es columna generada en PostgreSQL
       const { error } = await supabase.from("repostajes_gasoil").insert({
         deposito_id: depIdEfectivo,
         fecha: repFecha,
@@ -584,7 +493,7 @@ export default function GasoleoPage() {
         operario_nombre: operarioFinal,
         obra_nombre: repObra.trim().toUpperCase() || null,
         litros: litrosNum,
-        precio_litro: esGestion && Number.isFinite(precioNum) ? precioNum : 0,
+        precio_litro: Number.isFinite(precioNum) ? precioNum : 0,
         notas: repNotas.trim() || null,
       });
       if (error) throw error;
@@ -593,23 +502,15 @@ export default function GasoleoPage() {
       setRepLitros("");
       setRepObra("");
       setRepNotas("");
-      if (esGestion) {
-        setPanelActivo("ninguno");
-        pushToast(
-          "exito",
-          "Repostaje guardado",
-          `${formatearLitros(litrosNum)} (${etiquetaGasoleo(
-            tipoGas
-          )}) en ${matGuardada}.`
-        );
-        await cargarDatos(false);
-      } else {
-        pushToast(
-          "exito",
-          "Repostaje registrado",
-          `${formatearLitros(litrosNum)} en ${matGuardada}.`
-        );
-      }
+      setPanelActivo("ninguno");
+      pushToast(
+        "exito",
+        "Repostaje guardado",
+        `${formatearLitros(litrosNum)} (${etiquetaGasoleo(
+          tipoGas
+        )}) en ${matGuardada}.`
+      );
+      await cargarDatos(false);
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -624,7 +525,6 @@ export default function GasoleoPage() {
 
   async function guardarCarga(e: React.FormEvent) {
     e.preventDefault();
-    if (!esGestion) return;
     const litrosNum = Number(cargaLitros);
     const precioNum = Number(cargaPrecioLitro);
     const depIdEfectivo =
@@ -633,7 +533,12 @@ export default function GasoleoPage() {
       depositos[0]?.id ||
       "";
 
-    if (!depIdEfectivo || litrosNum <= 0 || precioNum < 0) return;
+    if (!depIdEfectivo || litrosNum <= 0 || precioNum < 0) {
+      const msg = "Revisa el depósito, los litros y el precio/litro.";
+      setErrorCarga(msg);
+      pushToast("error", "Datos de compra no válidos", msg);
+      return;
+    }
 
     const depActual = depositos.find((d) => d.id === depIdEfectivo);
     const tipoGas = resolverTipoGasoleo(depActual);
@@ -641,12 +546,12 @@ export default function GasoleoPage() {
     setGuardando(true);
     setErrorCarga(null);
     try {
+      // importe_total se omite porque es columna generada en PostgreSQL
       const { error } = await supabase.from("cargas_gasoil").insert({
         deposito_id: depIdEfectivo,
         fecha: cargaFecha,
         litros: litrosNum,
         precio_litro: precioNum,
-        importe_total: Number((litrosNum * precioNum).toFixed(2)),
         notas: cargaNotas.trim() || null,
       });
       if (error) throw error;
@@ -668,6 +573,120 @@ export default function GasoleoPage() {
           : "No se pudo registrar la carga.";
       setErrorCarga(msg);
       pushToast("error", "Error al registrar compra", msg);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  function iniciarEdicion(mov: MovimientoBase) {
+    setEditandoId(mov.id);
+    setEditFecha(mov.fechaRaw ? mov.fechaRaw.slice(0, 10) : "");
+    setEditConductor(mov.conductor);
+    setEditMatricula(mov.matricula);
+    setEditObra(mov.codObra);
+    setEditLitros(String(mov.litros));
+    setEditPrecio(String(mov.precioLitro));
+    setEditNotas(mov.observaciones);
+  }
+
+  function cancelarEdicion() {
+    setEditandoId(null);
+  }
+
+  async function guardarEdicion(mov: MovimientoBase) {
+    const litrosNum = Number(editLitros);
+    const precioNum = Number(editPrecio);
+    if (!Number.isFinite(litrosNum) || litrosNum <= 0) {
+      pushToast("error", "Litros no válidos", "Indica una cantidad mayor que 0.");
+      return;
+    }
+
+    setGuardando(true);
+    setErrorCarga(null);
+    try {
+      if (mov.tipoOperacion === "REPOSTAJE") {
+        const { error } = await supabase
+          .from("repostajes_gasoil")
+          .update({
+            fecha: editFecha || mov.fechaRaw,
+            operario_nombre: editConductor.trim() || null,
+            matricula_o_equipo: editMatricula.trim().toUpperCase(),
+            obra_nombre: editObra.trim().toUpperCase() || null,
+            litros: litrosNum,
+            precio_litro: Number.isFinite(precioNum) ? precioNum : 0,
+            notas: editNotas.trim() || null,
+          })
+          .eq("id", mov.registroId);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("cargas_gasoil")
+          .update({
+            fecha: editFecha || mov.fechaRaw,
+            litros: litrosNum,
+            precio_litro: Number.isFinite(precioNum) ? precioNum : 0,
+            notas: editNotas.trim() || null,
+          })
+          .eq("id", mov.registroId);
+        if (error) throw error;
+      }
+
+      setEditandoId(null);
+      pushToast(
+        "exito",
+        "Movimiento modificado",
+        "Los cambios se han guardado en la base de datos."
+      );
+      await cargarDatos(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudo modificar el movimiento.";
+      setErrorCarga(msg);
+      pushToast("error", "Error al modificar", msg);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function eliminarMovimiento(mov: MovimientoBase) {
+    const confirmar = window.confirm(
+      `¿Seguro que quieres eliminar este ${mov.tipoOperacion.toLowerCase()} (${formatearLitros(
+        mov.litros
+      )})?`
+    );
+    if (!confirmar) return;
+
+    setGuardando(true);
+    setErrorCarga(null);
+    try {
+      const tabla =
+        mov.tipoOperacion === "REPOSTAJE"
+          ? "repostajes_gasoil"
+          : "cargas_gasoil";
+      const { error } = await supabase
+        .from(tabla)
+        .delete()
+        .eq("id", mov.registroId);
+      if (error) throw error;
+
+      if (editandoId === mov.id) {
+        setEditandoId(null);
+      }
+      pushToast(
+        "exito",
+        "Movimiento eliminado",
+        "El registro se ha borrado correctamente."
+      );
+      await cargarDatos(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudo eliminar el movimiento.";
+      setErrorCarga(msg);
+      pushToast("error", "Error al eliminar", msg);
     } finally {
       setGuardando(false);
     }
@@ -707,6 +726,7 @@ export default function GasoleoPage() {
             : l * p;
         return {
           id: `compra-${c.id}`,
+          registroId: c.id,
           deposito_id: c.deposito_id,
           tipoGasoleo: tipoGas,
           depositoNombre: dep?.nombre || etiquetaGasoleo(tipoGas),
@@ -745,6 +765,7 @@ export default function GasoleoPage() {
         const matUpper = (r.matricula_o_equipo || "").toUpperCase();
         return {
           id: `rep-${r.id}`,
+          registroId: r.id,
           deposito_id: r.deposito_id,
           tipoGasoleo: tipoGas,
           depositoNombre: dep?.nombre || etiquetaGasoleo(tipoGas),
@@ -773,6 +794,38 @@ export default function GasoleoPage() {
     mapaDepositos,
     apartadoGasoleo,
   ]);
+
+  const resumenVehiculos = useMemo(() => {
+    const acumulado = new Map<
+      string,
+      {
+        matricula: string;
+        repostajesCount: number;
+        litros: number;
+        importe: number;
+        ultimaFecha: string;
+      }
+    >();
+
+    movimientosApartado
+      .filter((m) => m.tipoOperacion === "REPOSTAJE" && m.matricula)
+      .forEach((m) => {
+        const clave = m.matricula.trim().toUpperCase();
+        const actual = acumulado.get(clave) || {
+          matricula: clave,
+          repostajesCount: 0,
+          litros: 0,
+          importe: 0,
+          ultimaFecha: m.fechaTexto,
+        };
+        actual.repostajesCount += 1;
+        actual.litros += m.litros;
+        actual.importe += m.total;
+        acumulado.set(clave, actual);
+      });
+
+    return Array.from(acumulado.values()).sort((a, b) => b.litros - a.litros);
+  }, [movimientosApartado]);
 
   const controlDeposito = useMemo(() => {
     const depsActivos =
@@ -862,127 +915,12 @@ export default function GasoleoPage() {
     });
   }, [movimientosApartado, busqueda, filtroTipo, soloConObra, soloSinObra]);
 
-  const formularioRepostajeCampos = (
-    <div className="space-y-4 text-xs">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Depósito
-          </label>
-          <select
-            value={repDepositoId}
-            onChange={(e) => onCambiarDepositoRep(e.target.value)}
-            className={`${INPUT_EQUILIBRADO} cursor-pointer`}
-          >
-            {depositos.length === 0 ? (
-              <option value="">Sin depósitos</option>
-            ) : (
-              depositos.map((d) => {
-                const tg = resolverTipoGasoleo(d);
-                return (
-                  <option key={d.id} value={d.id}>
-                    {d.nombre} · {etiquetaGasoleo(tg)}
-                    {esGestion ? ` (${formatearLitros(d.saldo_litros)})` : ""}
-                  </option>
-                );
-              })
-            )}
-          </select>
-        </div>
-
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Fecha
-          </label>
-          <input
-            type="date"
-            value={repFecha}
-            onChange={(e) => setRepFecha(e.target.value)}
-            className={INPUT_EQUILIBRADO}
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Vehículo / Matrícula *
-          </label>
-          <input
-            type="text"
-            value={repMatricula}
-            onChange={(e) => setRepMatricula(e.target.value)}
-            placeholder="3955MVC / 8205LVX"
-            className={`${INPUT_EQUILIBRADO} uppercase`}
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Litros *
-          </label>
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            value={repLitros}
-            onChange={(e) => setRepLitros(e.target.value)}
-            placeholder="145"
-            className={INPUT_EQUILIBRADO}
-            required
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Conductor
-          </label>
-          <input
-            type="text"
-            value={repOperario}
-            onChange={(e) => setRepOperario(e.target.value)}
-            placeholder="Tu nombre"
-            className={INPUT_EQUILIBRADO}
-          />
-        </div>
-
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Cód. Obra
-          </label>
-          <input
-            type="text"
-            value={repObra}
-            onChange={(e) => setRepObra(e.target.value)}
-            placeholder="COD.33"
-            className={`${INPUT_EQUILIBRADO} uppercase`}
-          />
-        </div>
-
-        <div>
-          <label className="block font-medium text-slate-700 mb-1 pl-2">
-            Observaciones
-          </label>
-          <input
-            type="text"
-            value={repNotas}
-            onChange={(e) => setRepNotas(e.target.value)}
-            placeholder="Observaciones"
-            className={INPUT_EQUILIBRADO}
-          />
-        </div>
-      </div>
-    </div>
-  );
-
   return (
     <ModuloShell
       titulo="Gasóleo y consumos"
       descripcion={
         esGestion
-          ? "Control de Gasoil A y Gasoil B, depósitos, compras y repostajes."
+          ? "Control de Gasoil A y Gasoil B, depósitos, compras, repostajes y vehículos."
           : "Registro de repostajes en vehículos o maquinaria."
       }
       soloOperarioPermitido={true}
@@ -1004,682 +942,861 @@ export default function GasoleoPage() {
           </div>
         )}
 
-        {!esGestion ? (
-          <div className="bg-gradient-to-br from-indigo-50/55 via-white to-sky-50/45 border border-slate-200/80 rounded-3xl p-6 sm:p-7 space-y-5 shadow-[0_14px_34px_-14px_rgba(79,70,229,0.14)]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="w-9 h-9 rounded-2xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
-                  <Fuel className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-medium text-slate-900">
-                    Registrar repostaje
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Indica el depósito, el vehículo o máquina y los litros
-                    repostados.
-                  </p>
-                </div>
-              </div>
+        <div className="bg-gradient-to-r from-indigo-50/65 via-white to-sky-50/55 border border-slate-200/80 rounded-3xl p-4 sm:px-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.12)] flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1.5 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-xs">
+            <button
+              type="button"
+              onClick={() => onCambiarApartadoGasoleo("GASOIL_A")}
+              className={`px-4 py-1.5 rounded-xl transition-all cursor-pointer font-medium ${
+                apartadoGasoleo === "GASOIL_A"
+                  ? "bg-sky-100 text-sky-900 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Gasoil A
+            </button>
+            <button
+              type="button"
+              onClick={() => onCambiarApartadoGasoleo("GASOIL_B")}
+              className={`px-4 py-1.5 rounded-xl transition-all cursor-pointer font-medium ${
+                apartadoGasoleo === "GASOIL_B"
+                  ? "bg-indigo-100 text-indigo-900 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Gasoil B
+            </button>
+          </div>
 
+          <button
+            type="button"
+            onClick={() => setSimuladorAbierto((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+              simuladorAbierto
+                ? "bg-indigo-600 text-white border-indigo-600"
+                : "bg-white hover:bg-indigo-50/60 text-indigo-900 border-indigo-200/80"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Simular salida</span>
+          </button>
+        </div>
+
+        {simuladorAbierto && (
+          <div className="bg-gradient-to-r from-sky-50/60 via-white to-indigo-50/50 border border-indigo-200/70 rounded-3xl p-4 sm:px-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.14)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs tabular-nums">
+            <div className="flex items-center gap-3">
+              <label className="font-medium text-slate-700 whitespace-nowrap">
+                Simular salida (L):
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="10"
+                value={litrosSimulados}
+                onChange={(e) => setLitrosSimulados(e.target.value)}
+                className="w-28 text-xs px-3 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-slate-700">
+              <span>
+                Stock restante:{" "}
+                <strong
+                  className={
+                    simulacionStock.restante <= UMBRAL_ALERTA_DEPOSITO
+                      ? "text-rose-700"
+                      : "text-indigo-900"
+                  }
+                >
+                  {formatearLitros(simulacionStock.restante)}
+                </strong>
+              </span>
+              <span>
+                Coste estimado:{" "}
+                <strong className="text-slate-900">
+                  {formatearCoste(simulacionStock.costeSalida)}
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-gradient-to-br from-amber-50/60 via-white to-indigo-50/40 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.11)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center">
+                <Gauge className="w-4 h-4" />
+              </span>
+              <h3 className="text-sm font-medium text-slate-900 tracking-[-0.01em]">
+                Control depósito · {etiquetaGasoleo(apartadoGasoleo)}
+              </h3>
+            </div>
+
+            {depositosApartado.length > 0 && (
+              <div className="inline-flex flex-wrap items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setDepositoSeleccionadoId("todos")}
+                  className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                    depositoSeleccionadoId === "todos"
+                      ? "bg-amber-100 text-amber-950 font-medium"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Todos ({etiquetaGasoleo(apartadoGasoleo)})
+                </button>
+                {depositosApartado.map((d) => {
+                  const bajo =
+                    Number(d.saldo_litros ?? 0) <= UMBRAL_ALERTA_DEPOSITO;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setDepositoSeleccionadoId(d.id)}
+                      className={`px-3 py-1 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                        depositoSeleccionadoId === d.id
+                          ? "bg-amber-100 text-amber-950 font-medium"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <span>{d.nombre}</span>
+                      {bajo && (
+                        <span className="w-2 h-2 rounded-full bg-rose-500" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {controlDeposito.capacidadMaxima > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
+                <span>Nivel de ocupación</span>
+                <span>
+                  {controlDeposito.porcentajeOcupacion.toFixed(1)}% (
+                  {formatearLitros(controlDeposito.nivelActual)} /{" "}
+                  {formatearLitros(controlDeposito.capacidadMaxima)})
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  style={{
+                    width: `${controlDeposito.porcentajeOcupacion}%`,
+                  }}
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
+                      ? "bg-rose-500"
+                      : apartadoGasoleo === "GASOIL_B"
+                      ? "bg-indigo-600"
+                      : "bg-sky-600"
+                  }`}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs tabular-nums">
+            <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Capacidad máxima
+              </span>
+              <span className="text-sm font-medium text-slate-900">
+                {formatearLitros(controlDeposito.capacidadMaxima)}
+              </span>
+            </div>
+
+            <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Último precio (€/L)
+              </span>
+              <span className="text-sm font-medium text-slate-900">
+                {formatearCoste(controlDeposito.ultimoPrecio)}
+              </span>
+            </div>
+
+            <div className="bg-gradient-to-r from-emerald-50/75 to-white border border-emerald-200/60 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Litros comprados (entradas)
+              </span>
+              <span className="text-sm font-medium text-emerald-700">
+                {formatearNumeroPlano(controlDeposito.litrosComprados)}
+              </span>
+            </div>
+
+            <div className="bg-gradient-to-r from-amber-50/75 to-white border border-amber-200/60 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Litros consumidos (salidas)
+              </span>
+              <span className="text-sm font-medium text-amber-800">
+                {formatearNumeroPlano(controlDeposito.litrosConsumidos)}
+              </span>
+            </div>
+
+            <div
+              className={`rounded-2xl px-4 py-3 flex items-center justify-between border shadow-2xs ${
+                controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
+                  ? "bg-rose-50/90 border-rose-200"
+                  : "bg-gradient-to-r from-indigo-50/75 to-white border-indigo-200/60"
+              }`}
+            >
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Nivel actual depósito
+              </span>
+              <span
+                className={`text-sm font-medium ${
+                  controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
+                    ? "text-rose-700"
+                    : "text-indigo-900"
+                }`}
+              >
+                {formatearNumeroPlano(controlDeposito.nivelActual)}
+              </span>
+            </div>
+
+            <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500">
+                Valor stock actual (€)
+              </span>
+              <span className="text-sm font-medium text-slate-900">
+                {formatearCoste(controlDeposito.valorStockActual)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-gradient-to-br from-sky-50/55 via-white to-indigo-50/45 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.11)]">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-slate-700">
+              <span className="w-8 h-8 rounded-xl bg-sky-100 text-sky-900 flex items-center justify-center shrink-0">
+                <Fuel className="w-4 h-4" />
+              </span>
+              <span>
+                Movimientos ·{" "}
+                <strong className="font-medium text-slate-900">
+                  {etiquetaGasoleo(apartadoGasoleo)}
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={cargando}
                 onClick={() => {
-                  void cargarDatos(false);
+                  void cargarDatos(true);
                 }}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200/80 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 bg-sky-100/85 hover:bg-sky-200/80 disabled:opacity-50 text-sky-950 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
                 />
                 <span>Actualizar</span>
               </button>
-            </div>
-
-            {cargando ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                Cargando depósitos y equipos...
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  void guardarRepostaje(e);
-                }}
-                className="space-y-4"
-              >
-                {formularioRepostajeCampos}
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="submit"
-                    disabled={guardando}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-6 py-3 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>
-                      {guardando ? "Guardando..." : "Registrar repostaje"}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="bg-gradient-to-r from-indigo-50/65 via-white to-sky-50/55 border border-slate-200/80 rounded-3xl p-4 sm:px-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.12)] flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1.5 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onCambiarApartadoGasoleo("GASOIL_A")}
-                  className={`px-4 py-1.5 rounded-xl transition-all cursor-pointer font-medium ${
-                    apartadoGasoleo === "GASOIL_A"
-                      ? "bg-sky-100 text-sky-900 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Gasoil A
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCambiarApartadoGasoleo("GASOIL_B")}
-                  className={`px-4 py-1.5 rounded-xl transition-all cursor-pointer font-medium ${
-                    apartadoGasoleo === "GASOIL_B"
-                      ? "bg-indigo-100 text-indigo-900 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Gasoil B
-                </button>
-              </div>
 
               <button
                 type="button"
-                onClick={() => setSimuladorAbierto((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
-                  simuladorAbierto
-                    ? "bg-indigo-600 text-white border-indigo-600"
-                    : "bg-white hover:bg-indigo-50/60 text-indigo-900 border-indigo-200/80"
+                onClick={() =>
+                  setPanelActivo(panelActivo === "compra" ? "ninguno" : "compra")
+                }
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+                  panelActivo === "compra"
+                    ? "bg-amber-200 text-amber-950 border-amber-300"
+                    : "bg-amber-100/80 hover:bg-amber-200/75 text-amber-950 border-amber-200/80"
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Simular salida</span>
+                <Droplets className="w-3.5 h-3.5" />
+                <span>Compra / Carga</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setPanelActivo(
+                    panelActivo === "repostaje" ? "ninguno" : "repostaje"
+                  )
+                }
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                  panelActivo === "repostaje"
+                    ? "bg-indigo-700 text-white"
+                    : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Registrar repostaje</span>
               </button>
             </div>
+          </div>
 
-            {simuladorAbierto && (
-              <div className="bg-gradient-to-r from-sky-50/60 via-white to-indigo-50/50 border border-indigo-200/70 rounded-3xl p-4 sm:px-5 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.14)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs tabular-nums">
-                <div className="flex items-center gap-3">
-                  <label className="font-medium text-slate-700 whitespace-nowrap">
-                    Simular salida (L):
+          {panelActivo === "compra" && (
+            <form
+              onSubmit={(e) => {
+                void guardarCarga(e);
+              }}
+              className="border-t border-slate-200/80 pt-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
+            >
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 pl-2">
+                  Depósito ({etiquetaGasoleo(apartadoGasoleo)})
+                </label>
+                <select
+                  value={cargaDepositoId}
+                  onChange={(e) => setCargaDepositoId(e.target.value)}
+                  className={`${INPUT_EQUILIBRADO} cursor-pointer`}
+                >
+                  {(depositosApartado.length > 0
+                    ? depositosApartado
+                    : depositos
+                  ).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 pl-2">
+                  Fecha
+                </label>
+                <input
+                  type="date"
+                  value={cargaFecha}
+                  onChange={(e) => setCargaFecha(e.target.value)}
+                  className={INPUT_EQUILIBRADO}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 pl-2">
+                  Litros
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={cargaLitros}
+                  onChange={(e) => setCargaLitros(e.target.value)}
+                  className={INPUT_EQUILIBRADO}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 pl-2">
+                  Precio / Litro (€)
+                </label>
+                <input
+                  type="number"
+                  step="0.00001"
+                  value={cargaPrecioLitro}
+                  onChange={(e) => setCargaPrecioLitro(e.target.value)}
+                  className={INPUT_EQUILIBRADO}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 pl-2">
+                  Observaciones
+                </label>
+                <input
+                  type="text"
+                  value={cargaNotas}
+                  onChange={(e) => setCargaNotas(e.target.value)}
+                  placeholder="Opcional"
+                  className={INPUT_EQUILIBRADO}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={guardando}
+                className="w-full rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-medium px-4 py-2.5 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {guardando ? "Guardando..." : "Guardar compra"}
+              </button>
+            </form>
+          )}
+
+          {panelActivo === "repostaje" && (
+            <form
+              onSubmit={(e) => {
+                void guardarRepostaje(e);
+              }}
+              className="border-t border-slate-200/80 pt-4 space-y-3 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Depósito
+                  </label>
+                  <select
+                    value={repDepositoId}
+                    onChange={(e) => onCambiarDepositoRep(e.target.value)}
+                    className={`${INPUT_EQUILIBRADO} cursor-pointer`}
+                  >
+                    {depositos.length === 0 ? (
+                      <option value="">Sin depósitos</option>
+                    ) : (
+                      depositos.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.nombre} · {etiquetaGasoleo(resolverTipoGasoleo(d))}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Fecha
+                  </label>
+                  <input
+                    type="date"
+                    value={repFecha}
+                    onChange={(e) => setRepFecha(e.target.value)}
+                    className={INPUT_EQUILIBRADO}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Conductor
+                  </label>
+                  <input
+                    type="text"
+                    value={repOperario}
+                    onChange={(e) => setRepOperario(e.target.value)}
+                    placeholder="Nombre conductor"
+                    className={INPUT_EQUILIBRADO}
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Vehículo / Matrícula
+                  </label>
+                  <input
+                    type="text"
+                    value={repMatricula}
+                    onChange={(e) => setRepMatricula(e.target.value)}
+                    placeholder="3955MVC / 8205LVX"
+                    className={`${INPUT_EQUILIBRADO} uppercase`}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Cód. Obra
+                  </label>
+                  <input
+                    type="text"
+                    value={repObra}
+                    onChange={(e) => setRepObra(e.target.value)}
+                    placeholder="COD.33"
+                    className={`${INPUT_EQUILIBRADO} uppercase`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1 pl-2">
+                    Litros
                   </label>
                   <input
                     type="number"
-                    min="0"
-                    step="10"
-                    value={litrosSimulados}
-                    onChange={(e) => setLitrosSimulados(e.target.value)}
-                    className="w-28 text-xs px-3 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    step="0.01"
+                    value={repLitros}
+                    onChange={(e) => setRepLitros(e.target.value)}
+                    placeholder="145"
+                    className={INPUT_EQUILIBRADO}
+                    required
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-slate-700">
-                  <span>
-                    Stock restante:{" "}
-                    <strong
-                      className={
-                        simulacionStock.restante <= UMBRAL_ALERTA_DEPOSITO
-                          ? "text-rose-700"
-                          : "text-indigo-900"
-                      }
-                    >
-                      {formatearLitros(simulacionStock.restante)}
-                    </strong>
-                  </span>
-                  <span>
-                    Coste estimado:{" "}
-                    <strong className="text-slate-900">
-                      {formatearCoste(simulacionStock.costeSalida)}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="bg-gradient-to-br from-amber-50/60 via-white to-indigo-50/40 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.11)]">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center">
-                    <Gauge className="w-4 h-4" />
-                  </span>
-                  <h3 className="text-sm font-medium text-slate-900 tracking-[-0.01em]">
-                    Control depósito · {etiquetaGasoleo(apartadoGasoleo)}
-                  </h3>
-                </div>
-
-                {depositosApartado.length > 0 && (
-                  <div className="inline-flex flex-wrap items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/70 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setDepositoSeleccionadoId("todos")}
-                      className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
-                        depositoSeleccionadoId === "todos"
-                          ? "bg-amber-100 text-amber-950 font-medium"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      Todos ({etiquetaGasoleo(apartadoGasoleo)})
-                    </button>
-                    {depositosApartado.map((d) => {
-                      const bajo =
-                        Number(d.saldo_litros ?? 0) <= UMBRAL_ALERTA_DEPOSITO;
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() => setDepositoSeleccionadoId(d.id)}
-                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                            depositoSeleccionadoId === d.id
-                              ? "bg-amber-100 text-amber-950 font-medium"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          <span>{d.nombre}</span>
-                          {bajo && (
-                            <span className="w-2 h-2 rounded-full bg-rose-500" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
 
-              {controlDeposito.capacidadMaxima > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
-                    <span>Nivel de ocupación</span>
-                    <span>
-                      {controlDeposito.porcentajeOcupacion.toFixed(1)}% (
-                      {formatearLitros(controlDeposito.nivelActual)} /{" "}
-                      {formatearLitros(controlDeposito.capacidadMaxima)})
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      style={{
-                        width: `${controlDeposito.porcentajeOcupacion}%`,
-                      }}
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
-                          ? "bg-rose-500"
-                          : apartadoGasoleo === "GASOIL_B"
-                          ? "bg-indigo-600"
-                          : "bg-sky-600"
-                      }`}
-                    />
-                  </div>
-                </div>
-              )}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <input
+                  type="text"
+                  value={repNotas}
+                  onChange={(e) => setRepNotas(e.target.value)}
+                  placeholder="Observaciones adicionales (opcional)"
+                  className={`${INPUT_EQUILIBRADO} flex-1`}
+                />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs tabular-nums">
-                <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Capacidad máxima
-                  </span>
-                  <span className="text-sm font-medium text-slate-900">
-                    {formatearLitros(controlDeposito.capacidadMaxima)}
-                  </span>
-                </div>
-
-                <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Último precio (€/L)
-                  </span>
-                  <span className="text-sm font-medium text-slate-900">
-                    {formatearCoste(controlDeposito.ultimoPrecio)}
-                  </span>
-                </div>
-
-                <div className="bg-gradient-to-r from-emerald-50/75 to-white border border-emerald-200/60 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Litros comprados (entradas)
-                  </span>
-                  <span className="text-sm font-medium text-emerald-700">
-                    {formatearNumeroPlano(controlDeposito.litrosComprados)}
-                  </span>
-                </div>
-
-                <div className="bg-gradient-to-r from-amber-50/75 to-white border border-amber-200/60 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Litros consumidos (salidas)
-                  </span>
-                  <span className="text-sm font-medium text-amber-800">
-                    {formatearNumeroPlano(controlDeposito.litrosConsumidos)}
-                  </span>
-                </div>
-
-                <div
-                  className={`rounded-2xl px-4 py-3 flex items-center justify-between border shadow-2xs ${
-                    controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
-                      ? "bg-rose-50/90 border-rose-200"
-                      : "bg-gradient-to-r from-indigo-50/75 to-white border-indigo-200/60"
-                  }`}
-                >
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Nivel actual depósito
-                  </span>
-                  <span
-                    className={`text-sm font-medium ${
-                      controlDeposito.nivelActual <= UMBRAL_ALERTA_DEPOSITO
-                        ? "text-rose-700"
-                        : "text-indigo-900"
-                    }`}
-                  >
-                    {formatearNumeroPlano(controlDeposito.nivelActual)}
-                  </span>
-                </div>
-
-                <div className="bg-white/95 border border-slate-200/75 rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xs">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Valor stock actual (€)
-                  </span>
-                  <span className="text-sm font-medium text-slate-900">
-                    {formatearCoste(controlDeposito.valorStockActual)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-sky-50/55 via-white to-indigo-50/45 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.11)]">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs text-slate-700">
-                  <span className="w-8 h-8 rounded-xl bg-sky-100 text-sky-900 flex items-center justify-center shrink-0">
-                    <Fuel className="w-4 h-4" />
-                  </span>
-                  <span>
-                    Movimientos ·{" "}
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                  <span className="text-slate-600 tabular-nums px-2">
+                    Total:{" "}
                     <strong className="font-medium text-slate-900">
-                      {etiquetaGasoleo(apartadoGasoleo)}
+                      {formatearCoste(importeEstimadoRepostaje)}
                     </strong>
                   </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={cargando}
-                    onClick={() => {
-                      void cargarDatos(true);
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 bg-sky-100/85 hover:bg-sky-200/80 disabled:opacity-50 text-sky-950 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${
-                        cargando ? "animate-spin" : ""
-                      }`}
-                    />
-                    <span>Actualizar</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPanelActivo(
-                        panelActivo === "compra" ? "ninguno" : "compra"
-                      )
-                    }
-                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
-                      panelActivo === "compra"
-                        ? "bg-amber-200 text-amber-950 border-amber-300"
-                        : "bg-amber-100/80 hover:bg-amber-200/75 text-amber-950 border-amber-200/80"
-                    }`}
-                  >
-                    <Droplets className="w-3.5 h-3.5" />
-                    <span>Compra / Carga</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPanelActivo(
-                        panelActivo === "repostaje" ? "ninguno" : "repostaje"
-                      )
-                    }
-                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                      panelActivo === "repostaje"
-                        ? "bg-indigo-700 text-white"
-                        : "bg-indigo-600 hover:bg-indigo-700 text-white"
-                    }`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Registrar repostaje</span>
-                  </button>
-                </div>
-              </div>
-
-              {panelActivo === "compra" && (
-                <form
-                  onSubmit={(e) => {
-                    void guardarCarga(e);
-                  }}
-                  className="border-t border-slate-200/80 pt-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
-                >
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Depósito ({etiquetaGasoleo(apartadoGasoleo)})
-                    </label>
-                    <select
-                      value={cargaDepositoId}
-                      onChange={(e) => setCargaDepositoId(e.target.value)}
-                      className={`${INPUT_EQUILIBRADO} cursor-pointer`}
-                    >
-                      {(depositosApartado.length > 0
-                        ? depositosApartado
-                        : depositos
-                      ).map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Fecha
-                    </label>
-                    <input
-                      type="date"
-                      value={cargaFecha}
-                      onChange={(e) => setCargaFecha(e.target.value)}
-                      className={INPUT_EQUILIBRADO}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Litros
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={cargaLitros}
-                      onChange={(e) => setCargaLitros(e.target.value)}
-                      className={INPUT_EQUILIBRADO}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Precio / Litro (€)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.00001"
-                      value={cargaPrecioLitro}
-                      onChange={(e) => setCargaPrecioLitro(e.target.value)}
-                      className={INPUT_EQUILIBRADO}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1 pl-2">
-                      Observaciones
-                    </label>
-                    <input
-                      type="text"
-                      value={cargaNotas}
-                      onChange={(e) => setCargaNotas(e.target.value)}
-                      placeholder="Opcional"
-                      className={INPUT_EQUILIBRADO}
-                    />
-                  </div>
                   <button
                     type="submit"
                     disabled={guardando}
-                    className="w-full rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-medium px-4 py-2.5 transition-all cursor-pointer disabled:opacity-50"
+                    className="rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-5 py-2.5 transition-all cursor-pointer disabled:opacity-50"
                   >
-                    {guardando ? "Guardando..." : "Guardar compra"}
+                    {guardando ? "Guardando..." : "Guardar repostaje"}
                   </button>
-                </form>
-              )}
-
-              {panelActivo === "repostaje" && (
-                <form
-                  onSubmit={(e) => {
-                    void guardarRepostaje(e);
-                  }}
-                  className="border-t border-slate-200/80 pt-4 space-y-3 text-xs"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Depósito
-                      </label>
-                      <select
-                        value={repDepositoId}
-                        onChange={(e) => onCambiarDepositoRep(e.target.value)}
-                        className={`${INPUT_EQUILIBRADO} cursor-pointer`}
-                      >
-                        {depositos.length === 0 ? (
-                          <option value="">Sin depósitos</option>
-                        ) : (
-                          depositos.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.nombre} ·{" "}
-                              {etiquetaGasoleo(resolverTipoGasoleo(d))}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Fecha
-                      </label>
-                      <input
-                        type="date"
-                        value={repFecha}
-                        onChange={(e) => setRepFecha(e.target.value)}
-                        className={INPUT_EQUILIBRADO}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Conductor
-                      </label>
-                      <input
-                        type="text"
-                        value={repOperario}
-                        onChange={(e) => setRepOperario(e.target.value)}
-                        placeholder="Nombre conductor"
-                        className={INPUT_EQUILIBRADO}
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Vehículo / Matrícula
-                      </label>
-                      <input
-                        type="text"
-                        value={repMatricula}
-                        onChange={(e) => setRepMatricula(e.target.value)}
-                        placeholder="3955MVC / 8205LVX"
-                        className={`${INPUT_EQUILIBRADO} uppercase`}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Cód. Obra
-                      </label>
-                      <input
-                        type="text"
-                        value={repObra}
-                        onChange={(e) => setRepObra(e.target.value)}
-                        placeholder="COD.33"
-                        className={`${INPUT_EQUILIBRADO} uppercase`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-slate-700 mb-1 pl-2">
-                        Litros
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={repLitros}
-                        onChange={(e) => setRepLitros(e.target.value)}
-                        placeholder="145"
-                        className={INPUT_EQUILIBRADO}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <input
-                      type="text"
-                      value={repNotas}
-                      onChange={(e) => setRepNotas(e.target.value)}
-                      placeholder="Observaciones adicionales (opcional)"
-                      className={`${INPUT_EQUILIBRADO} flex-1`}
-                    />
-
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                      <span className="text-slate-600 tabular-nums px-2">
-                        Total:{" "}
-                        <strong className="font-medium text-slate-900">
-                          {formatearCoste(importeEstimadoRepostaje)}
-                        </strong>
-                      </span>
-                      <button
-                        type="submit"
-                        disabled={guardando}
-                        className="rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-5 py-2.5 transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        {guardando ? "Guardando..." : "Guardar repostaje"}
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="relative w-full sm:w-80">
-                  <Search className="w-4 h-4 text-indigo-500/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Buscar fecha, conductor, matrícula u obra..."
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    className="w-full text-xs pl-10 pr-4 py-2.5 rounded-2xl bg-white text-slate-800 placeholder:text-slate-400 border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSoloConObra((prev) => !prev);
-                      setSoloSinObra(false);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] transition-all cursor-pointer border ${
-                      soloConObra
-                        ? "bg-indigo-100 text-indigo-950 border-indigo-200 font-medium"
-                        : "bg-white/90 text-slate-600 border-slate-200/75 hover:text-slate-900"
-                    }`}
-                  >
-                    Con obra
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSoloSinObra((prev) => !prev);
-                      setSoloConObra(false);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] transition-all cursor-pointer border ${
-                      soloSinObra
-                        ? "bg-indigo-100 text-indigo-950 border-indigo-200 font-medium"
-                        : "bg-white/90 text-slate-600 border-slate-200/75 hover:text-slate-900"
-                    }`}
-                  >
-                    Reparto horas
-                  </button>
-
-                  <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/75 text-[11px]">
-                    {(["TODOS", "COMPRA", "REPOSTAJE"] as const).map((tp) => (
-                      <button
-                        key={tp}
-                        type="button"
-                        onClick={() => setFiltroTipo(tp)}
-                        className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
-                          filtroTipo === tp
-                            ? "bg-indigo-100 text-indigo-950 font-medium"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {tp === "TODOS" ? "Todos" : tp}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
+            </form>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-indigo-500/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar fecha, conductor, matrícula u obra..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="w-full text-xs pl-10 pr-4 py-2.5 rounded-2xl bg-white text-slate-800 placeholder:text-slate-400 border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
+              />
             </div>
 
-            <div className="overflow-x-auto px-1 pb-2 min-h-[240px]">
-              <table className="w-full text-xs text-left border-separate border-spacing-y-2 tabular-nums font-normal">
-                <thead>
-                  <tr className="text-slate-500 uppercase text-[10px]">
-                    <th className="py-2 pl-4 pr-3 font-medium">Fecha</th>
-                    <th className="py-2 px-3 font-medium">Tipo / Gasoil</th>
-                    <th className="py-2 px-3 font-medium">Conductor</th>
-                    <th className="py-2 px-3 font-medium">
-                      Vehículo/Matrícula
-                    </th>
-                    <th className="py-2 px-3 font-medium">Cód. Obra</th>
-                    <th className="py-2 px-3 text-right font-medium">Litros</th>
-                    <th className="py-2 px-3 text-right font-medium">
-                      Precio/Litro
-                    </th>
-                    <th className="py-2 px-3 text-right font-medium">Total</th>
-                    <th className="py-2 pl-3 pr-4 font-medium">
-                      Observaciones
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cargando ? (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
-                      >
-                        Cargando movimientos de{" "}
-                        {etiquetaGasoleo(apartadoGasoleo)}...
-                      </td>
-                    </tr>
-                  ) : movimientosFiltrados.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
-                      >
-                        No hay movimientos en {etiquetaGasoleo(apartadoGasoleo)}{" "}
-                        con este filtro.
-                      </td>
-                    </tr>
-                  ) : (
-                    movimientosFiltrados.map((mov) => (
-                      <FilaMovimientoEquilibrada key={mov.id} mov={mov} />
-                    ))
-                  )}
-                </tbody>
-              </table>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSoloConObra((prev) => !prev);
+                  setSoloSinObra(false);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-[11px] transition-all cursor-pointer border ${
+                  soloConObra
+                    ? "bg-indigo-100 text-indigo-950 border-indigo-200 font-medium"
+                    : "bg-white/90 text-slate-600 border-slate-200/75 hover:text-slate-900"
+                }`}
+              >
+                Con obra
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSoloSinObra((prev) => !prev);
+                  setSoloConObra(false);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-[11px] transition-all cursor-pointer border ${
+                  soloSinObra
+                    ? "bg-indigo-100 text-indigo-950 border-indigo-200 font-medium"
+                    : "bg-white/90 text-slate-600 border-slate-200/75 hover:text-slate-900"
+                }`}
+              >
+                Reparto horas
+              </button>
+
+              <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/75 text-[11px]">
+                {(["TODOS", "COMPRA", "REPOSTAJE"] as const).map((tp) => (
+                  <button
+                    key={tp}
+                    type="button"
+                    onClick={() => setFiltroTipo(tp)}
+                    className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                      filtroTipo === tp
+                        ? "bg-indigo-100 text-indigo-950 font-medium"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {tp === "TODOS" ? "Todos" : tp}
+                  </button>
+                ))}
+              </div>
             </div>
-          </>
-        )}
+          </div>
+        </div>
+
+        {/* Listado principal de movimientos */}
+        <div className="overflow-x-auto px-1 pb-2 min-h-[240px]">
+          <table className="w-full text-xs text-left border-separate border-spacing-y-2 tabular-nums font-normal">
+            <thead>
+              <tr className="text-slate-500 uppercase text-[10px]">
+                <th className="py-2 pl-4 pr-3 font-medium">Fecha</th>
+                <th className="py-2 px-3 font-medium">Tipo / Gasoil</th>
+                <th className="py-2 px-3 font-medium">Conductor</th>
+                <th className="py-2 px-3 font-medium">Vehículo/Matrícula</th>
+                <th className="py-2 px-3 font-medium">Cód. Obra</th>
+                <th className="py-2 px-3 text-right font-medium">Litros</th>
+                <th className="py-2 px-3 text-right font-medium">
+                  Precio/Litro
+                </th>
+                <th className="py-2 px-3 text-right font-medium">Total</th>
+                <th className="py-2 px-3 font-medium">Observaciones</th>
+                <th className="py-2 pl-2 pr-4 text-right font-medium">
+                  Acciones
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {cargando ? (
+                <tr>
+                  <td
+                    colSpan={10}
+                    className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
+                  >
+                    Cargando movimientos de {etiquetaGasoleo(apartadoGasoleo)}...
+                  </td>
+                </tr>
+              ) : movimientosFiltrados.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={10}
+                    className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
+                  >
+                    No hay movimientos en {etiquetaGasoleo(apartadoGasoleo)} con
+                    este filtro.
+                  </td>
+                </tr>
+              ) : (
+                movimientosFiltrados.map((mov) => {
+                  const enEdicion = editandoId === mov.id;
+                  const esCompra = mov.tipoOperacion === "COMPRA";
+                  const esGasoilB = mov.tipoGasoleo === "GASOIL_B";
+
+                  return (
+                    <tr
+                      key={mov.id}
+                      className={`bg-gradient-to-r ${
+                        esCompra
+                          ? "from-amber-50/70 via-white to-white"
+                          : "from-indigo-50/35 via-white to-white"
+                      } shadow-[0_8px_20px_-12px_rgba(15,23,42,0.09)]`}
+                    >
+                      <td className="py-2.5 pl-4 pr-2 rounded-l-2xl text-slate-600 whitespace-nowrap border-y border-l border-slate-200/75">
+                        {enEdicion ? (
+                          <input
+                            type="date"
+                            value={editFecha}
+                            onChange={(e) => setEditFecha(e.target.value)}
+                            className="text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800"
+                          />
+                        ) : (
+                          mov.fechaTexto || "—"
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 whitespace-nowrap border-y border-slate-200/75">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                              esCompra
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-emerald-100/80 text-emerald-900"
+                            }`}
+                          >
+                            {mov.tipoOperacion}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${
+                              esGasoilB
+                                ? "bg-indigo-100 text-indigo-900"
+                                : "bg-sky-100 text-sky-900"
+                            }`}
+                          >
+                            {etiquetaGasoleo(mov.tipoGasoleo)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion && !esCompra ? (
+                          <input
+                            type="text"
+                            value={editConductor}
+                            onChange={(e) => setEditConductor(e.target.value)}
+                            className="w-28 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800"
+                          />
+                        ) : (
+                          mov.conductor || "—"
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion && !esCompra ? (
+                          <input
+                            type="text"
+                            value={editMatricula}
+                            onChange={(e) => setEditMatricula(e.target.value)}
+                            className="w-28 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 uppercase"
+                          />
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span>{mov.matricula || "—"}</span>
+                            {mov.esTractor && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900">
+                                TRACTOR
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion && !esCompra ? (
+                          <input
+                            type="text"
+                            value={editObra}
+                            onChange={(e) => setEditObra(e.target.value)}
+                            className="w-24 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 uppercase"
+                          />
+                        ) : mov.codObra ? (
+                          <span className="font-medium text-indigo-900 bg-indigo-50/90 px-2.5 py-0.5 rounded-full">
+                            {mov.codObra}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                            Reparto horas
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion ? (
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={editLitros}
+                            onChange={(e) => setEditLitros(e.target.value)}
+                            className="w-20 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 text-right"
+                          />
+                        ) : (
+                          formatearNumeroPlano(mov.litros)
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right text-slate-600 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion ? (
+                          <input
+                            type="number"
+                            step="0.00001"
+                            value={editPrecio}
+                            onChange={(e) => setEditPrecio(e.target.value)}
+                            className="w-20 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 text-right"
+                          />
+                        ) : (
+                          formatearCoste(mov.precioLitro)
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-medium text-slate-800 whitespace-nowrap border-y border-slate-200/75">
+                        {enEdicion
+                          ? formatearCoste(
+                              (Number(editLitros) || 0) *
+                                (Number(editPrecio) || 0)
+                            )
+                          : formatearCoste(mov.total)}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-slate-500 max-w-[180px] truncate border-y border-slate-200/75">
+                        {enEdicion ? (
+                          <input
+                            type="text"
+                            value={editNotas}
+                            onChange={(e) => setEditNotas(e.target.value)}
+                            className="w-32 text-xs px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800"
+                          />
+                        ) : (
+                          mov.observaciones || "—"
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-4 rounded-r-2xl text-right whitespace-nowrap border-y border-r border-slate-200/75">
+                        {esAdmin ? (
+                          enEdicion ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={guardando}
+                                onClick={() => {
+                                  void guardarEdicion(mov);
+                                }}
+                                className="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 cursor-pointer"
+                                title="Guardar cambios"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelarEdicion}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                                title="Cancelar"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={guardando}
+                                onClick={() => iniciarEdicion(mov)}
+                                className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 cursor-pointer"
+                                title="Modificar"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={guardando}
+                                onClick={() => {
+                                  void eliminarMovimiento(mov);
+                                }}
+                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 cursor-pointer"
+                                title="Eliminar"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Listado / resumen por vehículos */}
+        <div className="bg-gradient-to-br from-slate-50/70 via-white to-indigo-50/35 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.09)]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-900 flex items-center justify-center">
+                <Truck className="w-4 h-4" />
+              </span>
+              <h3 className="text-sm font-medium text-slate-900">
+                Consumo por vehículo · {etiquetaGasoleo(apartadoGasoleo)}
+              </h3>
+            </div>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {resumenVehiculos.length} vehículos
+            </span>
+          </div>
+
+          {resumenVehiculos.length === 0 ? (
+            <p className="text-xs text-slate-400 py-3">
+              No hay consumos registrados en vehículos para{" "}
+              {etiquetaGasoleo(apartadoGasoleo)}.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
+              {resumenVehiculos.map((v) => (
+                <div
+                  key={v.matricula}
+                  onClick={() => setBusqueda(v.matricula)}
+                  className="bg-white border border-slate-200/80 hover:border-indigo-300 rounded-2xl px-4 py-3 space-y-1 cursor-pointer transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-slate-900">
+                      {v.matricula}
+                    </span>
+                    <span className="text-[11px] text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full">
+                      {v.repostajesCount} rep.
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Litros:</span>
+                    <strong className="text-slate-900">
+                      {formatearLitros(v.litros)}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Importe:</span>
+                    <strong className="text-slate-900">
+                      {formatearCoste(v.importe)}
+                    </strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {toasts.length > 0 && (
           <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
