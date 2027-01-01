@@ -2,7 +2,9 @@ import { supabase } from "./supabaseClient";
 
 export type RolUsuario = "admin" | "jefe" | "operario";
 
-export function normalizarRolUsuario(valor: string | null | undefined): RolUsuario {
+export function normalizarRolUsuario(
+  valor: string | null | undefined
+): RolUsuario {
   const limpio = String(valor ?? "").trim().toLowerCase();
   if (limpio === "admin") return "admin";
   if (limpio === "jefe") return "jefe";
@@ -10,6 +12,8 @@ export function normalizarRolUsuario(valor: string | null | undefined): RolUsuar
 }
 
 export async function obtenerRolUsuario(): Promise<RolUsuario> {
+  if (!supabase) return "operario";
+
   const { data: sessionData } = await supabase.auth.getSession();
   const user = sessionData.session?.user;
   if (!user) return "operario";

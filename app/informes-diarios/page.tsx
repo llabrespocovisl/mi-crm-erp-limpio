@@ -85,6 +85,7 @@ interface InformeDiario {
   origen: OrigenInforme;
   creadoEn: string;
   obra: string;
+  codObra: string;
   cliente: string;
   operario: string;
   vehiculo: string;
@@ -94,6 +95,7 @@ interface InformeDiario {
   conMartillo?: boolean;
   precioHora?: number;
   importeTotal?: number;
+  costeManoObra?: number;
   estado: EstadoInforme;
   historial?: EventoHistorialInforme[];
   firma?: FirmaDigital;
@@ -134,7 +136,7 @@ interface RecordatorioOficina {
   completado: boolean;
 }
 
-const STORAGE_INFORMES_KEY = "informes_diarios_cache_v1";
+const STORAGE_INFORMES_KEY = "informes_diarios_cache_v2";
 const STORAGE_RECORDATORIOS_KEY = "informes_diarios_recordatorios_v1";
 
 const ESTILOS_COPIA: Record<
@@ -179,11 +181,22 @@ const ESTILOS_COPIA: Record<
 };
 
 const ACENTOS_CRONOLOGIA = [
-  "bg-pink-50 text-pink-900 border-pink-200/80",
-  "bg-amber-50 text-amber-900 border-amber-200/80",
-  "bg-indigo-50 text-indigo-900 border-indigo-200/80",
-  "bg-sky-50 text-sky-900 border-sky-200/80",
+  "bg-indigo-100/90 text-indigo-950 border-indigo-200/80",
+  "bg-sky-100/90 text-sky-950 border-sky-200/80",
+  "bg-amber-100/90 text-amber-950 border-amber-200/80",
+  "bg-emerald-100/90 text-emerald-950 border-emerald-200/80",
 ];
+
+function extraerCodigoObra(obraTexto: string): string {
+  const limpio = (obraTexto || "").trim().toUpperCase();
+  if (!limpio || limpio === "SIN OBRA") return "";
+  const matchCod = limpio.match(/\bCOD\.?\s*\d+\b/);
+  if (matchCod) {
+    return matchCod[0].replace(/\s+/g, "").replace(/^COD(\d+)$/, "COD.$1");
+  }
+  const primerSegmento = limpio.split("·")[0]?.trim() || "";
+  return primerSegmento;
+}
 
 function formatearHoraCorta(iso: string): string {
   const d = new Date(iso);
@@ -240,7 +253,7 @@ function PadFirma({
   firmadoPor,
   setFirmadoPor,
   onLimpiar,
-  titulo = "Firma desde el móvil o pantalla (aplica a las 3 copias)",
+  titulo = "Firma desde el móvil o pantalla",
 }: PadFirmaProps) {
   const dibujandoRef = useRef<boolean>(false);
 
@@ -297,16 +310,16 @@ function PadFirma({
   };
 
   return (
-    <div className="bg-[#FAF9F6] rounded-2xl border border-stone-200/80 p-3.5 space-y-2.5 text-xs">
+    <div className="bg-gradient-to-br from-indigo-50/50 via-white to-sky-50/40 rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5 text-xs">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-stone-800">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
           <PenTool className="w-3.5 h-3.5 text-indigo-600" />
           {titulo}
         </span>
         <button
           type="button"
           onClick={onLimpiar}
-          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-800 border border-stone-200/80 text-[11px] font-medium cursor-pointer"
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-800 border border-slate-200/80 text-[11px] font-medium cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
           Borrar firma
@@ -314,7 +327,7 @@ function PadFirma({
       </div>
 
       <div className="space-y-1">
-        <label className="text-[11px] font-medium text-stone-500">
+        <label className="text-[11px] font-medium text-slate-500">
           Nombre o responsable de obra que firma
         </label>
         <input
@@ -322,24 +335,24 @@ function PadFirma({
           placeholder="Ej. Encargado de obra / Responsable cliente"
           value={firmadoPor}
           onChange={(e) => setFirmadoPor(e.target.value)}
-          className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          className="w-full px-3.5 py-2 bg-white border border-slate-200/80 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
         />
       </div>
 
-      <div className="relative bg-white rounded-2xl border border-dashed border-stone-300 overflow-hidden">
+      <div className="relative bg-white rounded-2xl border border-dashed border-indigo-200 overflow-hidden">
         <canvas
           ref={canvasRef}
           width={560}
-          height={150}
+          height={140}
           onPointerDown={iniciarTrazo}
           onPointerMove={moverTrazo}
           onPointerUp={terminarTrazo}
           onPointerCancel={terminarTrazo}
           style={{ touchAction: "none" }}
-          className="w-full h-32 block cursor-crosshair"
+          className="w-full h-28 block cursor-crosshair"
         />
         {!tieneTrazo && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-stone-400">
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-slate-400">
             Firma aquí con el dedo o el ratón
           </span>
         )}
@@ -358,7 +371,8 @@ export default function InformesDiariosPage() {
     []
   );
 
-  const [obrasOficiales, setObrasOficiales] = useState<OpcionObra[]>(obrasCatalogoBase);
+  const [obrasOficiales, setObrasOficiales] =
+    useState<OpcionObra[]>(obrasCatalogoBase);
   const [operariosDisponibles, setOperariosDisponibles] = useState<string[]>([]);
   const [vehiculosDisponibles, setVehiculosDisponibles] = useState<string[]>(
     vehiculosCatalogoBase
@@ -371,14 +385,18 @@ export default function InformesDiariosPage() {
   const [informes, setInformes] = useState<InformeDiario[]>([]);
 
   const [facturas, setFacturas] = useState<FacturaGenerada[]>([]);
-  const [documentosGenerados, setDocumentosGenerados] = useState<DocumentoGenerado[]>([]);
+  const [documentosGenerados, setDocumentosGenerados] = useState<
+    DocumentoGenerado[]
+  >([]);
   const [documentoCreadoReciente, setDocumentoCreadoReciente] =
     useState<DocumentoGenerado | null>(null);
   const [tipoConversionForm, setTipoConversionForm] =
     useState<TipoDocumentoConversion>("factura");
   const [numeroDocumentoEditado, setNumeroDocumentoEditado] = useState<string>("");
   const [importeEditado, setImporteEditado] = useState<string>("");
-  const [avisoMezclaSeleccion, setAvisoMezclaSeleccion] = useState<string | null>(null);
+  const [avisoMezclaSeleccion, setAvisoMezclaSeleccion] = useState<
+    string | null
+  >(null);
 
   const [recordatorios, setRecordatorios] = useState<RecordatorioOficina[]>([]);
   const [nuevoRecordatorioTexto, setNuevoRecordatorioTexto] = useState<string>("");
@@ -389,20 +407,30 @@ export default function InformesDiariosPage() {
   } | null>(null);
 
   const [busqueda, setBusqueda] = useState<string>("");
-  const [filtroOrigen, setFiltroOrigen] = useState<"todos" | OrigenInforme>("todos");
-  const [filtroEstado, setFiltroEstado] = useState<"todos" | EstadoInforme>("todos");
+  const [filtroOrigen, setFiltroOrigen] = useState<"todos" | OrigenInforme>(
+    "todos"
+  );
+  const [filtroEstado, setFiltroEstado] = useState<"todos" | EstadoInforme>(
+    "todos"
+  );
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isFacturaModalOpen, setIsFacturaModalOpen] = useState<boolean>(false);
-  const [informeSeleccionado, setInformeSeleccionado] = useState<InformeDiario | null>(null);
-  const [copiaActiva, setCopiaActiva] = useState<TipoCopia>("ORIGINAL (BLANCA)");
-  const [facturaCreadaReciente, setFacturaCreadaReciente] = useState<FacturaGenerada | null>(null);
+  const [informeSeleccionado, setInformeSeleccionado] =
+    useState<InformeDiario | null>(null);
+  const [copiaActiva, setCopiaActiva] =
+    useState<TipoCopia>("ORIGINAL (BLANCA)");
+  const [facturaCreadaReciente, setFacturaCreadaReciente] =
+    useState<FacturaGenerada | null>(null);
 
   const [seleccionadosFactura, setSeleccionadosFactura] = useState<string[]>([]);
 
   const [origenForm, setOrigenForm] = useState<OrigenInforme>("digital_app");
   const [numBlocManualForm, setNumBlocManualForm] = useState<string>("");
-  const [obraSeleccionadaForm, setObraSeleccionadaForm] = useState<string>("Sin obra");
-  const [clienteForm, setClienteForm] = useState<string>("Sin cliente asignado");
+  const [obraSeleccionadaForm, setObraSeleccionadaForm] =
+    useState<string>("Sin obra");
+  const [clienteForm, setClienteForm] = useState<string>(
+    "Sin cliente asignado"
+  );
   const [operarioForm, setOperarioForm] = useState<string>("");
   const [vehiculoForm, setVehiculoForm] = useState<string>(
     vehiculosCatalogoBase[0] ?? ""
@@ -585,7 +613,8 @@ export default function InformesDiariosPage() {
             const cod = String(row.codigo ?? "").trim();
             const nom = String(row.nombre ?? "").trim();
             const etiqueta = cod && nom ? `${cod} · ${nom}` : nom || cod;
-            const cli = String(row.cliente ?? "").trim() || "Sin cliente asignado";
+            const cli =
+              String(row.cliente ?? "").trim() || "Sin cliente asignado";
             return etiqueta ? { nombre: etiqueta, cliente: cli } : null;
           })
           .filter((x): x is OpcionObra => Boolean(x));
@@ -608,7 +637,9 @@ export default function InformesDiariosPage() {
             if (!nombreCompleto) return "";
             const etiqueta = cod ? `${nombreCompleto} (${cod})` : nombreCompleto;
 
-            const userIdOp = String(row.user_id ?? row.auth_user_id ?? "").trim();
+            const userIdOp = String(
+              row.user_id ?? row.auth_user_id ?? ""
+            ).trim();
             const emailOp = String(row.email ?? row.correo ?? "").trim();
             const camposOp = [
               nombreSolo,
@@ -641,7 +672,11 @@ export default function InformesDiariosPage() {
           })
           .filter(Boolean);
 
-        if (!etiquetaCoincidente && esOperarioSesion && pistasUsuario.length > 0) {
+        if (
+          !etiquetaCoincidente &&
+          esOperarioSesion &&
+          pistasUsuario.length > 0
+        ) {
           const pistaNombre =
             pistasUsuario.find((p) => !p.includes("@")) || pistasUsuario[0];
           etiquetaCoincidente = pistaNombre;
@@ -666,7 +701,9 @@ export default function InformesDiariosPage() {
             String(row.matricula ?? row.nombre ?? row.tipo ?? "").trim()
           )
           .filter(Boolean);
-        const combinados = Array.from(new Set([...vehs, ...vehiculosCatalogoBase]));
+        const combinados = Array.from(
+          new Set([...vehs, ...vehiculosCatalogoBase])
+        );
         setVehiculosDisponibles(combinados);
         if (combinados.length > 0) {
           setVehiculoForm((prev) => prev || combinados[0]);
@@ -685,7 +722,9 @@ export default function InformesDiariosPage() {
         const data = informesRes.value.data ?? [];
         const cargados: InformeDiario[] = data.map((row, idx) => {
           const r = row as Record<string, unknown>;
-          const origenRaw = String(r.origen ?? "digital_app").toLowerCase().trim();
+          const origenRaw = String(r.origen ?? "digital_app")
+            .toLowerCase()
+            .trim();
           const origen: OrigenInforme =
             origenRaw === "talonario_bloc" || origenRaw === "bloc"
               ? "talonario_bloc"
@@ -693,13 +732,22 @@ export default function InformesDiariosPage() {
           const horas = parseNum(r.horas ?? r.horas_totales ?? 0);
           const vehiculo = String(r.vehiculo ?? "");
           const conMartillo = Boolean(r.con_martillo ?? false);
-          const calc = calcularImporteVehiculo({ vehiculo, horas, conMartillo });
+          const calc = calcularImporteVehiculo({
+            vehiculo,
+            horas,
+            conMartillo,
+          });
           const estadoRaw = String(r.estado ?? "pendiente").toLowerCase();
           const estado: EstadoInforme = estadoRaw.includes("factur")
             ? "facturado"
             : estadoRaw.includes("revis")
             ? "revisado"
             : "pendiente";
+
+          const obraTexto = String(r.obra ?? "");
+          const codObraNormalizado =
+            String(r.cod_obra ?? "").trim().toUpperCase() ||
+            extraerCodigoObra(obraTexto);
 
           const lineasRaw = Array.isArray(r.lineas)
             ? (r.lineas as LineaInforme[])
@@ -716,10 +764,13 @@ export default function InformesDiariosPage() {
           return {
             id: String(r.id ?? `bd-${idx}`),
             esPersistidoBD: Boolean(r.id),
-            numero: String(r.numero ?? r.numero_formateado ?? `90000${idx + 1}`),
+            numero: String(
+              r.numero ?? r.numero_formateado ?? `90000${idx + 1}`
+            ),
             origen,
             creadoEn: String(r.created_at ?? `${hoyStr}T08:00:00.000Z`),
-            obra: String(r.obra ?? ""),
+            obra: obraTexto,
+            codObra: codObraNormalizado,
             cliente: String(r.cliente ?? "Sin cliente asignado"),
             operario: String(r.operario ?? ""),
             vehiculo,
@@ -735,6 +786,10 @@ export default function InformesDiariosPage() {
               parseNum(r.importe_total ?? r.importe ?? r.total) > 0
                 ? parseNum(r.importe_total ?? r.importe ?? r.total)
                 : calc.importeTotal,
+            costeManoObra:
+              parseNum(r.coste_mano_obra) > 0
+                ? parseNum(r.coste_mano_obra)
+                : Number((horas * 30).toFixed(2)),
             estado,
             historial: [
               {
@@ -867,7 +922,8 @@ export default function InformesDiariosPage() {
     const correlativos = informes
       .map((i) => Number(String(i.numero ?? "").replace(/\D/g, "")))
       .filter((n) => Number.isFinite(n) && n >= 900000);
-    const maxActual = correlativos.length > 0 ? Math.max(...correlativos) : 900000;
+    const maxActual =
+      correlativos.length > 0 ? Math.max(...correlativos) : 900000;
     return String(maxActual + 1);
   };
 
@@ -883,7 +939,8 @@ export default function InformesDiariosPage() {
     if (
       numeroCandidato &&
       informes.some(
-        (inf) => inf.numero.trim().toLowerCase() === numeroCandidato.toLowerCase()
+        (inf) =>
+          inf.numero.trim().toLowerCase() === numeroCandidato.toLowerCase()
       )
     ) {
       lista.push({
@@ -898,7 +955,8 @@ export default function InformesDiariosPage() {
       lista.push({
         id: "concepto-vacio",
         nivel: "error",
-        mensaje: "Hay un concepto sin descripción. Completa o elimina las líneas vacías.",
+        mensaje:
+          "Hay un concepto sin descripción. Completa o elimina las líneas vacías.",
       });
     }
 
@@ -907,7 +965,8 @@ export default function InformesDiariosPage() {
       lista.push({
         id: "horas-cero",
         nivel: "aviso",
-        mensaje: "Las horas totales están en 0. Revisa si falta indicar las horas trabajadas.",
+        mensaje:
+          "Las horas totales están en 0. Revisa si falta indicar las horas trabajadas.",
       });
     } else if (horasNum > 12) {
       lista.push({
@@ -922,13 +981,15 @@ export default function InformesDiariosPage() {
         lista.push({
           id: "firma-sin-nombre",
           nivel: "aviso",
-          mensaje: "Hay firma dibujada pero no se ha indicado el nombre del responsable.",
+          mensaje:
+            "Hay firma dibujada pero no se ha indicado el nombre del responsable.",
         });
       } else if (!tieneTrazoForm && firmadoPorForm.trim()) {
         lista.push({
           id: "nombre-sin-firma",
           nivel: "aviso",
-          mensaje: "Se ha escrito el nombre del responsable pero falta la firma en pantalla.",
+          mensaje:
+            "Se ha escrito el nombre del responsable pero falta la firma en pantalla.",
         });
       }
     }
@@ -1037,7 +1098,10 @@ export default function InformesDiariosPage() {
     if (!ok) return;
 
     if (supabase && objetivo?.esPersistidoBD) {
-      const { error } = await supabase.from("informes_diarios").delete().eq("id", id);
+      const { error } = await supabase
+        .from("informes_diarios")
+        .delete()
+        .eq("id", id);
       if (error) {
         mostrarToast("error", `No se pudo borrar en BD: ${error.message}`);
         return;
@@ -1058,7 +1122,9 @@ export default function InformesDiariosPage() {
     if (encontrada) {
       setClienteForm(encontrada.cliente);
     }
-    const ultimoDeObra = informes.find((i) => i.obra === nombreObra && i.vehiculo);
+    const ultimoDeObra = informes.find(
+      (i) => i.obra === nombreObra && i.vehiculo
+    );
     if (ultimoDeObra?.vehiculo) {
       setTarifaManualActiva(false);
       setVehiculoForm(ultimoDeObra.vehiculo);
@@ -1083,7 +1149,11 @@ export default function InformesDiariosPage() {
     ]);
   };
 
-  const actualizarLinea = (id: string, campo: keyof LineaInforme, valor: unknown) => {
+  const actualizarLinea = (
+    id: string,
+    campo: keyof LineaInforme,
+    valor: unknown
+  ) => {
     setLineasForm(
       lineasForm.map((l) => (l.id === id ? { ...l, [campo]: valor } : l))
     );
@@ -1095,7 +1165,9 @@ export default function InformesDiariosPage() {
   };
 
   const construirTextoEnvio = (inf: InformeDiario) => {
-    const lineasValidas = inf.lineas.filter((l) => l.concepto && l.concepto.trim());
+    const lineasValidas = inf.lineas.filter(
+      (l) => l.concepto && l.concepto.trim()
+    );
     const resumenLineas =
       lineasValidas.length > 0
         ? lineasValidas
@@ -1108,9 +1180,15 @@ export default function InformesDiariosPage() {
       : "Pendiente de firma";
 
     const obraTexto = inf.obra?.trim() ? inf.obra.trim() : "Sin obra";
-    const clienteTexto = inf.cliente?.trim() ? inf.cliente.trim() : "Sin cliente asignado";
-    const operarioTexto = inf.operario?.trim() ? inf.operario.trim() : "Sin especificar";
-    const vehiculoTexto = inf.vehiculo?.trim() ? inf.vehiculo.trim() : "Sin especificar";
+    const clienteTexto = inf.cliente?.trim()
+      ? inf.cliente.trim()
+      : "Sin cliente asignado";
+    const operarioTexto = inf.operario?.trim()
+      ? inf.operario.trim()
+      : "Sin especificar";
+    const vehiculoTexto = inf.vehiculo?.trim()
+      ? inf.vehiculo.trim()
+      : "Sin especificar";
 
     return [
       `Informe Diario Nº ${inf.numero} (${
@@ -1133,7 +1211,9 @@ export default function InformesDiariosPage() {
 
   const handleEnviarCorreo = (inf: InformeDiario) => {
     const asunto = encodeURIComponent(
-      `Informe Diario ${inf.numero} · ${inf.obra?.trim() || inf.cliente} (${inf.fecha})`
+      `Informe Diario ${inf.numero} · ${
+        inf.obra?.trim() || inf.cliente
+      } (${inf.fecha})`
     );
     const cuerpo = encodeURIComponent(construirTextoEnvio(inf));
     window.location.href = `mailto:?subject=${asunto}&body=${cuerpo}`;
@@ -1149,7 +1229,7 @@ export default function InformesDiariosPage() {
         });
         return;
       } catch {
-        // Si se cancela o no está disponible, abre WhatsApp
+        // Fallback a WhatsApp si se cancela
       }
     }
     handleEnviarWhatsApp(inf);
@@ -1159,7 +1239,9 @@ export default function InformesDiariosPage() {
     e.preventDefault();
     if (!clienteForm) return;
 
-    const erroresBloqueantes = anomaliasActuales.filter((a) => a.nivel === "error");
+    const erroresBloqueantes = anomaliasActuales.filter(
+      (a) => a.nivel === "error"
+    );
     if (erroresBloqueantes.length > 0) {
       return;
     }
@@ -1188,7 +1270,11 @@ export default function InformesDiariosPage() {
 
     const firmaCapturada =
       origenEfectivo === "digital_app"
-        ? capturarFirmaActual(firmaFormCanvasRef, tieneTrazoForm, firmadoPorForm)
+        ? capturarFirmaActual(
+            firmaFormCanvasRef,
+            tieneTrazoForm,
+            firmadoPorForm
+          )
         : undefined;
 
     const horasNum = Number(horasForm) || 0;
@@ -1198,13 +1284,18 @@ export default function InformesDiariosPage() {
       conMartillo: conMartilloForm,
     });
     const tarifaFinal =
-      Number(precioHoraForm) > 0 ? Number(precioHoraForm) : calc.tarifaAplicada;
+      Number(precioHoraForm) > 0
+        ? Number(precioHoraForm)
+        : calc.tarifaAplicada;
     const importeFinal = Number((horasNum * tarifaFinal).toFixed(2));
     const costeManoObra = Number((horasNum * 30).toFixed(2));
     const obraLimpia =
       obraSeleccionadaForm === "Sin obra" ? "" : obraSeleccionadaForm;
+    const codObraNormalizado = extraerCodigoObra(obraLimpia);
     const adjuntoFinal =
-      origenEfectivo === "talonario_bloc" ? adjuntoUrlForm || undefined : undefined;
+      origenEfectivo === "talonario_bloc"
+        ? adjuntoUrlForm || undefined
+        : undefined;
 
     const nuevoInformeItem: InformeDiario = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1213,6 +1304,7 @@ export default function InformesDiariosPage() {
       origen: origenEfectivo,
       creadoEn: ahora.toISOString(),
       obra: obraLimpia,
+      codObra: codObraNormalizado,
       cliente: clienteForm,
       operario: operarioAsignado,
       vehiculo: vehiculoForm,
@@ -1222,13 +1314,14 @@ export default function InformesDiariosPage() {
       conMartillo: conMartilloForm,
       precioHora: tarifaFinal,
       importeTotal: importeFinal,
+      costeManoObra,
       estado: "pendiente",
       historial: [
         crearEventoHistorial(
           rolActual,
           `Creado informe ${numeroAsignado} (${
             origenEfectivo === "digital_app" ? "Digital App" : "Bloc físico"
-          }) · M.O. ${costeManoObra.toFixed(2)} € (30€/h)`
+          })${codObraNormalizado ? ` · ${codObraNormalizado}` : " · Sin obra"}`
         ),
       ],
       firma: firmaCapturada,
@@ -1243,12 +1336,14 @@ export default function InformesDiariosPage() {
           origen: nuevoInformeItem.origen,
           fecha: nuevoInformeItem.fecha,
           obra: nuevoInformeItem.obra || null,
+          cod_obra: nuevoInformeItem.codObra || null,
           cliente: nuevoInformeItem.cliente,
           operario: nuevoInformeItem.operario,
           vehiculo: nuevoInformeItem.vehiculo,
           horas: nuevoInformeItem.horas,
           con_martillo: nuevoInformeItem.conMartillo,
           precio_hora: nuevoInformeItem.precioHora ?? 0,
+          coste_mano_obra: nuevoInformeItem.costeManoObra ?? 0,
           importe: nuevoInformeItem.importeTotal ?? 0,
           total: nuevoInformeItem.importeTotal ?? 0,
           trabajo_realizado: nuevoInformeItem.lineas
@@ -1272,7 +1367,12 @@ export default function InformesDiariosPage() {
       } else if (inserted && (inserted as Record<string, unknown>).id) {
         nuevoInformeItem.id = String((inserted as Record<string, unknown>).id);
         nuevoInformeItem.esPersistidoBD = true;
-        mostrarToast("ok", `Informe ${numeroAsignado} guardado en Supabase.`);
+        mostrarToast(
+          "ok",
+          `Informe ${numeroAsignado} guardado en Supabase${
+            codObraNormalizado ? ` (${codObraNormalizado})` : ""
+          }.`
+        );
       }
     }
 
@@ -1290,7 +1390,8 @@ export default function InformesDiariosPage() {
   };
 
   const handleGuardarFirmaEnDetalle = async () => {
-    if (!informeSeleccionado || informeSeleccionado.origen !== "digital_app") return;
+    if (!informeSeleccionado || informeSeleccionado.origen !== "digital_app")
+      return;
     const firmaCapturada = capturarFirmaActual(
       firmaDetalleCanvasRef,
       tieneTrazoDetalle,
@@ -1327,12 +1428,17 @@ export default function InformesDiariosPage() {
         .eq("id", actualizado.id);
 
       if (error) {
-        mostrarToast("error", `No se pudo guardar la firma en BD: ${error.message}`);
+        mostrarToast(
+          "error",
+          `No se pudo guardar la firma en BD: ${error.message}`
+        );
         return;
       }
     }
 
-    setInformes(informes.map((i) => (i.id === actualizado.id ? actualizado : i)));
+    setInformes(
+      informes.map((i) => (i.id === actualizado.id ? actualizado : i))
+    );
     setInformeSeleccionado(actualizado);
     mostrarToast("ok", "Firma guardada en las 3 copias.");
   };
@@ -1401,7 +1507,9 @@ export default function InformesDiariosPage() {
         heightLeft -= pageHeight;
       }
 
-      const sufijoCopia = copiaAUsar.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const sufijoCopia = copiaAUsar
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_");
       pdf.save(
         `Informe_${informeSeleccionado?.numero || "Diario"}_${sufijoCopia}.pdf`
       );
@@ -1423,7 +1531,10 @@ export default function InformesDiariosPage() {
     }
 
     if (seleccionadosFactura.length === 0) {
-      mostrarToast("info", "Selecciona al menos un informe diario para convertir.");
+      mostrarToast(
+        "info",
+        "Selecciona al menos un informe diario para convertir."
+      );
       return;
     }
 
@@ -1433,7 +1544,9 @@ export default function InformesDiariosPage() {
 
     const clientesUnicos = Array.from(
       new Set(
-        informesAConvertir.map((i) => i.cliente?.trim() || "Sin cliente asignado")
+        informesAConvertir.map(
+          (i) => i.cliente?.trim() || "Sin cliente asignado"
+        )
       )
     );
     const obrasUnicas = Array.from(
@@ -1547,24 +1660,28 @@ export default function InformesDiariosPage() {
       tipo: tipoConversionForm,
       numeroDocumento: numeroFinal,
       totalEstimado:
-        importeFinal > 0 ? importeFinal : documentoCreadoReciente.totalEstimado,
+        importeFinal > 0
+          ? importeFinal
+          : documentoCreadoReciente.totalEstimado,
     };
 
     const nuevoEstado: EstadoInforme =
       tipoConversionForm === "factura" ? "facturado" : "revisado";
 
     if (supabase) {
-      const { error: errDoc } = await supabase.from("documentos_facturacion").insert({
-        tipo: documentoDefinitivo.tipo,
-        numero: documentoDefinitivo.numeroDocumento,
-        fecha: documentoDefinitivo.fecha,
-        cliente_nombre: documentoDefinitivo.cliente,
-        importe_base: documentoDefinitivo.totalEstimado,
-        iva_porcentaje: 0,
-        importe_total: documentoDefinitivo.totalEstimado,
-        informe_ids: documentoDefinitivo.informesIds,
-        estado: "Emitido",
-      });
+      const { error: errDoc } = await supabase
+        .from("documentos_facturacion")
+        .insert({
+          tipo: documentoDefinitivo.tipo,
+          numero: documentoDefinitivo.numeroDocumento,
+          fecha: documentoDefinitivo.fecha,
+          cliente_nombre: documentoDefinitivo.cliente,
+          importe_base: documentoDefinitivo.totalEstimado,
+          iva_porcentaje: 0,
+          importe_total: documentoDefinitivo.totalEstimado,
+          informe_ids: documentoDefinitivo.informesIds,
+          estado: "Emitido",
+        });
 
       if (errDoc) {
         mostrarToast(
@@ -1575,7 +1692,8 @@ export default function InformesDiariosPage() {
         const idsPersistidos = informes
           .filter(
             (i) =>
-              documentoDefinitivo.informesIds.includes(i.id) && i.esPersistidoBD
+              documentoDefinitivo.informesIds.includes(i.id) &&
+              i.esPersistidoBD
           )
           .map((i) => i.id);
         if (idsPersistidos.length > 0) {
@@ -1619,7 +1737,9 @@ export default function InformesDiariosPage() {
                 crearEventoHistorial(
                   rolActual,
                   `Incluido en ${
-                    documentoDefinitivo.tipo === "albaran" ? "albarán" : "factura"
+                    documentoDefinitivo.tipo === "albaran"
+                      ? "albarán"
+                      : "factura"
                   } ${documentoDefinitivo.numeroDocumento}`
                 ),
                 ...(i.historial || []),
@@ -1643,7 +1763,9 @@ export default function InformesDiariosPage() {
 
   const toggleSeleccionInforme = (id: string) => {
     if (seleccionadosFactura.includes(id)) {
-      setSeleccionadosFactura(seleccionadosFactura.filter((item) => item !== id));
+      setSeleccionadosFactura(
+        seleccionadosFactura.filter((item) => item !== id)
+      );
     } else {
       setSeleccionadosFactura([...seleccionadosFactura, id]);
     }
@@ -1680,7 +1802,9 @@ export default function InformesDiariosPage() {
 
   const toggleRecordatorio = (id: string) => {
     setRecordatorios((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, completado: !r.completado } : r))
+      prev.map((r) =>
+        r.id === id ? { ...r, completado: !r.completado } : r
+      )
     );
   };
 
@@ -1689,12 +1813,15 @@ export default function InformesDiariosPage() {
   };
 
   const informesFiltrados = informes.filter((inf) => {
-    const coincideOrigen = filtroOrigen === "todos" || inf.origen === filtroOrigen;
-    const coincideEstado = filtroEstado === "todos" || inf.estado === filtroEstado;
+    const coincideOrigen =
+      filtroOrigen === "todos" || inf.origen === filtroOrigen;
+    const coincideEstado =
+      filtroEstado === "todos" || inf.estado === filtroEstado;
     const texto = busqueda.toLowerCase();
     const coincideTexto =
       inf.cliente.toLowerCase().includes(texto) ||
       inf.obra.toLowerCase().includes(texto) ||
+      (inf.codObra || "").toLowerCase().includes(texto) ||
       inf.numero.toLowerCase().includes(texto) ||
       inf.operario.toLowerCase().includes(texto) ||
       inf.vehiculo.toLowerCase().includes(texto);
@@ -1705,7 +1832,9 @@ export default function InformesDiariosPage() {
     .filter((inf) => inf.origen === "digital_app")
     .sort((a, b) => a.creadoEn.localeCompare(b.creadoEn));
 
-  const totalDigitalApp = informes.filter((i) => i.origen === "digital_app").length;
+  const totalDigitalApp = informes.filter(
+    (i) => i.origen === "digital_app"
+  ).length;
   const totalTalonarioBloc = informes.filter(
     (i) => i.origen === "talonario_bloc"
   ).length;
@@ -1717,6 +1846,7 @@ export default function InformesDiariosPage() {
         "Número",
         "Origen",
         "Fecha",
+        "Cód. Obra",
         "Obra",
         "Cliente",
         "Operario",
@@ -1729,6 +1859,7 @@ export default function InformesDiariosPage() {
         i.numero,
         i.origen === "digital_app" ? "Digital App" : "Bloc físico",
         i.fecha,
+        i.codObra || "",
         i.obra || "Sin obra",
         i.cliente,
         i.operario,
@@ -1743,11 +1874,11 @@ export default function InformesDiariosPage() {
   return (
     <ModuloShell
       titulo="Informes diarios"
-      descripcion="Cronología de informes digitales (9...) y talonarios de bloc (01...), escáner por cámara, 3 copias y firma."
+      descripcion="Partes diarios digitales (9...) y de bloc (01...), horas por obra y conexión con Gasóleo y Viabilidad."
       soloOperarioPermitido={true}
     >
       <div
-        className={`${plusJakarta.className} font-normal tabular-nums text-stone-800`}
+        className={`${plusJakarta.className} font-normal tabular-nums text-slate-800`}
       >
         <div className="max-w-7xl mx-auto space-y-5">
           {informeSeleccionado ? (
@@ -1756,15 +1887,15 @@ export default function InformesDiariosPage() {
                 <button
                   type="button"
                   onClick={() => setInformeSeleccionado(null)}
-                  className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 hover:text-stone-950 bg-white px-4 py-2 rounded-full border border-stone-200/80 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 hover:text-slate-950 bg-white px-4 py-2 rounded-full border border-slate-200/80 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Volver al listado
                 </button>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-stone-200/80 text-[11px]">
-                    <Copy className="w-3.5 h-3.5 text-stone-400 ml-2" />
+                  <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-slate-200/80 text-[11px]">
+                    <Copy className="w-3.5 h-3.5 text-slate-400 ml-2" />
                     {(
                       [
                         "ORIGINAL (BLANCA)",
@@ -1779,7 +1910,7 @@ export default function InformesDiariosPage() {
                         className={`px-3 py-1 rounded-full font-medium transition-colors border cursor-pointer ${
                           copiaActiva === copia
                             ? ESTILOS_COPIA[copia].pillClass
-                            : "text-stone-600 hover:text-stone-900 border-transparent"
+                            : "text-slate-600 hover:text-slate-900 border-transparent"
                         }`}
                       >
                         {ESTILOS_COPIA[copia].botonCorto}
@@ -1790,7 +1921,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => void handleDescargarPDFReal(copiaActiva)}
-                    className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 text-xs font-medium px-4 py-2 rounded-full transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-emerald-100/85 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 text-xs font-medium px-4 py-2 rounded-full transition-colors cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     Descargar PDF
@@ -1814,58 +1945,65 @@ export default function InformesDiariosPage() {
                 </div>
               </div>
 
-              <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-4 sm:p-5 space-y-3 text-xs">
+              <div className="bg-gradient-to-r from-indigo-50/55 via-white to-sky-50/45 rounded-[28px] border border-slate-200/80 p-4 sm:p-5 space-y-3 text-xs shadow-[0_10px_28px_-14px_rgba(79,70,229,0.12)]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="font-semibold text-stone-800">
+                  <span className="font-semibold text-slate-800">
                     Estado actual:{" "}
-                    <span className="uppercase px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-stone-200/80 text-stone-900">
+                    <span className="uppercase px-2.5 py-0.5 rounded-full bg-white border border-slate-200/80 text-slate-900">
                       {informeSeleccionado.estado}
                     </span>
                   </span>
 
                   {!rolSesionOperario && rolActual === "direccion" && (
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {(["pendiente", "revisado", "facturado"] as EstadoInforme[]).map(
-                        (st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() =>
-                              void handleCambiarEstadoInforme(informeSeleccionado, st)
-                            }
-                            className={`px-3 py-1 rounded-full font-medium border cursor-pointer capitalize ${
-                              informeSeleccionado.estado === st
-                                ? "bg-stone-900 text-white border-stone-900"
-                                : "bg-[#FAF9F6] text-stone-600 border-stone-200/80 hover:text-stone-900"
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        )
-                      )}
+                      {(
+                        [
+                          "pendiente",
+                          "revisado",
+                          "facturado",
+                        ] as EstadoInforme[]
+                      ).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() =>
+                            void handleCambiarEstadoInforme(
+                              informeSeleccionado,
+                              st
+                            )
+                          }
+                          className={`px-3 py-1 rounded-full font-medium border cursor-pointer capitalize ${
+                            informeSeleccionado.estado === st
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white text-slate-600 border-slate-200/80 hover:text-slate-900"
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
 
                 {informeSeleccionado.historial &&
                   informeSeleccionado.historial.length > 0 && (
-                    <div className="border-t border-stone-100 pt-2.5 space-y-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                    <div className="border-t border-slate-200/70 pt-2.5 space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                         Historial del informe
                       </p>
-                      <ul className="space-y-1 text-[11px] text-stone-600">
+                      <ul className="space-y-1 text-[11px] text-slate-600">
                         {informeSeleccionado.historial.map((ev) => (
                           <li
                             key={ev.id}
                             className="flex items-center justify-between gap-2"
                           >
                             <span>
-                              <strong className="capitalize text-stone-800">
+                              <strong className="capitalize text-slate-800">
                                 {ev.actor}:
                               </strong>{" "}
                               {ev.accion}
                             </span>
-                            <span className="text-stone-400 shrink-0">
+                            <span className="text-slate-400 shrink-0">
                               {ev.fechaHora}
                             </span>
                           </li>
@@ -1875,8 +2013,8 @@ export default function InformesDiariosPage() {
                   )}
               </div>
 
-              <div className="bg-white/95 rounded-full border border-stone-200/75 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 text-stone-700 font-medium">
+              <div className="bg-white/95 rounded-full border border-slate-200/80 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-[0_8px_20px_-14px_rgba(15,23,42,0.10)]">
+                <div className="flex items-center gap-2 text-slate-700 font-medium">
                   <Send className="w-4 h-4 text-emerald-700" />
                   <span>Enviar informe al momento:</span>
                 </div>
@@ -1884,7 +2022,7 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => handleEnviarWhatsApp(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 font-medium cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 font-medium cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     WhatsApp
@@ -1892,15 +2030,17 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={() => handleEnviarCorreo(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 font-medium cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-100/80 hover:bg-amber-200/80 text-amber-950 border border-amber-200/80 font-medium cursor-pointer"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     Correo
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleCompartirMomento(informeSeleccionado)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200/80 font-medium cursor-pointer"
+                    onClick={() =>
+                      void handleCompartirMomento(informeSeleccionado)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-100/80 hover:bg-indigo-200/80 text-indigo-950 border border-indigo-200/80 font-medium cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     Compartir
@@ -1909,10 +2049,10 @@ export default function InformesDiariosPage() {
               </div>
 
               {informeSeleccionado.origen === "digital_app" && (
-                <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
+                <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-5 space-y-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-stone-800">
-                      Firma digital en las 3 copias (Original blanca, Amarilla y Rosa)
+                    <span className="text-xs font-semibold text-slate-800">
+                      Firma digital en las 3 copias
                     </span>
                     {informeSeleccionado.firma && (
                       <span className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full font-medium">
@@ -1930,7 +2070,6 @@ export default function InformesDiariosPage() {
                     onLimpiar={() =>
                       limpiarCanvas(firmaDetalleCanvasRef, setTieneTrazoDetalle)
                     }
-                    titulo="Firmar en obra / móvil (se verá en las 3 copias)"
                   />
 
                   <div className="flex justify-end">
@@ -1967,7 +2106,13 @@ export default function InformesDiariosPage() {
                     paddingBottom: "24px",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "16px",
+                    }}
+                  >
                     <img
                       src="/LOGO.png"
                       alt="Llabrés Pocoví S.L."
@@ -1986,10 +2131,22 @@ export default function InformesDiariosPage() {
                       >
                         Transports i Excavacions Llabrés Pocoví S.L.
                       </h1>
-                      <p style={{ fontSize: "11px", color: "#6b7280", margin: "3px 0 0 0" }}>
+                      <p
+                        style={{
+                          fontSize: "11px",
+                          color: "#6b7280",
+                          margin: "3px 0 0 0",
+                        }}
+                      >
                         C/ Bartolomé Oliver, 32 - 2º | 07198 PALMA
                       </p>
-                      <p style={{ fontSize: "11px", color: "#6b7280", margin: "1px 0" }}>
+                      <p
+                        style={{
+                          fontSize: "11px",
+                          color: "#6b7280",
+                          margin: "1px 0",
+                        }}
+                      >
                         CIF: B-16551996 | Tel: 649 67 32 12
                       </p>
                     </div>
@@ -2023,7 +2180,13 @@ export default function InformesDiariosPage() {
                     >
                       {informeSeleccionado.numero}
                     </p>
-                    <p style={{ fontSize: "11px", color: "#6b7280", margin: 0 }}>
+                    <p
+                      style={{
+                        fontSize: "11px",
+                        color: "#6b7280",
+                        margin: 0,
+                      }}
+                    >
                       Fecha: {informeSeleccionado.fecha} (
                       {informeSeleccionado.origen === "digital_app"
                         ? "Digital App 9..."
@@ -2187,15 +2350,22 @@ export default function InformesDiariosPage() {
                           letterSpacing: "0.5px",
                         }}
                       >
-                        <th style={{ paddingBottom: "10px" }}>Descripción del Trabajo</th>
-                        <th style={{ paddingBottom: "10px", textAlign: "right" }}>
+                        <th style={{ paddingBottom: "10px" }}>
+                          Descripción del Trabajo
+                        </th>
+                        <th
+                          style={{ paddingBottom: "10px", textAlign: "right" }}
+                        >
                           Cantidad / Unidades
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {informeSeleccionado.lineas.map((linea, idx) => (
-                        <tr key={idx} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                        <tr
+                          key={idx}
+                          style={{ borderBottom: "1px solid #e2e8f0" }}
+                        >
                           <td
                             style={{
                               paddingTop: "14px",
@@ -2248,7 +2418,7 @@ export default function InformesDiariosPage() {
                           color: "#64748b",
                         }}
                       >
-                        Firma válida en las 3 copias ({copiaActiva})
+                        Firma ({copiaActiva})
                       </p>
                       <p
                         style={{
@@ -2260,8 +2430,14 @@ export default function InformesDiariosPage() {
                       >
                         {informeSeleccionado.firma.firmadoPor}
                       </p>
-                      <p style={{ margin: "2px 0 0 0", fontSize: "10px", color: "#64748b" }}>
-                        Registrada: {informeSeleccionado.firma.firmadoEn}
+                      <p
+                        style={{
+                          margin: "2px 0 0 0",
+                          fontSize: "10px",
+                          color: "#64748b",
+                        }}
+                      >
+                        {informeSeleccionado.firma.firmadoEn}
                       </p>
                     </div>
                     <img
@@ -2284,11 +2460,15 @@ export default function InformesDiariosPage() {
                   }}
                 >
                   <div>
-                    <p style={{ margin: 0, fontWeight: "600", color: "#64748b" }}>
-                      Transports i Excavacions Llabrés Pocoví S.L. · {copiaActiva}
-                    </p>
-                    <p style={{ margin: "2px 0 0 0" }}>
-                      Documento oficial de control diario.
+                    <p
+                      style={{
+                        margin: 0,
+                        fontWeight: "600",
+                        color: "#64748b",
+                      }}
+                    >
+                      Transports i Excavacions Llabrés Pocoví S.L. ·{" "}
+                      {copiaActiva}
                     </p>
                   </div>
                   <div style={{ textAlign: "right" }}>
@@ -2307,29 +2487,25 @@ export default function InformesDiariosPage() {
             </div>
           ) : (
             <div className="space-y-5">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/95 px-5 py-4 rounded-[28px] border border-stone-200/75">
-                <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-stone-400">
-                    INFORMES DIARIOS · {totalDigitalApp} DIGITAL APP (9...) ·{" "}
-                    {totalTalonarioBloc} BLOC FÍSICO
-                  </p>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    {rolActual === "operario"
-                      ? "Vista operario: creación digital o en bloc físico y firma de partes."
-                      : "Vista dirección: numeración digital en app, número manual en bloc físico, estados, historial, resumen y conversión."}
-                  </p>
+              {/* Cabecera de acción de Informes diarios */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-indigo-50/60 via-white to-sky-50/50 px-5 py-4 rounded-[28px] border border-slate-200/80 shadow-[0_12px_28px_-14px_rgba(79,70,229,0.12)]">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xs font-semibold text-slate-900">
+                    {totalDigitalApp} Digital App (9...) · {totalTalonarioBloc}{" "}
+                    Bloc físico
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
                   {!rolSesionOperario && (
-                    <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-xs">
+                    <div className="inline-flex items-center bg-white/90 p-1 rounded-full border border-slate-200/80 text-xs">
                       <button
                         type="button"
                         onClick={() => setRolActual("operario")}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
                           rolActual === "operario"
-                            ? "bg-stone-900 text-white"
-                            : "text-stone-600 hover:text-stone-900"
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
                         <UserCheck className="w-3.5 h-3.5" />
@@ -2340,8 +2516,8 @@ export default function InformesDiariosPage() {
                         onClick={() => setRolActual("direccion")}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
                           rolActual === "direccion"
-                            ? "bg-stone-900 text-white"
-                            : "text-stone-600 hover:text-stone-900"
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
@@ -2356,16 +2532,20 @@ export default function InformesDiariosPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
-                          onClick={() => prepararConversionSeleccionados("albaran")}
-                          className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                          onClick={() =>
+                            prepararConversionSeleccionados("albaran")
+                          }
+                          className="inline-flex items-center gap-1.5 bg-amber-100/85 hover:bg-amber-200/80 text-amber-950 border border-amber-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                         >
                           <BookOpen className="w-3.5 h-3.5" />
                           Pasar a albarán ({seleccionadosFactura.length})
                         </button>
                         <button
                           type="button"
-                          onClick={() => prepararConversionSeleccionados("factura")}
-                          className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                          onClick={() =>
+                            prepararConversionSeleccionados("factura")
+                          }
+                          className="inline-flex items-center gap-1.5 bg-indigo-100/85 hover:bg-indigo-200/80 text-indigo-950 border border-indigo-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                         >
                           <Euro className="w-3.5 h-3.5" />
                           Facturar ({seleccionadosFactura.length})
@@ -2376,9 +2556,9 @@ export default function InformesDiariosPage() {
                   <button
                     type="button"
                     onClick={descargarListadoCsv}
-                    className="inline-flex items-center gap-1.5 bg-[#FAF9F6] hover:bg-stone-100 text-stone-700 border border-stone-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 border border-sky-200/80 font-medium text-xs px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-stone-500" />
+                    <Download className="w-3.5 h-3.5 text-sky-800" />
                     CSV
                   </button>
 
@@ -2390,7 +2570,7 @@ export default function InformesDiariosPage() {
                       setAnomaliasConfirmadas(false);
                       setIsModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2 rounded-full transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2 rounded-full transition-colors cursor-pointer shadow-2xs"
                   >
                     <Plus className="w-4 h-4" />
                     Nuevo informe diario
@@ -2400,34 +2580,38 @@ export default function InformesDiariosPage() {
 
               {!rolSesionOperario && rolActual === "direccion" && (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-7 bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
+                  <div className="lg:col-span-7 bg-gradient-to-br from-indigo-50/45 via-white to-sky-50/35 rounded-[28px] border border-slate-200/80 p-5 space-y-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]">
                     <div className="flex items-center gap-2">
                       <BarChart3 className="w-4 h-4 text-indigo-600" />
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
-                        Resumen automático para dirección
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
+                        Resumen dirección
                       </h2>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
-                        <p className="text-[11px] text-stone-400">Pendientes</p>
+                      <div className="bg-gradient-to-b from-amber-50/80 to-white rounded-2xl p-3.5 border border-amber-200/70">
+                        <p className="text-[11px] text-slate-500">Pendientes</p>
                         <p className="text-base font-semibold text-amber-800 mt-0.5">
                           {resumenDireccion.pendientesCount}
                         </p>
                       </div>
-                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
-                        <p className="text-[11px] text-stone-400">Revisados</p>
+                      <div className="bg-gradient-to-b from-sky-50/80 to-white rounded-2xl p-3.5 border border-sky-200/70">
+                        <p className="text-[11px] text-slate-500">Revisados</p>
                         <p className="text-base font-semibold text-sky-800 mt-0.5">
                           {resumenDireccion.revisadosCount}
                         </p>
                       </div>
-                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
-                        <p className="text-[11px] text-stone-400">Horas sin facturar</p>
-                        <p className="text-base font-semibold text-stone-900 mt-0.5">
+                      <div className="bg-gradient-to-b from-indigo-50/80 to-white rounded-2xl p-3.5 border border-indigo-200/70">
+                        <p className="text-[11px] text-slate-500">
+                          Horas sin facturar
+                        </p>
+                        <p className="text-base font-semibold text-indigo-950 mt-0.5">
                           {resumenDireccion.horasSinFacturar}h
                         </p>
                       </div>
-                      <div className="bg-[#FAF9F6] rounded-2xl p-3.5 border border-stone-200/70">
-                        <p className="text-[11px] text-stone-400">App sin firma</p>
+                      <div className="bg-gradient-to-b from-rose-50/80 to-white rounded-2xl p-3.5 border border-rose-200/70">
+                        <p className="text-[11px] text-slate-500">
+                          App sin firma
+                        </p>
                         <p className="text-base font-semibold text-rose-800 mt-0.5">
                           {resumenDireccion.sinFirmaApp}
                         </p>
@@ -2435,16 +2619,17 @@ export default function InformesDiariosPage() {
                     </div>
                   </div>
 
-                  <div className="lg:col-span-5 bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-2.5 text-xs">
+                  <div className="lg:col-span-5 bg-gradient-to-br from-amber-50/45 via-white to-white rounded-[28px] border border-slate-200/80 p-5 space-y-2.5 text-xs shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <StickyNote className="w-4 h-4 text-amber-700" />
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
-                          Notas y recordatorios de oficina
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
+                          Recordatorios
                         </h2>
                       </div>
-                      <span className="text-[11px] text-stone-400">
-                        {recordatorios.filter((r) => !r.completado).length} activos
+                      <span className="text-[11px] text-slate-500">
+                        {recordatorios.filter((r) => !r.completado).length}{" "}
+                        activos
                       </span>
                     </div>
 
@@ -2454,29 +2639,27 @@ export default function InformesDiariosPage() {
                     >
                       <input
                         type="text"
-                        placeholder="Añadir nota o recordatorio..."
+                        placeholder="Añadir recordatorio..."
                         value={nuevoRecordatorioTexto}
-                        onChange={(e) => setNuevoRecordatorioTexto(e.target.value)}
-                        className="flex-1 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        onChange={(e) =>
+                          setNuevoRecordatorioTexto(e.target.value)
+                        }
+                        className="flex-1 px-3.5 py-2 bg-slate-50/90 border border-slate-200/80 rounded-full text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
                       />
                       <button
                         type="submit"
-                        className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-medium cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
                       >
                         Añadir
                       </button>
                     </form>
 
-                    {recordatorios.length === 0 ? (
-                      <p className="text-[11px] text-stone-400 py-1">
-                        Sin recordatorios registrados.
-                      </p>
-                    ) : (
+                    {recordatorios.length > 0 && (
                       <ul className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                         {recordatorios.map((rec) => (
                           <li
                             key={rec.id}
-                            className="flex items-center justify-between gap-2 bg-[#FAF9F6] px-3 py-1.5 rounded-2xl border border-stone-200/70"
+                            className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-2xl border border-slate-200/75"
                           >
                             <button
                               type="button"
@@ -2487,7 +2670,7 @@ export default function InformesDiariosPage() {
                                 className={`w-4 h-4 rounded flex items-center justify-center border ${
                                   rec.completado
                                     ? "bg-emerald-600 border-emerald-600 text-white"
-                                    : "bg-white border-stone-300"
+                                    : "bg-white border-slate-300"
                                 }`}
                               >
                                 {rec.completado && <Check className="w-3 h-3" />}
@@ -2495,8 +2678,8 @@ export default function InformesDiariosPage() {
                               <span
                                 className={
                                   rec.completado
-                                    ? "line-through text-stone-400"
-                                    : "text-stone-700"
+                                    ? "line-through text-slate-400"
+                                    : "text-slate-700"
                                 }
                               >
                                 {rec.texto}
@@ -2505,7 +2688,7 @@ export default function InformesDiariosPage() {
                             <button
                               type="button"
                               onClick={() => borrarRecordatorio(rec.id)}
-                              className="text-stone-400 hover:text-rose-700 cursor-pointer"
+                              className="text-slate-400 hover:text-rose-700 cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -2517,24 +2700,20 @@ export default function InformesDiariosPage() {
                 </section>
               )}
 
-              <section className="bg-white/95 rounded-[28px] border border-stone-200/75 p-5 space-y-3">
+              <section className="bg-white/95 rounded-[28px] border border-slate-200/80 p-5 space-y-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.10)]">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <History className="w-4 h-4 text-indigo-600" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
-                      Cronología de informes digitales (App · Serie 9...)
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
+                      Cronología App (9...)
                     </h2>
                   </div>
-                  <span className="text-[11px] font-mono bg-[#FAF9F6] text-stone-800 border border-stone-200/80 px-3 py-0.5 rounded-full font-semibold">
-                    Próximo Nº App: {siguienteNumeroApp()}
+                  <span className="text-[11px] font-mono bg-indigo-50 text-indigo-950 border border-indigo-200/80 px-3 py-0.5 rounded-full font-semibold">
+                    Próximo Nº: {siguienteNumeroApp()}
                   </span>
                 </div>
 
-                {cronologiaDigitalApp.length === 0 ? (
-                  <p className="text-xs text-stone-400 py-2">
-                    Aún no hay informes digitales registrados en la app.
-                  </p>
-                ) : (
+                {cronologiaDigitalApp.length > 0 && (
                   <div className="flex items-stretch gap-3 overflow-x-auto pb-1 text-xs">
                     {cronologiaDigitalApp.map((item, idx) => {
                       const colorTag =
@@ -2544,7 +2723,7 @@ export default function InformesDiariosPage() {
                           key={item.id}
                           type="button"
                           onClick={() => setInformeSeleccionado(item)}
-                          className="min-w-[235px] text-left bg-[#FAF9F6] hover:bg-white rounded-2xl border border-stone-200/80 p-3.5 transition-colors shrink-0 cursor-pointer space-y-1.5"
+                          className="min-w-[235px] text-left bg-slate-50/75 hover:bg-indigo-50/45 rounded-2xl border border-slate-200/80 p-3.5 transition-colors shrink-0 cursor-pointer space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
@@ -2552,14 +2731,14 @@ export default function InformesDiariosPage() {
                             >
                               #{idx + 1} · {item.numero}
                             </span>
-                            <span className="text-[10px] text-stone-400">
+                            <span className="text-[10px] text-slate-400">
                               {item.fecha} · {formatearHoraCorta(item.creadoEn)}
                             </span>
                           </div>
-                          <p className="font-semibold text-stone-900 truncate">
+                          <p className="font-semibold text-slate-900 truncate">
                             {item.obra || "Sin obra"}
                           </p>
-                          <p className="text-[11px] text-stone-500 truncate">
+                          <p className="text-[11px] text-slate-500 truncate">
                             {item.operario || "Sin operario"} ·{" "}
                             {item.vehiculo || "Sin vehículo"}
                           </p>
@@ -2575,27 +2754,27 @@ export default function InformesDiariosPage() {
                 )}
               </section>
 
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/95 p-4 rounded-[28px] border border-stone-200/75">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-gradient-to-r from-sky-50/50 via-white to-indigo-50/40 p-4 rounded-[28px] border border-slate-200/80 shadow-[0_10px_24px_-14px_rgba(15,23,42,0.10)]">
                 <div className="relative w-full max-w-md">
-                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-indigo-500/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Buscar por cliente, obra, operario, vehículo o número..."
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 text-xs bg-[#FAF9F6] border border-stone-200/80 rounded-full text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors"
+                    className="w-full pl-9 pr-4 py-2 text-xs bg-white border border-slate-200/80 rounded-full text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-colors"
                   />
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-[11px]">
+                  <div className="inline-flex items-center bg-white/90 p-1 rounded-full border border-slate-200/80 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setFiltroOrigen("todos")}
                       className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "todos"
-                          ? "bg-stone-900 text-white"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-indigo-100 text-indigo-950"
+                          : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       Todos ({informes.length})
@@ -2605,8 +2784,8 @@ export default function InformesDiariosPage() {
                       onClick={() => setFiltroOrigen("digital_app")}
                       className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "digital_app"
-                          ? "bg-stone-900 text-white"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-indigo-100 text-indigo-950"
+                          : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       App 9... ({totalDigitalApp})
@@ -2616,40 +2795,42 @@ export default function InformesDiariosPage() {
                       onClick={() => setFiltroOrigen("talonario_bloc")}
                       className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                         filtroOrigen === "talonario_bloc"
-                          ? "bg-stone-900 text-white"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-amber-100 text-amber-950"
+                          : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       Bloc físico ({totalTalonarioBloc})
                     </button>
                   </div>
 
-                  <div className="inline-flex items-center bg-[#FAF9F6] p-1 rounded-full border border-stone-200/80 text-[11px]">
-                    {(["todos", "pendiente", "revisado", "facturado"] as const).map(
-                      (est) => (
-                        <button
-                          key={est}
-                          type="button"
-                          onClick={() => setFiltroEstado(est)}
-                          className={`px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer capitalize ${
-                            filtroEstado === est
-                              ? "bg-stone-900 text-white"
-                              : "text-stone-600 hover:text-stone-900"
-                          }`}
-                        >
-                          {est}
-                        </button>
-                      )
-                    )}
+                  <div className="inline-flex items-center bg-white/90 p-1 rounded-full border border-slate-200/80 text-[11px]">
+                    {(
+                      ["todos", "pendiente", "revisado", "facturado"] as const
+                    ).map((est) => (
+                      <button
+                        key={est}
+                        type="button"
+                        onClick={() => setFiltroEstado(est)}
+                        className={`px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer capitalize ${
+                          filtroEstado === est
+                            ? "bg-sky-100 text-sky-950"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {est}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
 
               {informesFiltrados.length === 0 ? (
-                <div className="bg-white/95 rounded-[28px] border border-stone-200/75 p-10 text-center text-xs text-stone-500">
+                <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-10 text-center text-xs text-slate-500">
                   No hay informes diarios registrados. Pulsa en{" "}
-                  <strong className="text-stone-800">Nuevo informe diario</strong> para
-                  crear el primero.
+                  <strong className="text-slate-800">
+                    Nuevo informe diario
+                  </strong>{" "}
+                  para crear el primero.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2658,10 +2839,10 @@ export default function InformesDiariosPage() {
                     const esApp = inf.origen === "digital_app";
                     const estiloEstado =
                       inf.estado === "facturado"
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200/80"
+                        ? "bg-emerald-100/80 text-emerald-900 border-emerald-200/80"
                         : inf.estado === "revisado"
-                        ? "bg-sky-50 text-sky-800 border-sky-200/80"
-                        : "bg-amber-50 text-amber-900 border-amber-200/80";
+                        ? "bg-sky-100/80 text-sky-900 border-sky-200/80"
+                        : "bg-amber-100/80 text-amber-950 border-amber-200/80";
 
                     const conceptosTexto = inf.lineas
                       .map((l) => l.concepto?.trim())
@@ -2671,10 +2852,14 @@ export default function InformesDiariosPage() {
                     return (
                       <div
                         key={inf.id}
-                        className={`bg-white/95 rounded-[28px] border p-5 space-y-3.5 transition-colors hover:bg-[#FAF9F6] ${
+                        className={`bg-gradient-to-br ${
+                          esApp
+                            ? "from-indigo-50/40 via-white to-white"
+                            : "from-amber-50/45 via-white to-white"
+                        } rounded-[28px] border p-5 space-y-3.5 transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_-14px_rgba(15,23,42,0.10)] ${
                           estaSeleccionado
-                            ? "border-indigo-400 ring-2 ring-indigo-500/20"
-                            : "border-stone-200/75"
+                            ? "border-indigo-400 ring-2 ring-indigo-200"
+                            : "border-slate-200/80"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -2688,7 +2873,7 @@ export default function InformesDiariosPage() {
                                     e.stopPropagation();
                                     toggleSeleccionInforme(inf.id);
                                   }}
-                                  className="text-stone-400 hover:text-stone-900 cursor-pointer"
+                                  className="text-slate-400 hover:text-slate-900 cursor-pointer"
                                 >
                                   {estaSeleccionado ? (
                                     <CheckSquare className="w-5 h-5 text-indigo-600" />
@@ -2702,13 +2887,13 @@ export default function InformesDiariosPage() {
                                 <span
                                   className={`text-[11px] font-mono font-semibold border px-2.5 py-0.5 rounded-full ${
                                     esApp
-                                      ? "bg-indigo-50/80 text-indigo-900 border-indigo-200/70"
-                                      : "bg-amber-50/80 text-amber-950 border-amber-200/70"
+                                      ? "bg-indigo-100/80 text-indigo-950 border-indigo-200/75"
+                                      : "bg-amber-100/80 text-amber-950 border-amber-200/75"
                                   }`}
                                 >
                                   {inf.numero}
                                 </span>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-600 bg-[#FAF9F6] border border-stone-200/80 px-2 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-white border border-slate-200/80 px-2 py-0.5 rounded-full">
                                   {esApp ? (
                                     <>
                                       <Smartphone className="w-3 h-3" />
@@ -2724,7 +2909,7 @@ export default function InformesDiariosPage() {
                               </div>
                               <h3
                                 onClick={() => setInformeSeleccionado(inf)}
-                                className="text-sm font-semibold text-stone-900 mt-1.5 hover:text-indigo-700 cursor-pointer transition-colors"
+                                className="text-sm font-semibold text-slate-900 mt-1.5 hover:text-indigo-700 cursor-pointer transition-colors"
                               >
                                 {inf.cliente || "Sin cliente asignado"}
                               </h3>
@@ -2739,53 +2924,62 @@ export default function InformesDiariosPage() {
 
                         <div
                           onClick={() => setInformeSeleccionado(inf)}
-                          className="space-y-1 text-xs text-stone-600 cursor-pointer"
+                          className="space-y-1 text-xs text-slate-600 cursor-pointer"
                         >
-                          <p className="font-medium text-stone-800 truncate">
-                            <span className="text-stone-400">Obra:</span>{" "}
+                          <p className="font-medium text-slate-800 truncate">
+                            <span className="text-slate-400">Obra:</span>{" "}
                             {inf.obra || "Sin obra"}
                           </p>
-                          <p className="text-stone-500">
-                            <span className="text-stone-400">Operario:</span>{" "}
+                          <p className="text-slate-500">
+                            <span className="text-slate-400">Operario:</span>{" "}
                             {inf.operario || "Sin especificar"}
                           </p>
-                          <p className="text-stone-500">
-                            <span className="text-stone-400">Vehículo:</span>{" "}
+                          <p className="text-slate-500">
+                            <span className="text-slate-400">Vehículo:</span>{" "}
                             {inf.vehiculo || "Sin especificar"}
                           </p>
-                          <p className="text-stone-500 italic truncate">
-                            <span className="text-stone-400 not-italic">Conceptos:</span>{" "}
+                          <p className="text-slate-500 italic truncate">
+                            <span className="text-slate-400 not-italic">
+                              Conceptos:
+                            </span>{" "}
                             {conceptosTexto || "Sin concepto detallado"}
                           </p>
                         </div>
 
-                        {rolActual === "direccion" && inf.estado !== "facturado" && (
-                          <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                            {inf.estado === "pendiente" && (
+                        {rolActual === "direccion" &&
+                          inf.estado !== "facturado" && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                              {inf.estado === "pendiente" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCambiarEstadoInforme(
+                                      inf,
+                                      "revisado"
+                                    )
+                                  }
+                                  className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-sky-100/80 hover:bg-sky-200/80 text-sky-950 border border-sky-200/80 cursor-pointer"
+                                >
+                                  Marcar revisado
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void handleCambiarEstadoInforme(inf, "revisado")
+                                  void handleCambiarEstadoInforme(
+                                    inf,
+                                    "facturado"
+                                  )
                                 }
-                                className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200/80 cursor-pointer"
+                                className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-950 border border-emerald-200/80 cursor-pointer"
                               >
-                                Marcar revisado
+                                Marcar facturado
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCambiarEstadoInforme(inf, "facturado")
-                              }
-                              className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 cursor-pointer"
-                            >
-                              Marcar facturado
-                            </button>
-                          </div>
-                        )}
+                            </div>
+                          )}
 
-                        <div className="flex items-center justify-between pt-3 border-t border-stone-100 text-xs">
-                          <span className="text-stone-500">
+                        <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
+                          <span className="text-slate-500">
                             {inf.fecha} · {inf.horas}h
                           </span>
                           <div className="flex items-center gap-1.5">
@@ -2833,589 +3027,632 @@ export default function InformesDiariosPage() {
             </div>
           )}
 
-          {isFacturaModalOpen && documentoCreadoReciente && facturaCreadaReciente && (
-            <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-              <div className="bg-[#F7F5F0] rounded-[34px] max-w-md w-full p-6 sm:p-7 space-y-4 border border-stone-200/80 text-xs">
-                <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
-                  <h3 className="text-sm font-semibold text-stone-900">
-                    {seleccionadosFactura.length > 0
-                      ? "Preparar conversión desde informes diarios"
-                      : `${
-                          tipoConversionForm === "albaran" ? "Albarán" : "Factura"
-                        } generado (${numeroDocumentoEditado})`}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setIsFacturaModalOpen(false)}
-                    className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {avisoMezclaSeleccion && (
-                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3 text-amber-950 space-y-1">
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
-                      <span>Aviso de clientes u obras distintos</span>
+          {isFacturaModalOpen &&
+            documentoCreadoReciente &&
+            facturaCreadaReciente && (
+              <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/25 backdrop-blur-xs">
+                <div className="min-h-full flex items-start justify-center p-4 py-8">
+                  <div className="bg-white rounded-[34px] max-w-md w-full p-6 sm:p-7 space-y-4 border border-slate-200/80 text-xs shadow-xl">
+                    <div className="flex items-center justify-between border-b border-slate-200/70 pb-3">
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        {seleccionadosFactura.length > 0
+                          ? "Convertir informes diarios"
+                          : `${
+                              tipoConversionForm === "albaran"
+                                ? "Albarán"
+                                : "Factura"
+                            } generado (${numeroDocumentoEditado})`}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsFacturaModalOpen(false)}
+                        className="p-1.5 rounded-full bg-slate-50 border border-slate-200/80 text-slate-600 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
-                    <p className="text-[11px] text-amber-900">
-                      {avisoMezclaSeleccion}
-                    </p>
-                  </div>
-                )}
 
-                <div className="inline-flex items-center bg-white p-1 rounded-full border border-stone-200/80 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => cambiarTipoEnBorrador("albaran")}
-                    className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
-                      tipoConversionForm === "albaran"
-                        ? "bg-stone-900 text-white"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Albarán
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => cambiarTipoEnBorrador("factura")}
-                    className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
-                      tipoConversionForm === "factura"
-                        ? "bg-indigo-600 text-white"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Factura
-                  </button>
-                </div>
-
-                <div className="space-y-2 text-stone-700">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-stone-500">
-                      Número de documento
-                    </label>
-                    <input
-                      type="text"
-                      value={numeroDocumentoEditado}
-                      onChange={(e) => setNumeroDocumentoEditado(e.target.value)}
-                      className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl font-mono font-semibold text-stone-900"
-                    />
-                  </div>
-                  <p>
-                    <span className="text-stone-400">Cliente:</span>{" "}
-                    <strong>{documentoCreadoReciente.cliente}</strong>
-                  </p>
-                  <p>
-                    <span className="text-stone-400">Obra:</span>{" "}
-                    <strong>{documentoCreadoReciente.obra}</strong>
-                  </p>
-                  <p>
-                    <span className="text-stone-400">Partes incluidos:</span>{" "}
-                    {documentoCreadoReciente.informesIds.length} (
-                    {documentoCreadoReciente.totalHoras}h totales)
-                  </p>
-                  {documentoCreadoReciente.conceptosResumen.length > 0 && (
-                    <div className="bg-white rounded-2xl p-3 border border-stone-200/75 space-y-1">
-                      <p className="text-[10px] font-semibold uppercase text-stone-400">
-                        Conceptos acumulados:
-                      </p>
-                      <p className="text-[11px] text-stone-700">
-                        {documentoCreadoReciente.conceptosResumen.join(" · ")}
-                      </p>
-                    </div>
-                  )}
-                  {verPrecios && (
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-medium text-stone-500">
-                        Importe estimado (€)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={importeEditado}
-                        onChange={(e) => setImporteEditado(e.target.value)}
-                        className="w-full px-3.5 py-2 bg-white border border-stone-200/80 rounded-2xl font-semibold text-stone-900"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex justify-end gap-2 pt-3 border-t border-stone-200/70">
-                  <button
-                    type="button"
-                    onClick={() => setIsFacturaModalOpen(false)}
-                    className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full cursor-pointer"
-                  >
-                    Cerrar
-                  </button>
-                  {seleccionadosFactura.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void handleConfirmarConversionDocumento()}
-                      className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full cursor-pointer"
-                    >
-                      Generar {tipoConversionForm === "albaran" ? "albarán" : "factura"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {isModalOpen && (
-            <div className="fixed inset-0 bg-stone-900/25 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-              <div className="bg-[#F7F5F0] rounded-[34px] max-w-2xl w-full p-6 sm:p-7 space-y-5 border border-stone-200/80 my-8">
-                <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
-                  <div>
-                    <h3 className="text-base font-semibold text-stone-900">
-                      Nuevo Informe Diario
-                    </h3>
-                    <p className="text-xs text-stone-500">
-                      {rolSesionOperario
-                        ? "Sesión de operario vinculada; puedes crear Digital en App (9...) o Bloc físico."
-                        : "Digital App con numeración automática (9...) o Bloc físico con numeración manual."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="p-1.5 rounded-full bg-white border border-stone-200/80 text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={(e) => handleArchivoFotoSubido(e, false)}
-                  accept="image/*"
-                  className="hidden"
-                />
-                <input
-                  type="file"
-                  ref={cameraInputRef}
-                  onChange={(e) => handleArchivoFotoSubido(e, true)}
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                />
-
-                {origenForm === "talonario_bloc" && (
-                  <div className="bg-white/95 p-4 rounded-2xl border border-dashed border-stone-300 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-200/70 flex items-center justify-center shrink-0">
-                          <Camera className="w-5 h-5" />
+                    {avisoMezclaSeleccion && (
+                      <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3 text-amber-950 space-y-1">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
+                          <span>Clientes u obras distintos</span>
                         </div>
-                        <div>
-                          <p className="text-xs font-semibold text-stone-900">
-                            Escanear talonario desde cámara o subir foto
-                          </p>
-                          <p className="text-[11px] text-stone-500">
-                            Usa la cámara del dispositivo o elige una imagen guardada.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => cameraInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5 text-indigo-600" />
-                          Cámara
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF9F6] border border-stone-200/80 hover:bg-stone-100 text-xs font-medium text-stone-800 rounded-full transition-colors cursor-pointer"
-                        >
-                          <Upload className="w-3.5 h-3.5 text-amber-700" />
-                          Subir foto
-                        </button>
-                      </div>
-                    </div>
-
-                    {adjuntoUrlForm && (
-                      <div className="flex items-center justify-between gap-3 pt-2 border-t border-stone-100">
-                        <img
-                          src={adjuntoUrlForm}
-                          alt="Vista previa del parte escaneado"
-                          className="h-24 rounded-xl border border-stone-200/80 object-contain bg-[#FAF9F6] p-1"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setAdjuntoUrlForm("")}
-                          className="text-[11px] text-rose-700 hover:underline cursor-pointer"
-                        >
-                          Quitar captura
-                        </button>
+                        <p className="text-[11px] text-amber-900">
+                          {avisoMezclaSeleccion}
+                        </p>
                       </div>
                     )}
-                  </div>
-                )}
 
-                <form
-                  onSubmit={(e) => void handleCrearInforme(e)}
-                  className="space-y-4 text-xs"
-                >
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">Tipo de informe</label>
-                      <select
-                        value={origenForm}
-                        onChange={(e) => setOrigenForm(e.target.value as OrigenInforme)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
+                    <div className="inline-flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/80 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => cambiarTipoEnBorrador("albaran")}
+                        className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
+                          tipoConversionForm === "albaran"
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
                       >
-                        <option value="digital_app">
-                          Digital en App ({siguienteNumeroApp()})
-                        </option>
-                        <option value="talonario_bloc">
-                          Talonario en Bloc físico (numeración manual)
-                        </option>
-                      </select>
+                        Albarán
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => cambiarTipoEnBorrador("factura")}
+                        className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
+                          tipoConversionForm === "factura"
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Factura
+                      </button>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">
-                        {origenForm === "digital_app"
-                          ? "Número correlativo App (serie 9...)"
-                          : "Numeración manual del bloc físico"}
-                      </label>
-                      {origenForm === "digital_app" ? (
+                    <div className="space-y-2 text-slate-700">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-slate-500">
+                          Número de documento
+                        </label>
                         <input
                           type="text"
-                          disabled
-                          value={siguienteNumeroApp()}
-                          className="w-full px-3.5 py-2.5 bg-white text-indigo-900 border border-stone-200/80 rounded-2xl font-mono font-semibold cursor-not-allowed"
+                          value={numeroDocumentoEditado}
+                          onChange={(e) =>
+                            setNumeroDocumentoEditado(e.target.value)
+                          }
+                          className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl font-mono font-semibold text-slate-900"
                         />
-                      ) : (
-                        <input
-                          type="text"
-                          placeholder="Escribe aquí el número físico (ej. Nº010425)"
-                          value={numBlocManualForm}
-                          onChange={(e) => setNumBlocManualForm(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono font-semibold text-stone-900"
-                        />
+                      </div>
+                      <p>
+                        <span className="text-slate-400">Cliente:</span>{" "}
+                        <strong>{documentoCreadoReciente.cliente}</strong>
+                      </p>
+                      <p>
+                        <span className="text-slate-400">Obra:</span>{" "}
+                        <strong>{documentoCreadoReciente.obra}</strong>
+                      </p>
+                      <p>
+                        <span className="text-slate-400">Partes incluidos:</span>{" "}
+                        {documentoCreadoReciente.informesIds.length} (
+                        {documentoCreadoReciente.totalHoras}h totales)
+                      </p>
+                      {documentoCreadoReciente.conceptosResumen.length > 0 && (
+                        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/75 space-y-1">
+                          <p className="text-[10px] font-semibold uppercase text-slate-400">
+                            Conceptos acumulados:
+                          </p>
+                          <p className="text-[11px] text-slate-700">
+                            {documentoCreadoReciente.conceptosResumen.join(
+                              " · "
+                            )}
+                          </p>
+                        </div>
+                      )}
+                      {verPrecios && (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500">
+                            Importe estimado (€)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={importeEditado}
+                            onChange={(e) => setImporteEditado(e.target.value)}
+                            className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl font-semibold text-slate-900"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-200/70">
+                      <button
+                        type="button"
+                        onClick={() => setIsFacturaModalOpen(false)}
+                        className="px-4 py-2 font-medium text-slate-600 bg-slate-50 border border-slate-200/80 hover:bg-slate-100 rounded-full cursor-pointer"
+                      >
+                        Cerrar
+                      </button>
+                      {seleccionadosFactura.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleConfirmarConversionDocumento()
+                          }
+                          className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full cursor-pointer"
+                        >
+                          Generar{" "}
+                          {tipoConversionForm === "albaran"
+                            ? "albarán"
+                            : "factura"}
+                        </button>
                       )}
                     </div>
                   </div>
+                </div>
+              </div>
+            )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">
-                        Obra (Selecciona primero o Sin obra)
-                      </label>
-                      <select
-                        value={obraSeleccionadaForm}
-                        onChange={(e) => handleCambiarObra(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
-                      >
-                        {obrasOficiales.map((o, idx) => (
-                          <option key={idx} value={o.nombre}>
-                            {o.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">
-                        Cliente (Asignado por la Obra)
-                      </label>
-                      <input
-                        type="text"
-                        disabled
-                        value={clienteForm}
-                        className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-semibold cursor-not-allowed"
-                      />
-                    </div>
+          {isModalOpen && (
+            <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/25 backdrop-blur-xs">
+              <div className="min-h-full flex items-start justify-center p-4 py-6 sm:py-10">
+                <div className="bg-gradient-to-br from-indigo-50/45 via-white to-sky-50/35 rounded-[34px] max-w-2xl w-full p-5 sm:p-7 space-y-4 border border-slate-200/80 shadow-xl">
+                  <div className="flex items-center justify-between border-b border-slate-200/70 pb-3">
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Nuevo Informe Diario
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setIsModalOpen(false)}
+                      className="p-1.5 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">Operario / Chófer</label>
-                      {rolSesionOperario ? (
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={(e) => handleArchivoFotoSubido(e, false)}
+                    accept="image/*"
+                    className="hidden"
+                  />
+                  <input
+                    type="file"
+                    ref={cameraInputRef}
+                    onChange={(e) => handleArchivoFotoSubido(e, true)}
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                  />
+
+                  {origenForm === "talonario_bloc" && (
+                    <div className="bg-white/95 p-4 rounded-2xl border border-dashed border-indigo-200 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-2xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
+                            <Camera className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900">
+                              Escanear talonario desde cámara o subir foto
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => cameraInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-50 border border-indigo-200/80 hover:bg-indigo-100 text-xs font-medium text-indigo-950 rounded-full transition-colors cursor-pointer"
+                          >
+                            <Camera className="w-3.5 h-3.5 text-indigo-700" />
+                            Cámara
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-200/80 hover:bg-amber-100 text-xs font-medium text-amber-950 rounded-full transition-colors cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5 text-amber-800" />
+                            Subir foto
+                          </button>
+                        </div>
+                      </div>
+
+                      {adjuntoUrlForm && (
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                          <img
+                            src={adjuntoUrlForm}
+                            alt="Vista previa del parte escaneado"
+                            className="h-24 rounded-xl border border-slate-200/80 object-contain bg-slate-50 p-1"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setAdjuntoUrlForm("")}
+                            className="text-[11px] text-rose-700 hover:underline cursor-pointer"
+                          >
+                            Quitar captura
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => void handleCrearInforme(e)}
+                    className="space-y-4 text-xs"
+                  >
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Tipo de informe
+                        </label>
+                        <select
+                          value={origenForm}
+                          onChange={(e) =>
+                            setOrigenForm(e.target.value as OrigenInforme)
+                          }
+                          className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 cursor-pointer font-medium text-slate-900"
+                        >
+                          <option value="digital_app">
+                            Digital en App ({siguienteNumeroApp()})
+                          </option>
+                          <option value="talonario_bloc">
+                            Talonario en Bloc físico (numeración manual)
+                          </option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          {origenForm === "digital_app"
+                            ? "Número correlativo App (serie 9...)"
+                            : "Numeración manual del bloc físico"}
+                        </label>
+                        {origenForm === "digital_app" ? (
+                          <input
+                            type="text"
+                            disabled
+                            value={siguienteNumeroApp()}
+                            className="w-full px-3.5 py-2.5 bg-white text-indigo-900 border border-slate-200/80 rounded-2xl font-mono font-semibold cursor-not-allowed"
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder="Escribe aquí el número físico (ej. Nº010425)"
+                            value={numBlocManualForm}
+                            onChange={(e) => setNumBlocManualForm(e.target.value)}
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 font-mono font-semibold text-slate-900"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Obra
+                        </label>
+                        <select
+                          value={obraSeleccionadaForm}
+                          onChange={(e) => handleCambiarObra(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 cursor-pointer font-medium text-slate-900"
+                        >
+                          {obrasOficiales.map((o, idx) => (
+                            <option key={idx} value={o.nombre}>
+                              {o.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Cliente
+                        </label>
                         <input
                           type="text"
                           disabled
-                          value={operarioSesionNombre || operarioForm || "Operario"}
-                          className="w-full px-3 py-2.5 bg-[#FAF9F6] text-stone-600 border border-stone-200/80 rounded-2xl font-medium cursor-not-allowed"
+                          value={clienteForm}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 text-slate-600 border border-slate-200/80 rounded-2xl font-semibold cursor-not-allowed"
                         />
-                      ) : (
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Operario / Chófer
+                        </label>
+                        {rolSesionOperario ? (
+                          <input
+                            type="text"
+                            disabled
+                            value={
+                              operarioSesionNombre ||
+                              operarioForm ||
+                              "Operario"
+                            }
+                            className="w-full px-3 py-2.5 bg-slate-50 text-slate-600 border border-slate-200/80 rounded-2xl font-medium cursor-not-allowed"
+                          />
+                        ) : (
+                          <select
+                            value={operarioForm}
+                            onChange={(e) =>
+                              handleCambiarOperario(e.target.value)
+                            }
+                            className="w-full px-3 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 cursor-pointer font-medium text-slate-900"
+                          >
+                            {operariosDisponibles.length === 0 ? (
+                              <option value="">Sin operarios en BD</option>
+                            ) : (
+                              operariosDisponibles.map((op, idx) => (
+                                <option key={idx} value={op}>
+                                  {op}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Vehículo / Recurso
+                        </label>
                         <select
-                          value={operarioForm}
-                          onChange={(e) => handleCambiarOperario(e.target.value)}
-                          className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
+                          value={vehiculoForm}
+                          onChange={(e) => {
+                            setTarifaManualActiva(false);
+                            setVehiculoForm(e.target.value);
+                          }}
+                          className="w-full px-3 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 cursor-pointer font-medium text-slate-900"
                         >
-                          {operariosDisponibles.length === 0 ? (
-                            <option value="">Sin operarios en BD</option>
+                          {vehiculosDisponibles.length === 0 ? (
+                            <option value="">Sin vehículos</option>
                           ) : (
-                            operariosDisponibles.map((op, idx) => (
-                              <option key={idx} value={op}>
-                                {op}
+                            vehiculosDisponibles.map((veh, idx) => (
+                              <option key={idx} value={veh}>
+                                {veh}
                               </option>
                             ))
                           )}
                         </select>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">Vehículo / Recurso</label>
-                      <select
-                        value={vehiculoForm}
-                        onChange={(e) => {
-                          setTarifaManualActiva(false);
-                          setVehiculoForm(e.target.value);
-                        }}
-                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer font-medium text-stone-900"
-                      >
-                        {vehiculosDisponibles.length === 0 ? (
-                          <option value="">Sin vehículos</option>
-                        ) : (
-                          vehiculosDisponibles.map((veh, idx) => (
-                            <option key={idx} value={veh}>
-                              {veh}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-stone-700">Fecha</label>
-                      <input
-                        type="date"
-                        value={fechaForm}
-                        onChange={(e) => setFechaForm(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <label className="font-medium text-stone-700">Horas Totales</label>
-                        {Number(horasForm) > 0 && (
-                          <button
-                            type="button"
-                            onClick={sincronizarHorasConConcepto}
-                            className="text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer"
-                          >
-                            Pasar a uds
-                          </button>
-                        )}
                       </div>
-                      <input
-                        type="number"
-                        step="0.5"
-                        placeholder="Ej. 8"
-                        value={horasForm}
-                        onChange={(e) => setHorasForm(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-white border border-stone-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
-                      />
-                    </div>
-                  </div>
 
-                  <label className="inline-flex items-center gap-2 text-stone-700 font-medium cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={conMartilloForm}
-                      onChange={(e) => {
-                        setTarifaManualActiva(false);
-                        setConMartilloForm(e.target.checked);
-                      }}
-                    />
-                    <span>Con martillo</span>
-                  </label>
-
-                  {!rolSesionOperario && rolActual !== "operario" && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-stone-200/75 text-xs">
-                      <div className="space-y-1">
-                        <label className="font-medium text-stone-500">
-                          Tarifa referencia (€/h)
+                      <div className="space-y-1.5">
+                        <label className="font-medium text-slate-700">
+                          Fecha
                         </label>
                         <input
-                          type="number"
-                          step="0.01"
-                          value={precioHoraForm}
-                          onChange={(e) => {
-                            setTarifaManualActiva(true);
-                            setPrecioHoraForm(e.target.value);
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl font-semibold text-stone-900"
+                          type="date"
+                          value={fechaForm}
+                          onChange={(e) => setFechaForm(e.target.value)}
+                          className="w-full px-3 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 text-slate-900"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <span className="font-medium text-stone-500 block">
-                          Importe estimado horas
-                        </span>
-                        <p className="px-2.5 py-1.5 font-semibold text-stone-900">
-                          {(
-                            (Number(horasForm) || 0) * (Number(precioHoraForm) || 0)
-                          ).toFixed(2)}{" "}
-                          €
-                        </p>
-                      </div>
-                      <div className="space-y-1">
-                        <span className="font-medium text-stone-500 block">
-                          Mano de obra (30 €/h)
-                        </span>
-                        <p className="px-2.5 py-1.5 font-semibold text-amber-900">
-                          {((Number(horasForm) || 0) * 30).toFixed(2)} €
-                        </p>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <label className="font-medium text-slate-700">
+                            Horas Totales
+                          </label>
+                          {Number(horasForm) > 0 && (
+                            <button
+                              type="button"
+                              onClick={sincronizarHorasConConcepto}
+                              className="text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                            >
+                              Pasar a uds
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder="Ej. 8"
+                          value={horasForm}
+                          onChange={(e) => setHorasForm(e.target.value)}
+                          className="w-full px-3 py-2.5 bg-white border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-200 text-slate-900"
+                        />
                       </div>
                     </div>
-                  )}
 
-                  <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label className="font-semibold text-stone-800 uppercase tracking-wider text-[11px]">
-                        Conceptos y Trabajos Realizados
-                      </label>
-                      <button
-                        type="button"
-                        onClick={agregarLinea}
-                        className="font-semibold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Añadir concepto
-                      </button>
-                    </div>
+                    <label className="inline-flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={conMartilloForm}
+                        onChange={(e) => {
+                          setTarifaManualActiva(false);
+                          setConMartilloForm(e.target.checked);
+                        }}
+                      />
+                      <span>Con martillo</span>
+                    </label>
 
-                    {conceptosSugeridos.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap bg-white/95 p-2.5 rounded-2xl border border-stone-200/75">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-800 mr-1">
-                          <Sparkles className="w-3 h-3" />
-                          Autocompletar:
-                        </span>
-                        {conceptosSugeridos.map((sugerencia) => (
-                          <button
-                            key={sugerencia}
-                            type="button"
-                            onClick={() => aplicarSugerenciaConcepto(sugerencia)}
-                            className="text-[11px] bg-[#FAF9F6] hover:bg-indigo-50 text-stone-700 hover:text-indigo-950 border border-stone-200/80 px-2.5 py-1 rounded-full transition-colors cursor-pointer truncate max-w-[230px]"
-                          >
-                            {sugerencia}
-                          </button>
-                        ))}
+                    {!rolSesionOperario && rolActual !== "operario" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/95 p-3.5 rounded-2xl border border-slate-200/80 text-xs">
+                        <div className="space-y-1">
+                          <label className="font-medium text-slate-500">
+                            Tarifa referencia (€/h)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={precioHoraForm}
+                            onChange={(e) => {
+                              setTarifaManualActiva(true);
+                              setPrecioHoraForm(e.target.value);
+                            }}
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl font-semibold text-slate-900"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <span className="font-medium text-slate-500 block">
+                            Importe estimado horas
+                          </span>
+                          <p className="px-2.5 py-1.5 font-semibold text-slate-900">
+                            {(
+                              (Number(horasForm) || 0) *
+                              (Number(precioHoraForm) || 0)
+                            ).toFixed(2)}{" "}
+                            €
+                          </p>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="font-medium text-slate-500 block">
+                            Mano de obra (30 €/h)
+                          </span>
+                          <p className="px-2.5 py-1.5 font-semibold text-amber-900">
+                            {((Number(horasForm) || 0) * 30).toFixed(2)} €
+                          </p>
+                        </div>
                       </div>
                     )}
 
-                    <div className="space-y-2">
-                      {lineasForm.map((linea) => (
-                        <div
-                          key={linea.id}
-                          className="grid grid-cols-12 gap-2 items-center bg-white/95 p-2.5 rounded-2xl border border-stone-200/75"
+                    <div className="space-y-3 pt-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">
+                          Conceptos y Trabajos Realizados
+                        </label>
+                        <button
+                          type="button"
+                          onClick={agregarLinea}
+                          className="font-semibold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 cursor-pointer"
                         >
-                          <div className="col-span-9">
-                            <input
-                              type="text"
-                              placeholder="Descripción del trabajo (ej. 12 balas, viaje de áridos...)"
-                              value={linea.concepto}
-                              onChange={(e) =>
-                                actualizarLinea(linea.id, "concepto", e.target.value)
-                              }
-                              className="w-full px-3 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-stone-900"
-                            />
-                          </div>
-                          <div className="col-span-2">
-                            <input
-                              type="number"
-                              placeholder="Cant."
-                              value={linea.cantidad}
-                              onChange={(e) =>
-                                actualizarLinea(linea.id, "cantidad", Number(e.target.value))
-                              }
-                              className="w-full px-3 py-1.5 bg-[#FAF9F6] border border-stone-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-center text-stone-900"
-                            />
-                          </div>
-                          <div className="col-span-1 text-center">
-                            <button
-                              type="button"
-                              onClick={() => eliminarLinea(linea.id)}
-                              className="text-stone-400 hover:text-rose-700 transition-colors cursor-pointer"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {origenForm === "digital_app" && (
-                    <PadFirma
-                      canvasRef={firmaFormCanvasRef}
-                      tieneTrazo={tieneTrazoForm}
-                      setTieneTrazo={setTieneTrazoForm}
-                      firmadoPor={firmadoPorForm}
-                      setFirmadoPor={setFirmadoPorForm}
-                      onLimpiar={() =>
-                        limpiarCanvas(firmaFormCanvasRef, setTieneTrazoForm)
-                      }
-                      titulo="Firma en obra / móvil (se guarda en las 3 copias: Blanca, Amarilla y Rosa)"
-                    />
-                  )}
-
-                  {anomaliasActuales.length > 0 && (
-                    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3.5 space-y-2">
-                      <div className="flex items-center gap-1.5 font-semibold text-amber-950">
-                        <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
-                        <span>Revisión automática de anomalías antes de guardar:</span>
+                          <Plus className="w-3.5 h-3.5" /> Añadir concepto
+                        </button>
                       </div>
-                      <ul className="list-disc list-inside space-y-1 text-amber-900 text-[11px]">
-                        {anomaliasActuales.map((a) => (
-                          <li key={a.id}>{a.mensaje}</li>
-                        ))}
-                      </ul>
-                      {anomaliasActuales.some((a) => a.nivel === "aviso") &&
-                        !anomaliasActuales.some((a) => a.nivel === "error") && (
-                          <p className="text-[11px] font-medium text-amber-950 pt-0.5">
-                            {anomaliasConfirmadas
-                              ? "Avisos revisados: pulsa de nuevo en «Confirmar y guardar» para guardar tal cual."
-                              : "Al pulsar «Guardar informe diario» se te pedirá confirmar si deseas guardarlo así."}
-                          </p>
-                        )}
-                    </div>
-                  )}
 
-                  <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-stone-200/70">
-                    <button
-                      type="button"
-                      onClick={() => setIsModalOpen(false)}
-                      className="px-4 py-2 font-medium text-stone-600 bg-white border border-stone-200/80 hover:bg-stone-100 rounded-full transition-colors cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors cursor-pointer"
-                    >
-                      {anomaliasActuales.some((a) => a.nivel === "aviso") &&
-                      !anomaliasActuales.some((a) => a.nivel === "error") &&
-                      anomaliasConfirmadas
-                        ? "Confirmar y guardar"
-                        : "Guardar informe diario"}
-                    </button>
-                  </div>
-                </form>
+                      {conceptosSugeridos.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap bg-white/95 p-2.5 rounded-2xl border border-slate-200/80">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-800 mr-1">
+                            <Sparkles className="w-3 h-3" />
+                            Autocompletar:
+                          </span>
+                          {conceptosSugeridos.map((sugerencia) => (
+                            <button
+                              key={sugerencia}
+                              type="button"
+                              onClick={() =>
+                                aplicarSugerenciaConcepto(sugerencia)
+                              }
+                              className="text-[11px] bg-indigo-50/70 hover:bg-indigo-100 text-slate-700 hover:text-indigo-950 border border-indigo-200/70 px-2.5 py-1 rounded-full transition-colors cursor-pointer truncate max-w-[230px]"
+                            >
+                              {sugerencia}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        {lineasForm.map((linea) => (
+                          <div
+                            key={linea.id}
+                            className="grid grid-cols-12 gap-2 items-center bg-white/95 p-2.5 rounded-2xl border border-slate-200/80"
+                          >
+                            <div className="col-span-9">
+                              <input
+                                type="text"
+                                placeholder="Descripción del trabajo (ej. 12 balas, viaje de áridos...)"
+                                value={linea.concepto}
+                                onChange={(e) =>
+                                  actualizarLinea(
+                                    linea.id,
+                                    "concepto",
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-200 text-slate-900"
+                              />
+                            </div>
+                            <div className="col-span-2">
+                              <input
+                                type="number"
+                                placeholder="Cant."
+                                value={linea.cantidad}
+                                onChange={(e) =>
+                                  actualizarLinea(
+                                    linea.id,
+                                    "cantidad",
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-200 text-center text-slate-900"
+                              />
+                            </div>
+                            <div className="col-span-1 text-center">
+                              <button
+                                type="button"
+                                onClick={() => eliminarLinea(linea.id)}
+                                className="text-slate-400 hover:text-rose-700 transition-colors cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {origenForm === "digital_app" && (
+                      <PadFirma
+                        canvasRef={firmaFormCanvasRef}
+                        tieneTrazo={tieneTrazoForm}
+                        setTieneTrazo={setTieneTrazoForm}
+                        firmadoPor={firmadoPorForm}
+                        setFirmadoPor={setFirmadoPorForm}
+                        onLimpiar={() =>
+                          limpiarCanvas(firmaFormCanvasRef, setTieneTrazoForm)
+                        }
+                      />
+                    )}
+
+                    {anomaliasActuales.length > 0 && (
+                      <div className="rounded-2xl border border-amber-200/80 bg-amber-50/90 p-3.5 space-y-2">
+                        <div className="flex items-center gap-1.5 font-semibold text-amber-950">
+                          <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
+                          <span>Avisos antes de guardar:</span>
+                        </div>
+                        <ul className="list-disc list-inside space-y-1 text-amber-900 text-[11px]">
+                          {anomaliasActuales.map((a) => (
+                            <li key={a.id}>{a.mensaje}</li>
+                          ))}
+                        </ul>
+                        {anomaliasActuales.some((a) => a.nivel === "aviso") &&
+                          !anomaliasActuales.some((a) => a.nivel === "error") && (
+                            <p className="text-[11px] font-medium text-amber-950 pt-0.5">
+                              {anomaliasConfirmadas
+                                ? "Pulsa en «Confirmar y guardar» para guardar."
+                                : "Al pulsar «Guardar informe diario» se pedirá confirmación."}
+                            </p>
+                          )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200/70">
+                      <button
+                        type="button"
+                        onClick={() => setIsModalOpen(false)}
+                        className="px-4 py-2 font-medium text-slate-600 bg-white border border-slate-200/80 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors cursor-pointer"
+                      >
+                        {anomaliasActuales.some((a) => a.nivel === "aviso") &&
+                        !anomaliasActuales.some((a) => a.nivel === "error") &&
+                        anomaliasConfirmadas
+                          ? "Confirmar y guardar"
+                          : "Guardar informe diario"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
             </div>
           )}
 
           {avisoToast && (
             <div
-              className={`fixed bottom-4 right-4 z-50 rounded-2xl px-4 py-3 text-xs font-medium shadow-lg text-white ${
+              className={`fixed bottom-4 right-4 z-50 rounded-2xl px-4 py-3 text-xs font-medium shadow-lg text-white flex items-center gap-3 ${
                 avisoToast.tipo === "error"
                   ? "bg-rose-700"
                   : avisoToast.tipo === "ok"
                   ? "bg-emerald-700"
-                  : "bg-stone-900"
+                  : "bg-slate-900"
               }`}
             >
-              {avisoToast.texto}
+              <span>{avisoToast.texto}</span>
+              <button
+                type="button"
+                onClick={() => setAvisoToast(null)}
+                className="w-5 h-5 rounded-full hover:bg-black/15 flex items-center justify-center cursor-pointer"
+                aria-label="Cerrar aviso"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
         </div>
