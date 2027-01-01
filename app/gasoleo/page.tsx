@@ -19,6 +19,9 @@ import {
   Trash2,
   Truck,
   Check,
+  ChevronDown,
+  ChevronUp,
+  User,
 } from "lucide-react";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -29,6 +32,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 type RolInterno = "admin" | "jefe" | "operario";
 type TipoGasoleo = "GASOIL_A" | "GASOIL_B";
+type PeriodoConsumo = "TODOS" | "SEMANAL" | "MENSUAL" | "ANUAL";
 
 interface Deposito {
   id: string;
@@ -227,6 +231,42 @@ function timestampFecha(raw: string | null | undefined): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
+function dentroDePeriodo(
+  rawFecha: string | null | undefined,
+  periodo: PeriodoConsumo
+): boolean {
+  if (periodo === "TODOS") return true;
+  if (!rawFecha) return false;
+  const fecha = new Date(rawFecha);
+  if (Number.isNaN(fecha.getTime())) return false;
+
+  const ahora = new Date();
+  const inicioHoy = new Date(
+    ahora.getFullYear(),
+    ahora.getMonth(),
+    ahora.getDate()
+  );
+
+  if (periodo === "SEMANAL") {
+    const hace7Dias = new Date(inicioHoy);
+    hace7Dias.setDate(hace7Dias.getDate() - 7);
+    return fecha >= hace7Dias;
+  }
+
+  if (periodo === "MENSUAL") {
+    return (
+      fecha.getFullYear() === ahora.getFullYear() &&
+      fecha.getMonth() === ahora.getMonth()
+    );
+  }
+
+  if (periodo === "ANUAL") {
+    return fecha.getFullYear() === ahora.getFullYear();
+  }
+
+  return true;
+}
+
 function formatearLitros(valor: number | null | undefined): string {
   const num = Number(valor ?? 0);
   if (!Number.isFinite(num)) return "0 L";
@@ -279,6 +319,13 @@ export default function GasoleoPage() {
 
   // Selección múltiple para borrar en lote
   const [seleccionadosIds, setSeleccionadosIds] = useState<string[]>([]);
+
+  // Filtro de periodo y detalle expandido en Consumo por vehículo
+  const [periodoConsumo, setPeriodoConsumo] =
+    useState<PeriodoConsumo>("TODOS");
+  const [vehiculoExpandido, setVehiculoExpandido] = useState<string | null>(
+    null
+  );
 
   const [soloConObra, setSoloConObra] = useState(false);
   const [soloSinObra, setSoloSinObra] = useState(false);
@@ -522,6 +569,7 @@ export default function GasoleoPage() {
     setDepositoSeleccionadoId("todos");
     setEditandoId(null);
     setSeleccionadosIds([]);
+    setVehiculoExpandido(null);
     const depCoincidente = depositos.find(
       (d) => resolverTipoGasoleo(d) === tipo
     );
@@ -915,28 +963,76 @@ export default function GasoleoPage() {
         litros: number;
         importe: number;
         ultimaFecha: string;
+        conductores: Array<{
+          nombre: string;
+          litros: number;
+          veces: number;
+        }>;
+        detalleRepostajes: Array<{
+          id: string;
+          fecha: string;
+          conductor: string;
+          obra: string;
+          deposito: string;
+          litros: number;
+          importe: number;
+        }>;
       }
     >();
 
     movimientosApartado
-      .filter((m) => m.tipoOperacion === "REPOSTAJE" && m.matricula)
+      .filter(
+        (m) =>
+          m.tipoOperacion === "REPOSTAJE" &&
+          m.matricula &&
+          dentroDePeriodo(m.fechaRaw, periodoConsumo)
+      )
       .forEach((m) => {
         const clave = m.matricula.trim().toUpperCase();
+        const condNombre = m.conductor.trim() || "Sin conductor";
         const actual = acumulado.get(clave) || {
           matricula: clave,
           repostajesCount: 0,
           litros: 0,
           importe: 0,
           ultimaFecha: m.fechaTexto,
+          conductores: [],
+          detalleRepostajes: [],
         };
+
         actual.repostajesCount += 1;
         actual.litros += m.litros;
         actual.importe += m.total;
+        actual.detalleRepostajes.push({
+          id: m.id,
+          fecha: m.fechaTexto || "—",
+          conductor: condNombre,
+          obra: m.codObra || "Reparto horas",
+          deposito: m.depositoNombre,
+          litros: m.litros,
+          importe: m.total,
+        });
+
+        const condExistente = actual.conductores.find(
+          (c) => c.nombre.toLowerCase() === condNombre.toLowerCase()
+        );
+        if (condExistente) {
+          condExistente.litros += m.litros;
+          condExistente.veces += 1;
+        } else {
+          actual.conductores.push({
+            nombre: condNombre,
+            litros: m.litros,
+            veces: 1,
+          });
+        }
+
+        actual.conductores.sort((a, b) => b.litros - a.litros);
         acumulado.set(clave, actual);
       });
 
     return Array.from(acumulado.values()).sort((a, b) => b.litros - a.litros);
-  }, [movimientosApartado]);
+  }, [movimientosApartado, periodoConsumo]);
 
   // Siempre alineado con compras y repostajes del apartado/depósito seleccionado
   const controlDeposito = useMemo(() => {
@@ -1180,6 +1276,12 @@ export default function GasoleoPage() {
         })}
       </datalist>
     </div>
+  );
+
+  const fichaVehiculoActiva = useMemo(
+    () =>
+      resumenVehiculos.find((v) => v.matricula === vehiculoExpandido) || null,
+    [resumenVehiculos, vehiculoExpandido]
   );
 
   return (
@@ -2030,57 +2132,230 @@ export default function GasoleoPage() {
           </table>
         </div>
 
-        {/* Listado / resumen por vehículos */}
-        <div className="bg-gradient-to-br from-slate-50/70 via-white to-indigo-50/35 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-3 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.09)]">
-          <div className="flex items-center justify-between gap-2">
+        {/* Consumo por vehículo con filtro temporal, quién ha repostado y esquema */}
+        <div className="bg-gradient-to-br from-slate-50/70 via-white to-indigo-50/35 border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.09)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-900 flex items-center justify-center">
                 <Truck className="w-4 h-4" />
               </span>
-              <h3 className="text-sm font-medium text-slate-900">
-                Consumo por vehículo · {etiquetaGasoleo(apartadoGasoleo)}
-              </h3>
+              <div>
+                <h3 className="text-sm font-medium text-slate-900">
+                  Consumo por vehículo · {etiquetaGasoleo(apartadoGasoleo)}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Pulsa un vehículo para ver quién ha repostado, su esquema y
+                  detalle.
+                </p>
+              </div>
             </div>
-            <span className="text-xs text-slate-500 tabular-nums">
-              {resumenVehiculos.length} vehículos
-            </span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 bg-white/90 p-1 rounded-2xl border border-slate-200/75 text-[11px]">
+                {(
+                  [
+                    { id: "TODOS", label: "Todos" },
+                    { id: "SEMANAL", label: "Semanal" },
+                    { id: "MENSUAL", label: "Mensual" },
+                    { id: "ANUAL", label: "Anual" },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPeriodoConsumo(p.id)}
+                    className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                      periodoConsumo === p.id
+                        ? "bg-indigo-100 text-indigo-950 font-medium"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="text-xs text-slate-500 tabular-nums">
+                {resumenVehiculos.length} vehículos
+              </span>
+            </div>
           </div>
 
           {resumenVehiculos.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">
               No hay consumos registrados en vehículos para{" "}
-              {etiquetaGasoleo(apartadoGasoleo)}.
+              {etiquetaGasoleo(apartadoGasoleo)} en el periodo seleccionado.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
-              {resumenVehiculos.map((v) => (
-                <div
-                  key={v.matricula}
-                  onClick={() => setBusqueda(v.matricula)}
-                  className="bg-white border border-slate-200/80 hover:border-indigo-300 rounded-2xl px-4 py-3 space-y-1 cursor-pointer transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-900">
-                      {v.matricula}
-                    </span>
-                    <span className="text-[11px] text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full">
-                      {v.repostajesCount} rep.
-                    </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs tabular-nums">
+              {resumenVehiculos.map((v) => {
+                const estaExpandido = vehiculoExpandido === v.matricula;
+                return (
+                  <div
+                    key={v.matricula}
+                    onClick={() =>
+                      setVehiculoExpandido(estaExpandido ? null : v.matricula)
+                    }
+                    className={`bg-white border rounded-2xl px-4 py-3 space-y-2 cursor-pointer transition-all ${
+                      estaExpandido
+                        ? "border-indigo-400 ring-2 ring-indigo-100"
+                        : "border-slate-200/80 hover:border-indigo-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-900">
+                        {v.matricula}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full">
+                          {v.repostajesCount} rep.
+                        </span>
+                        {estaExpandido ? (
+                          <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>Litros:</span>
+                      <strong className="text-slate-900">
+                        {formatearLitros(v.litros)}
+                      </strong>
+                    </div>
+
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>Importe:</span>
+                      <strong className="text-slate-900">
+                        {formatearCoste(v.importe)}
+                      </strong>
+                    </div>
+
+                    {v.conductores.length > 0 && (
+                      <div className="pt-1.5 border-t border-slate-100 space-y-1">
+                        <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                          Quién ha repostado
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {v.conductores.map((c) => (
+                            <span
+                              key={c.nombre}
+                              className="inline-flex items-center gap-1 text-[10px] bg-slate-50 text-slate-700 border border-slate-200/70 px-2 py-0.5 rounded-full"
+                            >
+                              <User className="w-2.5 h-2.5 text-indigo-500" />
+                              <span>{c.nombre}</span>
+                              <strong className="text-slate-900">
+                                ({formatearNumeroPlano(c.litros)} L)
+                              </strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Litros:</span>
-                    <strong className="text-slate-900">
-                      {formatearLitros(v.litros)}
-                    </strong>
-                  </div>
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Importe:</span>
-                    <strong className="text-slate-900">
-                      {formatearCoste(v.importe)}
-                    </strong>
-                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Esquema y detalle del vehículo seleccionado */}
+          {fichaVehiculoActiva && (
+            <div className="bg-white border border-indigo-200/80 rounded-2xl p-4 space-y-3 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-medium">
+                    {fichaVehiculoActiva.matricula}
+                  </span>
+                  <span className="text-slate-600">
+                    Esquema y repostajes ({periodoConsumo.toLowerCase()})
+                  </span>
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setVehiculoExpandido(null)}
+                  className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Cerrar detalle
+                </button>
+              </div>
+
+              {/* Esquema visual por vehículo y repostaje */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-sky-50/70 border border-sky-200/70 px-3 py-2">
+                  <span className="text-[10px] uppercase tracking-wider text-sky-800 block">
+                    1 · Origen
+                  </span>
+                  <strong className="text-slate-900">
+                    {etiquetaGasoleo(apartadoGasoleo)} ·{" "}
+                    {fichaVehiculoActiva.repostajesCount} repostajes
+                  </strong>
+                </div>
+
+                <div className="rounded-xl bg-amber-50/70 border border-amber-200/70 px-3 py-2">
+                  <span className="text-[10px] uppercase tracking-wider text-amber-800 block">
+                    2 · Conductores
+                  </span>
+                  <strong className="text-slate-900">
+                    {fichaVehiculoActiva.conductores
+                      .map((c) => `${c.nombre} (${formatearNumeroPlano(c.litros)} L)`)
+                      .join(", ") || "—"}
+                  </strong>
+                </div>
+
+                <div className="rounded-xl bg-indigo-50/70 border border-indigo-200/70 px-3 py-2">
+                  <span className="text-[10px] uppercase tracking-wider text-indigo-800 block">
+                    3 · Consumo total
+                  </span>
+                  <strong className="text-slate-900">
+                    {formatearLitros(fichaVehiculoActiva.litros)} ·{" "}
+                    {formatearCoste(fichaVehiculoActiva.importe)}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px] text-left">
+                  <thead>
+                    <tr className="text-slate-400 border-b border-slate-100">
+                      <th className="py-1.5 pr-2 font-medium">Fecha</th>
+                      <th className="py-1.5 px-2 font-medium">Conductor</th>
+                      <th className="py-1.5 px-2 font-medium">Destino / Obra</th>
+                      <th className="py-1.5 px-2 font-medium">Depósito</th>
+                      <th className="py-1.5 px-2 text-right font-medium">
+                        Litros
+                      </th>
+                      <th className="py-1.5 pl-2 text-right font-medium">
+                        Total
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {fichaVehiculoActiva.detalleRepostajes.map((rep) => (
+                      <tr key={rep.id}>
+                        <td className="py-1.5 pr-2 text-slate-600 whitespace-nowrap">
+                          {rep.fecha}
+                        </td>
+                        <td className="py-1.5 px-2 font-medium text-slate-800 whitespace-nowrap">
+                          {rep.conductor}
+                        </td>
+                        <td className="py-1.5 px-2 text-slate-600 whitespace-nowrap">
+                          {rep.obra}
+                        </td>
+                        <td className="py-1.5 px-2 text-slate-600 whitespace-nowrap">
+                          {rep.deposito}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-medium text-slate-900 whitespace-nowrap">
+                          {formatearLitros(rep.litros)}
+                        </td>
+                        <td className="py-1.5 pl-2 text-right font-medium text-slate-900 whitespace-nowrap">
+                          {formatearCoste(rep.importe)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
