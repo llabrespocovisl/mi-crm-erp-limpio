@@ -40,20 +40,36 @@ interface Deposito {
   precio_litro_actual: number;
 }
 
-interface Equipo {
+interface EquipoFila {
   id: string;
   codigo_o_matricula?: string | null;
-  matricula?: string | null;
-  codigo?: string | null;
   nombre?: string | null;
   categoria?: string | null;
   tipo_gasoleo?: string | null;
+  activo?: boolean | null;
 }
 
-interface Operario {
+interface VehiculoFila {
+  id: string;
+  matricula?: string | null;
+  marca_modelo?: string | null;
+  tipo?: string | null;
+  activo?: boolean | null;
+  estado?: string | null;
+}
+
+interface OpcionVehiculo {
+  id: string;
+  valor: string;
+  etiqueta: string;
+  tipoGasoleo?: string | null;
+}
+
+interface OperarioFila {
   id: string;
   nombre?: string | null;
-  nombre_completo?: string | null;
+  apellidos?: string | null;
+  activo?: boolean | null;
 }
 
 interface CargaGasoil {
@@ -120,45 +136,31 @@ function normalizarRol(valorRol: string | null | undefined): RolInterno {
   return "admin";
 }
 
-function obtenerEtiquetaEquipo(eq: Equipo): string {
-  const mat = String(
-    eq.codigo_o_matricula || eq.matricula || eq.codigo || ""
-  ).trim();
-  const nom = String(eq.nombre || "").trim();
-  if (mat && nom && mat.toUpperCase() !== nom.toUpperCase()) {
-    return `${mat} · ${nom}`;
-  }
-  return mat || nom;
-}
-
-function obtenerValorMatriculaEquipo(eq: Equipo): string {
-  return String(
-    eq.codigo_o_matricula || eq.matricula || eq.codigo || eq.nombre || ""
-  )
-    .trim()
-    .toUpperCase();
-}
-
-function obtenerNombreOperario(op: Operario): string {
-  return String(op.nombre || op.nombre_completo || "").trim();
+function formatearNombreOperario(op: OperarioFila): string {
+  const nom = String(op.nombre || "").trim();
+  const ape = String(op.apellidos || "").trim();
+  return `${nom} ${ape}`.trim();
 }
 
 function resolverTipoGasoleo(
   dep?: Deposito,
-  matricula?: string
+  matricula?: string,
+  tipoSugerido?: string | null
 ): TipoGasoleo {
-  const tipoCampo = (dep?.tipo_gasoleo || "").trim().toUpperCase();
+  const candidato = String(tipoSugerido || dep?.tipo_gasoleo || "")
+    .trim()
+    .toUpperCase();
   if (
-    tipoCampo === "B" ||
-    tipoCampo === "GASOIL_B" ||
-    tipoCampo === "GASOIL B"
+    candidato === "B" ||
+    candidato === "GASOIL_B" ||
+    candidato === "GASOIL B"
   ) {
     return "GASOIL_B";
   }
   if (
-    tipoCampo === "A" ||
-    tipoCampo === "GASOIL_A" ||
-    tipoCampo === "GASOIL A"
+    candidato === "A" ||
+    candidato === "GASOIL_A" ||
+    candidato === "GASOIL A"
   ) {
     return "GASOIL_A";
   }
@@ -250,8 +252,10 @@ export default function GasoleoPage() {
   const [apartadoGasoleo, setApartadoGasoleo] =
     useState<TipoGasoleo>("GASOIL_A");
 
-  const [equipos, setEquipos] = useState<Equipo[]>([]);
-  const [operarios, setOperarios] = useState<Operario[]>([]);
+  const [opcionesVehiculos, setOpcionesVehiculos] = useState<OpcionVehiculo[]>(
+    []
+  );
+  const [operarios, setOperarios] = useState<OperarioFila[]>([]);
   const [cargas, setCargas] = useState<CargaGasoil[]>([]);
   const [repostajes, setRepostajes] = useState<Repostaje[]>([]);
 
@@ -357,9 +361,9 @@ export default function GasoleoPage() {
           { data: crgs, error: errCrgs },
         ] = await Promise.all([
           supabase.from("depositos_gasoil").select("*").order("codigo"),
-          supabase.from("equipos").select("*"),
-          supabase.from("vehiculos").select("*"),
-          supabase.from("operarios").select("*"),
+          supabase.from("equipos").select("*").order("codigo_o_matricula"),
+          supabase.from("vehiculos").select("*").order("matricula"),
+          supabase.from("operarios").select("*").order("nombre"),
           supabase
             .from("repostajes_gasoil")
             .select("*")
@@ -379,21 +383,54 @@ export default function GasoleoPage() {
         const listaDeps = (deps ?? []) as Deposito[];
         setDepositos(listaDeps);
 
-        const combinadosVehiculos = [
-          ...((eqs ?? []) as Equipo[]),
-          ...((vehs ?? []) as Equipo[]),
-        ];
-        const vistosMat = new Set<string>();
-        const unicosVehiculos: Equipo[] = [];
-        combinadosVehiculos.forEach((item) => {
-          const clave = obtenerValorMatriculaEquipo(item);
-          if (clave && !vistosMat.has(clave)) {
-            vistosMat.add(clave);
-            unicosVehiculos.push(item);
+        const listaVehiculos = ((vehs ?? []) as VehiculoFila[])
+          .filter((v) => v.activo !== false && String(v.matricula || "").trim())
+          .map((v): OpcionVehiculo => {
+            const mat = String(v.matricula || "").trim().toUpperCase();
+            const modelo = String(v.marca_modelo || "").trim();
+            return {
+              id: `veh-${v.id}`,
+              valor: mat,
+              etiqueta: modelo ? `${mat} · ${modelo}` : mat,
+              tipoGasoleo: null,
+            };
+          });
+
+        const listaEquipos = ((eqs ?? []) as EquipoFila[])
+          .filter(
+            (eq) =>
+              eq.activo !== false &&
+              String(eq.codigo_o_matricula || eq.nombre || "").trim()
+          )
+          .map((eq): OpcionVehiculo => {
+            const cod = String(eq.codigo_o_matricula || eq.nombre || "")
+              .trim()
+              .toUpperCase();
+            const nom = String(eq.nombre || "").trim();
+            return {
+              id: `eq-${eq.id}`,
+              valor: cod,
+              etiqueta: nom && nom.toUpperCase() !== cod ? `${cod} · ${nom}` : cod,
+              tipoGasoleo: eq.tipo_gasoleo ?? null,
+            };
+          });
+
+        const unificados = new Map<string, OpcionVehiculo>();
+        [...listaVehiculos, ...listaEquipos].forEach((op) => {
+          if (!unificados.has(op.valor)) {
+            unificados.set(op.valor, op);
+          } else if (op.tipoGasoleo) {
+            const previo = unificados.get(op.valor)!;
+            unificados.set(op.valor, { ...previo, tipoGasoleo: op.tipoGasoleo });
           }
         });
-        setEquipos(unicosVehiculos);
-        setOperarios((ops ?? []) as Operario[]);
+        setOpcionesVehiculos(Array.from(unificados.values()));
+
+        const listaOperarios = ((ops ?? []) as OperarioFila[]).filter(
+          (o) => o.activo !== false && formatearNombreOperario(o)
+        );
+        setOperarios(listaOperarios);
+
         setRepostajes((reps ?? []) as Repostaje[]);
         setCargas((crgs ?? []) as CargaGasoil[]);
 
@@ -474,6 +511,29 @@ export default function GasoleoPage() {
     }
   }
 
+  function onSeleccionarVehiculoRep(valor: string) {
+    if (valor === "__MANUAL__") {
+      setMatriculaManual(true);
+      setRepMatricula("");
+      return;
+    }
+
+    setMatriculaManual(false);
+    setRepMatricula(valor);
+
+    const match = opcionesVehiculos.find((o) => o.valor === valor);
+    if (match?.tipoGasoleo) {
+      const tipoEq = resolverTipoGasoleo(undefined, valor, match.tipoGasoleo);
+      const depCoincidente = depositos.find(
+        (d) => resolverTipoGasoleo(d) === tipoEq
+      );
+      if (depCoincidente) {
+        setRepDepositoId(depCoincidente.id);
+        setRepPrecioLitro(String(depCoincidente.precio_litro_actual || "1.53"));
+      }
+    }
+  }
+
   function onCambiarApartadoGasoleo(tipo: TipoGasoleo) {
     setApartadoGasoleo(tipo);
     setDepositoSeleccionadoId("todos");
@@ -523,21 +583,29 @@ export default function GasoleoPage() {
       return;
     }
 
-    const eqMatch = equipos.find(
-      (eq) => obtenerValorMatriculaEquipo(eq) === repMatricula.trim().toUpperCase()
+    const eqMatch = opcionesVehiculos.find(
+      (op) => op.valor === repMatricula.trim().toUpperCase()
     );
+    const equipoIdReal =
+      eqMatch && eqMatch.id.startsWith("eq-")
+        ? eqMatch.id.replace(/^eq-/, "")
+        : null;
 
     setGuardando(true);
     setErrorCarga(null);
     try {
       const operarioFinal = repOperario.trim() || nombreSesion || "Admin";
-      const tipoGas = resolverTipoGasoleo(depActual, repMatricula);
+      const tipoGas = resolverTipoGasoleo(
+        depActual,
+        repMatricula,
+        eqMatch?.tipoGasoleo
+      );
 
       // importe_total se omite porque es columna generada en PostgreSQL
       const { error } = await supabase.from("repostajes_gasoil").insert({
         deposito_id: depIdEfectivo,
         fecha: repFecha,
-        equipo_id: eqMatch ? eqMatch.id : null,
+        equipo_id: equipoIdReal,
         matricula_o_equipo: repMatricula.trim().toUpperCase(),
         operario_nombre: operarioFinal,
         obra_nombre: repObra.trim().toUpperCase() || null,
@@ -970,39 +1038,25 @@ export default function GasoleoPage() {
         value={
           matriculaManual
             ? "__MANUAL__"
-            : equipos.some(
-                (eq) =>
-                  obtenerValorMatriculaEquipo(eq) ===
-                  repMatricula.trim().toUpperCase()
+            : opcionesVehiculos.some(
+                (op) => op.valor === repMatricula.trim().toUpperCase()
               )
             ? repMatricula.trim().toUpperCase()
             : "__MANUAL__"
         }
-        onChange={(e) => {
-          const val = e.target.value;
-          if (val === "__MANUAL__") {
-            setMatriculaManual(true);
-            setRepMatricula("");
-          } else {
-            setMatriculaManual(false);
-            setRepMatricula(val);
-          }
-        }}
+        onChange={(e) => onSeleccionarVehiculoRep(e.target.value)}
         className={`${INPUT_EQUILIBRADO} cursor-pointer`}
       >
         <option value="">Selecciona vehículo o matrícula...</option>
-        {equipos.map((eq) => {
-          const valor = obtenerValorMatriculaEquipo(eq);
-          return (
-            <option key={eq.id} value={valor}>
-              {obtenerEtiquetaEquipo(eq)}
-            </option>
-          );
-        })}
+        {opcionesVehiculos.map((op) => (
+          <option key={op.id} value={op.valor}>
+            {op.etiqueta}
+          </option>
+        ))}
         <option value="__MANUAL__">Escribir otra matrícula / equipo...</option>
       </select>
 
-      {(matriculaManual || equipos.length === 0) && (
+      {(matriculaManual || opcionesVehiculos.length === 0) && (
         <input
           type="text"
           value={repMatricula}
@@ -1027,7 +1081,7 @@ export default function GasoleoPage() {
       />
       <datalist id="lista-conductores-gasoleo">
         {operarios.map((op) => {
-          const nom = obtenerNombreOperario(op);
+          const nom = formatearNombreOperario(op);
           if (!nom) return null;
           return <option key={op.id} value={nom} />;
         })}
