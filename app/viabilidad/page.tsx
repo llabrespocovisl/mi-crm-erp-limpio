@@ -92,7 +92,7 @@ function numSeg(v: unknown): number {
   if (typeof v === "number") return Number.isFinite(v) ? v : 0;
   const n = Number(
     String(v)
-      .replace("€", "")
+      .replace("ï¿½", "")
       .replace("%", "")
       .replace(/\s+/g, "")
       .replace(",", ".")
@@ -118,7 +118,7 @@ function normCodObra(raw: unknown): string {
   if (!s || s === "SIN OBRA") return "";
   const m = s.match(/\bCOD\.?\s*\d+\b/);
   if (m) return m[0].replace(/\s+/g, "").replace(/^COD(\d+)$/, "COD.$1");
-  return s.split("·")[0]?.trim() || s;
+  return s.split("ï¿½")[0]?.trim() || s;
 }
 
 function normVehiculo(raw: unknown): string {
@@ -147,7 +147,7 @@ function detectarTipoGasoil(
     .join(" ");
   if (
     txt.includes("GASOIL B") ||
-    txt.includes("GASÓLEO B") ||
+    txt.includes("GASï¿½LEO B") ||
     txt.includes("B ") ||
     txt.endsWith(" B")
   ) {
@@ -158,7 +158,7 @@ function detectarTipoGasoil(
 
 function fmtEur(n: number): string {
   const val = Number.isFinite(n) ? n : 0;
-  return `${val.toFixed(2)} €`;
+  return `${val.toFixed(2)} ï¿½`;
 }
 
 function fmtPct(n: number): string {
@@ -623,7 +623,7 @@ export default function ViabilidadPage() {
     }));
     mostrarToast(
       "info",
-      `${fila.codObra}: facturación simulada ajustada a ${fmtEur(
+      `${fila.codObra}: facturaciï¿½n simulada ajustada a ${fmtEur(
         factNecesaria
       )} para un ${margenObjetivoPct}% de margen.`
     );
@@ -681,21 +681,21 @@ export default function ViabilidadPage() {
   const handleExportarCsv = () => {
     descargarCsv("viabilidad-obras.csv", [
       [
-        "Cód. Obra",
+        "Cï¿½d. Obra",
         "Obra",
         "Cliente",
         "Horas",
-        "Prod. Partes (€)",
-        "Fact. Emitida (€)",
-        "Coste Horas (€)",
-        "Gasoil A (€)",
-        "Gasoil B (€)",
-        "Gasoil Total (€)",
-        "Coste Total (€)",
-        "Fact. Final (€)",
-        "Beneficio (€)",
+        "Prod. Partes (ï¿½)",
+        "Fact. Emitida (ï¿½)",
+        "Coste Horas (ï¿½)",
+        "Gasoil A (ï¿½)",
+        "Gasoil B (ï¿½)",
+        "Gasoil Total (ï¿½)",
+        "Coste Total (ï¿½)",
+        "Fact. Final (ï¿½)",
+        "Beneficio (ï¿½)",
         "Margen Real (%)",
-        "Fact. Simulada (€)",
+        "Fact. Simulada (ï¿½)",
         "Margen Simulado (%)",
       ],
       ...filasFiltradas.map((f) => [
@@ -730,7 +730,7 @@ export default function ViabilidadPage() {
   return (
     <ModuloShell
       titulo="Viabilidad por obra"
-      descripcion="Cruce de informes diarios, gasóleo A/B y facturas emitidas con vista en tarjeta y simulación."
+      descripcion="Cruce de informes diarios, gasï¿½leo A/B y facturas emitidas con vista en tarjeta y simulaciï¿½n."
     >
       <div
         className={`${plusJakarta.className} font-normal tabular-nums text-slate-800 space-y-5`}
@@ -742,7 +742,7 @@ export default function ViabilidadPage() {
               <Search className="w-3.5 h-3.5 text-indigo-600/80 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar código, obra o cliente..."
+                placeholder="Buscar cï¿½digo, obra o cliente..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="w-full pl-9 pr-3.5 py-2 bg-white border border-slate-200/80 rounded-full text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
@@ -944,7 +944,7 @@ export default function ViabilidadPage() {
           </div>
         </section>
 
-        {/* Contenido: Vista en Tarjeta (con pestaña interactiva Resumen / Esquema / Simular) o Tabla */}
+        {/* Contenido: Vista en Tarjeta (con pestaï¿½a interactiva Resumen / Esquema / Simular) o Tabla */}
         {cargando ? (
           <div className="bg-white/95 rounded-[28px] border border-slate-200/80 p-10 text-center text-xs text-slate-500">
             Calculando viabilidad...
@@ -1018,7 +1018,7 @@ export default function ViabilidadPage() {
                         {f.obra}
                       </h3>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {f.cliente} · {f.totalHoras.toFixed(1)} h
+                        {f.cliente} ï¿½ {f.totalHoras.toFixed(1)} h
                       </p>
                     </div>
 
@@ -1038,7 +1038,7 @@ export default function ViabilidadPage() {
                     </div>
                   </div>
 
-                  {/* Pestañas interactivas dentro de la tarjeta */}
+                  {/* Pestaï¿½as interactivas dentro de la tarjeta */}
                   <div className="inline-flex items-center bg-slate-100/90 p-1 rounded-full border border-slate-200/80 w-full justify-between">
                     {(
                       [
@@ -1113,7 +1113,7 @@ export default function ViabilidadPage() {
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-[11px]">
                           <span className="text-sky-900 font-medium">
-                            Facturación final
+                            Facturaciï¿½n final
                           </span>
                           <span className="font-semibold">
                             {fmtEur(f.facturacionFinal)}
@@ -1157,7 +1157,7 @@ export default function ViabilidadPage() {
                     <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-200/75 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <label className="text-[11px] font-medium text-slate-600">
-                          Fact. simulada (€)
+                          Fact. simulada (ï¿½)
                         </label>
                         <input
                           type="number"
@@ -1209,7 +1209,7 @@ export default function ViabilidadPage() {
                 <thead>
                   <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase text-slate-500">
                     <th className="py-3 px-4 sticky left-0 bg-slate-50/95">
-                      Cód. Obra
+                      Cï¿½d. Obra
                     </th>
                     <th className="py-3 px-4">Obra</th>
                     {columnasVisibles.cliente && (
@@ -1357,7 +1357,7 @@ export default function ViabilidadPage() {
                         <button
                           type="button"
                           onClick={() => void handleGuardarSimulacion(f)}
-                          title="Guardar simulación"
+                          title="Guardar simulaciï¿½n"
                           className="inline-flex items-center justify-center p-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 cursor-pointer"
                         >
                           <Save className="w-3.5 h-3.5" />
