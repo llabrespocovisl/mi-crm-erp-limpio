@@ -277,6 +277,9 @@ export default function GasoleoPage() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  // Selección múltiple para borrar en lote
+  const [seleccionadosIds, setSeleccionadosIds] = useState<string[]>([]);
+
   const [soloConObra, setSoloConObra] = useState(false);
   const [soloSinObra, setSoloSinObra] = useState(false);
   const [simuladorAbierto, setSimuladorAbierto] = useState(false);
@@ -448,6 +451,7 @@ export default function GasoleoPage() {
 
         setRepostajes((reps ?? []) as Repostaje[]);
         setCargas((crgs ?? []) as CargaGasoil[]);
+        setSeleccionadosIds([]);
 
         if (listaDeps.length > 0) {
           const depApartadoActual =
@@ -471,19 +475,6 @@ export default function GasoleoPage() {
             return elegido;
           });
         }
-
-        listaDeps.forEach((dep) => {
-          const saldo = Number(dep.saldo_litros ?? 0);
-          if (saldo <= UMBRAL_ALERTA_DEPOSITO) {
-            pushToast(
-              "alerta",
-              `Depósito bajo (≤ ${UMBRAL_ALERTA_DEPOSITO} L)`,
-              `${dep.nombre} (${etiquetaGasoleo(
-                resolverTipoGasoleo(dep)
-              )}) está en ${formatearLitros(saldo)}.`
-            );
-          }
-        });
 
         if (mostrarToastActualizado) {
           pushToast(
@@ -530,6 +521,7 @@ export default function GasoleoPage() {
     setApartadoGasoleo(tipo);
     setDepositoSeleccionadoId("todos");
     setEditandoId(null);
+    setSeleccionadosIds([]);
     const depCoincidente = depositos.find(
       (d) => resolverTipoGasoleo(d) === tipo
     );
@@ -599,7 +591,6 @@ export default function GasoleoPage() {
           ? Number(depActual?.precio_litro_actual)
           : 1.53;
 
-      // importe_total se omite porque es columna generada en PostgreSQL
       const { error } = await supabase.from("repostajes_gasoil").insert({
         deposito_id: depIdEfectivo,
         fecha: repFecha,
@@ -661,7 +652,6 @@ export default function GasoleoPage() {
     setGuardando(true);
     setErrorCarga(null);
     try {
-      // importe_total se omite porque es columna generada en PostgreSQL
       const { error } = await supabase.from("cargas_gasoil").insert({
         deposito_id: depIdEfectivo,
         fecha: cargaFecha,
@@ -807,6 +797,12 @@ export default function GasoleoPage() {
     }
   }
 
+  function alternarSeleccion(id: string) {
+    setSeleccionadosIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
   const mapaDepositos = useMemo(() => {
     const map = new Map<string, Deposito>();
     depositos.forEach((d) => map.set(d.id, d));
@@ -942,6 +938,7 @@ export default function GasoleoPage() {
     return Array.from(acumulado.values()).sort((a, b) => b.litros - a.litros);
   }, [movimientosApartado]);
 
+  // Siempre alineado con compras y repostajes del apartado/depósito seleccionado
   const controlDeposito = useMemo(() => {
     const depsActivos =
       depositoSeleccionadoId === "todos"
@@ -961,14 +958,7 @@ export default function GasoleoPage() {
       .filter((m) => m.tipoOperacion === "REPOSTAJE")
       .reduce((acc, m) => acc + m.litros, 0);
 
-    const saldoTabla = depsActivos.reduce(
-      (acc, d) => acc + Number(d.saldo_litros || 0),
-      0
-    );
-    const nivelActual =
-      saldoTabla > 0
-        ? saldoTabla
-        : Math.max(0, litrosComprados - litrosConsumidos);
+    const nivelActual = Math.max(0, litrosComprados - litrosConsumidos);
 
     const ultimoMovConPrecio = movimientosApartado.find(
       (m) => m.precioLitro > 0
@@ -1033,6 +1023,81 @@ export default function GasoleoPage() {
       );
     });
   }, [movimientosApartado, busqueda, filtroTipo, soloConObra, soloSinObra]);
+
+  const todosVisiblesSeleccionados = useMemo(() => {
+    if (movimientosFiltrados.length === 0) return false;
+    return movimientosFiltrados.every((m) => seleccionadosIds.includes(m.id));
+  }, [movimientosFiltrados, seleccionadosIds]);
+
+  function alternarSeleccionTodos() {
+    if (todosVisiblesSeleccionados) {
+      const idsVisibles = new Set(movimientosFiltrados.map((m) => m.id));
+      setSeleccionadosIds((prev) => prev.filter((id) => !idsVisibles.has(id)));
+    } else {
+      const fusion = new Set([
+        ...seleccionadosIds,
+        ...movimientosFiltrados.map((m) => m.id),
+      ]);
+      setSeleccionadosIds(Array.from(fusion));
+    }
+  }
+
+  async function eliminarSeleccionados() {
+    if (seleccionadosIds.length === 0) return;
+
+    const confirmar = window.confirm(
+      `¿Seguro que quieres eliminar los ${seleccionadosIds.length} movimientos seleccionados?`
+    );
+    if (!confirmar) return;
+
+    const aBorrar = movimientosApartado.filter((m) =>
+      seleccionadosIds.includes(m.id)
+    );
+    const idsRepostajes = aBorrar
+      .filter((m) => m.tipoOperacion === "REPOSTAJE")
+      .map((m) => m.registroId);
+    const idsCompras = aBorrar
+      .filter((m) => m.tipoOperacion === "COMPRA")
+      .map((m) => m.registroId);
+
+    setGuardando(true);
+    setErrorCarga(null);
+    try {
+      if (idsRepostajes.length > 0) {
+        const { error } = await supabase
+          .from("repostajes_gasoil")
+          .delete()
+          .in("id", idsRepostajes);
+        if (error) throw error;
+      }
+      if (idsCompras.length > 0) {
+        const { error } = await supabase
+          .from("cargas_gasoil")
+          .delete()
+          .in("id", idsCompras);
+        if (error) throw error;
+      }
+
+      const cantidad = aBorrar.length;
+      setSeleccionadosIds([]);
+      setEditandoId(null);
+      pushToast(
+        "exito",
+        "Movimientos eliminados",
+        `Se han eliminado ${cantidad} registros y actualizado el depósito.`
+      );
+      await cargarDatos(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudieron eliminar los seleccionados.";
+      setErrorCarga(msg);
+      pushToast("error", "Error al borrar en lote", msg);
+    } finally {
+      setGuardando(false);
+    }
+  }
 
   const selectorMatriculaRepostaje = (
     <div>
@@ -1382,6 +1447,20 @@ export default function GasoleoPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {esAdmin && seleccionadosIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => {
+                    void eliminarSeleccionados();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Eliminar ({seleccionadosIds.length})</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={cargando}
@@ -1681,12 +1760,23 @@ export default function GasoleoPage() {
           </div>
         </div>
 
-        {/* Listado principal de movimientos */}
+        {/* Listado principal de movimientos con selección múltiple */}
         <div className="overflow-x-auto px-1 pb-2 min-h-[240px]">
           <table className="w-full text-xs text-left border-separate border-spacing-y-2 tabular-nums font-normal">
             <thead>
               <tr className="text-slate-500 uppercase text-[10px]">
-                <th className="py-2 pl-4 pr-3 font-medium">Fecha</th>
+                <th className="py-2 pl-4 pr-2 font-medium w-8">
+                  {esAdmin && (
+                    <input
+                      type="checkbox"
+                      checked={todosVisiblesSeleccionados}
+                      onChange={alternarSeleccionTodos}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-200 cursor-pointer"
+                      aria-label="Seleccionar todos los movimientos visibles"
+                    />
+                  )}
+                </th>
+                <th className="py-2 px-3 font-medium">Fecha</th>
                 <th className="py-2 px-3 font-medium">Tipo / Gasoil</th>
                 <th className="py-2 px-3 font-medium">Conductor</th>
                 <th className="py-2 px-3 font-medium">Vehículo/Matrícula</th>
@@ -1706,7 +1796,7 @@ export default function GasoleoPage() {
               {cargando ? (
                 <tr>
                   <td
-                    colSpan={10}
+                    colSpan={11}
                     className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
                   >
                     Cargando movimientos de {etiquetaGasoleo(apartadoGasoleo)}...
@@ -1715,7 +1805,7 @@ export default function GasoleoPage() {
               ) : movimientosFiltrados.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={10}
+                    colSpan={11}
                     className="py-10 px-4 text-center text-slate-400 bg-white border border-slate-200/80 rounded-3xl"
                   >
                     No hay movimientos en {etiquetaGasoleo(apartadoGasoleo)} con
@@ -1727,17 +1817,31 @@ export default function GasoleoPage() {
                   const enEdicion = editandoId === mov.id;
                   const esCompra = mov.tipoOperacion === "COMPRA";
                   const esGasoilB = mov.tipoGasoleo === "GASOIL_B";
+                  const estaMarcado = seleccionadosIds.includes(mov.id);
 
                   return (
                     <tr
                       key={mov.id}
                       className={`bg-gradient-to-r ${
-                        esCompra
+                        estaMarcado
+                          ? "from-rose-50/75 via-white to-white"
+                          : esCompra
                           ? "from-amber-50/70 via-white to-white"
                           : "from-indigo-50/35 via-white to-white"
                       } shadow-[0_8px_20px_-12px_rgba(15,23,42,0.09)]`}
                     >
-                      <td className="py-2.5 pl-4 pr-2 rounded-l-2xl text-slate-600 whitespace-nowrap border-y border-l border-slate-200/75">
+                      <td className="py-2.5 pl-4 pr-2 rounded-l-2xl border-y border-l border-slate-200/75">
+                        {esAdmin && (
+                          <input
+                            type="checkbox"
+                            checked={estaMarcado}
+                            onChange={() => alternarSeleccion(mov.id)}
+                            className="rounded border-slate-300 text-rose-600 focus:ring-rose-200 cursor-pointer"
+                            aria-label={`Seleccionar movimiento ${mov.id}`}
+                          />
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap border-y border-slate-200/75">
                         {enEdicion ? (
                           <input
                             type="date"
